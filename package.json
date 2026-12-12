@@ -68,7 +68,7 @@
     "oxlint": "1.97.0",
     "rev-dep": "3.4.0",
     "rill-compiler": "https://github.com/hughzadora/rill-framework/releases/download/v0.5.1/rill-compiler-0.5.1.tgz",
-    "tsrs": "7.1.0-beta.tsrs9"
+    "tsrs": "7.1.0-rc.2"
   },
   "engines": {
     "node": ">=26.0.0"
