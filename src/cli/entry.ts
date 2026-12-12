@@ -1,74 +1,87 @@
-import { Command } from "commander";
-import { commandRegistry, runCommand } from "../application/commands.js";
+import { Command, CommanderError } from "commander";
+import { commandRegistry, runCommand, type RunOptions } from "../application/commands.js";
 import manifest from "../../package.json" with { type: "json" };
 
 const { version } = manifest;
 
-export async function runCli(args: string[]): Promise<number> {
+export async function runCli(args: string[], options: RunOptions = {}): Promise<number> {
   const program = new Command();
   program
     .name("rdc")
     .description("Desktop Commander over OpenAI Secure MCP Tunnel")
     .version(version);
-  for (const definition of commandRegistry()) {
-    const parts = definition.name.split(" ");
-    if (parts.length === 1) {
-      const command = program.command(parts[0]!).description(definition.description);
-      if (parts[0] === "status") command.option("--json");
-      if (parts[0] === "log") {
-        command
-          .option("-n, --lines <count>", "Recent service log entries to show", "100")
-          .option("--no-follow", "Print the recent service logs once");
-        command.action(async (options: { lines: string; follow: boolean }) => {
-          const controller = new AbortController();
-          const abort = (): void => controller.abort();
-          process.once("SIGINT", abort);
-          process.once("SIGTERM", abort);
-          try {
-            process.exitCode = await runCommand(
-              "log",
-              [options.lines, ...(options.follow ? [] : ["--no-follow"])],
-              { signal: controller.signal },
-            );
-          } finally {
-            process.off("SIGINT", abort);
-            process.off("SIGTERM", abort);
-          }
-        });
-        continue;
-      }
-      command.action(async (options: { json?: boolean } = {}) => {
-        process.exitCode = await definition.run(options.json ? ["--json"] : []);
-      });
-      continue;
-    }
-    const group = parts[0]!;
-    const sub = parts[1]!;
-    const parent =
-      program.commands.find((entry) => entry.name() === group) ?? program.command(group);
-    if (parent.name() === group && !parent.description())
-      parent.description(`${group[0]!.toUpperCase()}${group.slice(1)} commands`);
-    const leaf = parent.command(sub).description(definition.description);
-    if (definition.name === "auth login")
-      leaf
-        .argument("[api-key]")
-        .option("--env <name>", "Read the key from a named environment variable");
-    leaf.action(async (...actionArgs: unknown[]) => {
-      if (definition.name === "auth login") {
-        const key = actionArgs[0] as string | undefined;
-        const options = actionArgs[1] as { env?: string } | undefined;
-        if (options?.env) {
-          const value = process.env[options.env];
-          if (!value) throw new Error(`Environment variable ${options.env} is not set.`);
-          process.exitCode = await definition.run([value]);
-          return;
-        }
-        process.exitCode = await definition.run(key ? [key] : []);
-        return;
-      }
-      process.exitCode = await definition.run();
-    });
+  if (options.onOutput) {
+    program
+      .exitOverride()
+      .configureOutput({ writeOut: options.onOutput, writeErr: options.onOutput });
   }
-  await program.parseAsync(args, { from: "user" });
-  return typeof process.exitCode === "number" ? process.exitCode : 0;
+  let code = 0;
+  for (const definition of commandRegistry()) {
+    const [group, sub] = definition.name.split(" ") as [string, string?];
+    let parent = program;
+    if (sub) {
+      parent = program.commands.find((entry) => entry.name() === group) ?? program.command(group);
+      if (!parent.description())
+        parent.description(`${group[0]!.toUpperCase()}${group.slice(1)} commands`);
+    }
+    const command = parent
+      .command(sub ?? group)
+      .description(definition.description)
+      .allowExcessArguments(false);
+    const run = (commandArgs: string[] = []) => runCommand(definition.name, commandArgs, options);
+    switch (definition.name) {
+      case "status":
+        command.option("--json").action(async ({ json }: { json?: boolean }) => {
+          code = await run(json ? ["--json"] : []);
+        });
+        break;
+      case "log":
+        command
+          .option("-n, --lines <count>", "Recent service log entries to show")
+          .option("--no-follow", "Print the recent service logs once")
+          .action(async ({ lines, follow }: { lines?: string; follow: boolean }) => {
+            const logArgs = [
+              ...(lines === undefined ? [] : [lines]),
+              ...(follow ? [] : ["--no-follow"]),
+            ];
+            if (options.signal) {
+              code = await run(logArgs);
+              return;
+            }
+            const controller = new AbortController();
+            const abort = (): void => controller.abort();
+            process.once("SIGINT", abort);
+            process.once("SIGTERM", abort);
+            try {
+              code = await runCommand("log", logArgs, { ...options, signal: controller.signal });
+            } finally {
+              process.off("SIGINT", abort);
+              process.off("SIGTERM", abort);
+            }
+          });
+        break;
+      case "auth login":
+        command.option("--env <name>", "Read the key from a named environment variable");
+        if (!options.onOutput) command.argument("[api-key]");
+        command.action(async (...actionArgs: unknown[]) => {
+          const [key, flags] = options.onOutput ? [undefined, actionArgs[0]] : actionArgs;
+          const { env } = flags as { env?: string };
+          const value = env ? process.env[env] : (key as string | undefined);
+          if (env && !value) throw new Error(`Environment variable ${env} is not set.`);
+          code = await run(value === undefined ? [] : [value]);
+        });
+        break;
+      default:
+        command.action(async () => {
+          code = await run();
+        });
+    }
+  }
+  try {
+    await program.parseAsync(args, { from: "user" });
+    return code;
+  } catch (error) {
+    if (error instanceof CommanderError && options.onOutput) return error.exitCode;
+    throw error;
+  }
 }

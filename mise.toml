@@ -25,8 +25,8 @@ run = "bun run check"
 
 [tasks.hooks-install]
 description = "Install repository hooks"
-run = "lefthook install"
+run = "bun run hooks:install"
 
 [tasks.hooks-uninstall]
 description = "Remove Lefthook-installed hooks"
-run = "lefthook uninstall"
+run = "bun run hooks:uninstall"

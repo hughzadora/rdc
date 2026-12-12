@@ -1,15 +1,25 @@
 {
   "name": "rdc",
-  "version": "0.3.1",
+  "version": "0.0.1",
   "description": "Self-hosted Desktop Commander over OpenAI Secure MCP Tunnel",
+  "homepage": "https://github.com/hughzadora/rdc#readme",
+  "bugs": {
+    "url": "https://github.com/hughzadora/rdc/issues"
+  },
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/hughzadora/rdc.git"
+  },
   "bin": {
-    "rdc": "dist/bin/rdc.js"
+    "rdc": "bin/rdc"
   },
   "files": [
     "dist",
+    "bin",
     "THIRD_PARTY_NOTICES.md",
-    "LICENSE"
+    "LICENSE",
+    "README.md"
   ],
   "os": [
     "linux"
@@ -35,7 +45,9 @@
     "check:quality": "rill-quality rules",
     "check:readme": "rill-compiler check --config rill-compiler.json",
     "readme:build": "rill-compiler build --config rill-compiler.json",
-    "check:deps": "bun scripts/audit.ts"
+    "check:deps": "bun scripts/audit.ts",
+    "hooks:install": "lefthook install",
+    "hooks:uninstall": "lefthook uninstall"
   },
   "dependencies": {
     "@wonderwhy-er/desktop-commander": "0.3.0",

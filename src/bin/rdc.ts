@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { runCommand } from "../application/commands.js";
 import { runCli } from "../cli/entry.js";
 import { startWorkspace } from "../tui/workspace.js";
 import manifest from "../../package.json" with { type: "json" };
@@ -22,7 +21,7 @@ export async function main(args: string[] = process.argv.slice(2)): Promise<numb
     );
     return 0;
   }
-  return startWorkspace(runCommand);
+  return startWorkspace(runCli);
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === realpathSync(process.argv[1])) {

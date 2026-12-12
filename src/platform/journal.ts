@@ -72,6 +72,7 @@ export async function readServiceJournal(
   lines: number,
   follow: boolean,
   signal?: AbortSignal,
+  onOutput?: (chunk: string) => void,
 ): Promise<number> {
   if (signal?.aborted) return 130;
   const clock = new Intl.DateTimeFormat("en-GB", {
@@ -118,14 +119,19 @@ export async function readServiceJournal(
       const entry = formatJournalEntry(line, clock);
       if (!entry) continue;
       showedEntry = true;
-      if (!process.stdout.write(entry)) await once(process.stdout, "drain", { signal });
+      if (onOutput) onOutput(entry);
+      else if (!process.stdout.write(entry)) await once(process.stdout, "drain", { signal });
     }
     const code = await closed;
     if (signal?.aborted) return 130;
     if (failedToSpawn) throw new Error("Could not start journalctl to read RDC service logs.");
     if (code !== 0)
       throw new Error(`Could not read RDC service logs (journalctl exit ${code ?? "unknown"}).`);
-    if (!showedEntry && lines > 0) process.stdout.write("No RDC service log entries were found.\n");
+    if (!showedEntry && lines > 0) {
+      const message = "No RDC service log entries were found.\n";
+      if (onOutput) onOutput(message);
+      else process.stdout.write(message);
+    }
     return 0;
   } catch (error) {
     if (signal?.aborted) return 130;
