@@ -38,41 +38,43 @@ jobs:
             const semver = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
             const compareVersions = (left, right) => {
               for (let i = 1; i <= 3; i++) {
-                const difference = Number(left[i]) - Number(right[i]);
-                if (difference) return difference;
+                const a = left[i];
+                const b = right[i];
+                if (a.length !== b.length) return a.length - b.length;
+                if (a !== b) return a < b ? -1 : 1;
               }
               return 0;
             };
             const { data: mainRef } = await github.rest.git.getRef({ owner, repo, ref: 'heads/main' });
             const mainSha = mainRef.object.sha;
-            const mainHistory = [];
-            const mainHistorySet = new Set();
-            let historyCursor = mainSha;
-            for (let count = 0; historyCursor; count++) {
-              if (count >= 5000) throw new Error('main first-parent history exceeded 5,000 commits.');
-              mainHistory.push(historyCursor);
-              mainHistorySet.add(historyCursor);
-              const { data: historyCommit } = await github.rest.repos.getCommit({ owner, repo, ref: historyCursor });
-              historyCursor = historyCommit.parents[0]?.sha;
-            }
             const tags = await github.paginate(github.rest.repos.listTags, { owner, repo, per_page: 100 });
             const versionTags = tags.filter(tag => semver.test(tag.name))
               .sort((left, right) => compareVersions(semver.exec(right.name), semver.exec(left.name)));
-            let latestTag = null;
-            let tagCommit = null;
-            let anchor = null;
+            const tagAnchors = new Map();
             for (const candidate of versionTags) {
               const { data: candidateCommit } = await github.rest.repos.getCommit({ owner, repo, ref: candidate.commit.sha });
               const managed = candidateCommit.commit.message.split('\n')[0] === `chore(release): prepare ${candidate.name}`;
               const candidateAnchor = managed ? candidateCommit.parents[0]?.sha : candidateCommit.sha;
-              if (candidateAnchor && mainHistory.has(candidateAnchor)) {
-                latestTag = candidate;
-                tagCommit = candidateCommit;
-                anchor = candidateAnchor;
+              if (candidateAnchor) tagAnchors.set(candidateAnchor, { candidate, candidateCommit, managed });
+            }
+            const mainHistory = [];
+            const mainHistorySet = new Set();
+            let historyCursor = mainSha;
+            let selected = null;
+            for (let count = 0; historyCursor; count++) {
+              if (count >= 5000) throw new Error('main first-parent history exceeded 5,000 commits.');
+              mainHistory.push(historyCursor);
+              mainHistorySet.add(historyCursor);
+              if (tagAnchors.has(historyCursor)) {
+                selected = tagAnchors.get(historyCursor);
                 break;
               }
-              core.info(`Ignoring ${candidate.name}: it is not anchored on main first-parent history.`);
+              const { data: historyCommit } = await github.rest.repos.getCommit({ owner, repo, ref: historyCursor });
+              historyCursor = historyCommit.parents[0]?.sha;
             }
+            const latestTag = selected?.candidate ?? null;
+            const tagCommit = selected?.candidateCommit ?? null;
+            const anchor = latestTag ? (selected.managed ? tagCommit.parents[0]?.sha : tagCommit.sha) : null;
             if (latestTag) {
               let release = null;
               try {
@@ -215,11 +217,16 @@ jobs:
               return;
             }
             const parseTag = name => /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(name);
-            const versions = tags.map(tag => parseTag(tag.name)).filter(Boolean).map(match => match.slice(1).map(Number));
-            versions.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
-            const [major, minor, patch] = versions.at(-1) ?? [0, 0, 0];
-            const nextPatch = [major, minor, patch + 1];
-            const version = nextPatch.join('.');
+            const versions = tags.map(tag => parseTag(tag.name)).filter(Boolean).map(match => match.slice(1));
+            versions.sort((a, b) => {
+              for (let index = 0; index < 3; index++) {
+                if (a[index].length !== b[index].length) return a[index].length - b[index].length;
+                if (a[index] !== b[index]) return a[index] < b[index] ? -1 : 1;
+              }
+              return 0;
+            });
+            const [major, minor, patch] = versions.at(-1) ?? ['0', '0', '0'];
+            const version = `${major}.${minor}.${(BigInt(patch) + 1n).toString()}`;
             const tag = `v${version}`;
             const escapedRepo = `${owner}/${repo}`.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
             const installPattern = new RegExp(`github:${escapedRepo}@[0-9.]+`, 'g');
