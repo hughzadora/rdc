@@ -38,6 +38,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
           ref: ${{ inputs.target_sha || github.sha }}
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
@@ -63,6 +64,13 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == push && -z "$INPUT_TAG" && "$GITHUB_REF_NAME" != "$tag" ]]; then
             printf 'Expected release tag %s.\n' "$tag" >&2
             exit 1
+          fi
+          if [[ "$GITHUB_EVENT_NAME" == push && -z "$INPUT_TARGET_SHA" ]]; then
+            git fetch --no-tags origin main
+            if ! git merge-base --is-ancestor "$target_sha" FETCH_HEAD; then
+              printf 'Release target %s is not reachable from main.\n' "$target_sha" >&2
+              exit 1
+            fi
           fi
           {
             printf 'tag=%s\n' "$tag"
