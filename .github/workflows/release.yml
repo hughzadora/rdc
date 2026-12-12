@@ -38,6 +38,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
           ref: ${{ inputs.target_sha || github.sha }}
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
@@ -63,6 +64,22 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == push && -z "$INPUT_TAG" && "$GITHUB_REF_NAME" != "$tag" ]]; then
             printf 'Expected release tag %s.\n' "$tag" >&2
             exit 1
+          fi
+          if [[ "$GITHUB_EVENT_NAME" == push && -z "$INPUT_TARGET_SHA" ]]; then
+            git fetch --no-tags origin main
+            main_cursor=$(git rev-parse FETCH_HEAD)
+            on_main=false
+            while [[ -n "$main_cursor" ]]; do
+              if [[ "$main_cursor" == "$target_sha" ]]; then
+                on_main=true
+                break
+              fi
+              main_cursor=$(git rev-list --parents -n 1 "$main_cursor" | cut -d ' ' -f 2)
+            done
+            if [[ "$on_main" != true ]]; then
+              printf 'Release target %s is not on main first-parent history.\n' "$target_sha" >&2
+              exit 1
+            fi
           fi
           {
             printf 'tag=%s\n' "$tag"
@@ -139,8 +156,8 @@ jobs:
               gh release download "$TAG" --repo "$GH_REPO" --dir "$remote_dir" --pattern "$TARBALL" --pattern "$TARBALL.sha256" --pattern "$ARCHIVE" --pattern "$ARCHIVE.sha256"
               (
                 cd "$remote_dir"
-                sha256sum --check "$TARBALL.sha256"
-                sha256sum --check "$ARCHIVE.sha256"
+                printf '%s  %s\n' "$(sha256sum -- "$TARBALL" | cut -d ' ' -f 1)" "$TARBALL" | cmp - "$TARBALL.sha256"
+                printf '%s  %s\n' "$(sha256sum -- "$ARCHIVE" | cut -d ' ' -f 1)" "$ARCHIVE" | cmp - "$ARCHIVE.sha256"
               )
               release_assets=$(gh api "$release_path/$draft")
               for asset in "${assets[@]}"; do
