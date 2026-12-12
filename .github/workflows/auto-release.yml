@@ -12,7 +12,7 @@ permissions:
   pull-requests: read
 
 concurrency:
-  group: rdc-auto-release-main
+  group: ${{ (github.event_name == 'workflow_dispatch' || github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.event == 'push') && 'rdc-auto-release-main' || format('rdc-auto-release-{0}', github.run_id) }}
   cancel-in-progress: false
 
 jobs:
@@ -42,6 +42,8 @@ jobs:
               }
               return 0;
             };
+            const { data: mainRef } = await github.rest.git.getRef({ owner, repo, ref: 'heads/main' });
+            const mainSha = mainRef.object.sha;
             const tags = await github.paginate(github.rest.repos.listTags, { owner, repo, per_page: 100 });
             const versionTags = tags.filter(tag => semver.test(tag.name))
               .sort((left, right) => compareVersions(semver.exec(left.name), semver.exec(right.name)));
@@ -58,12 +60,30 @@ jobs:
               } catch (error) {
                 if (error.status !== 404) throw error;
               }
+              if (release && !release.draft) {
+                const version = latestTag.name.slice(1);
+                const expectedAssets = [
+                  `rdc-${version}.tgz`, `rdc-${version}.tgz.sha256`,
+                  `rdc-${version}-linux-x64.tar.gz`, `rdc-${version}-linux-x64.tar.gz.sha256`,
+                ];
+                const verifiedAssets = new Set(release.assets
+                  .filter(asset => asset.state === 'uploaded' && asset.digest)
+                  .map(asset => asset.name));
+                const missingAssets = expectedAssets.filter(name => !verifiedAssets.has(name));
+                if (missingAssets.length) {
+                  throw new Error(`Published release ${latestTag.name} is missing verified assets: ${missingAssets.join(', ')}.`);
+                }
+              }
               if (!release || release.draft) {
                 const isManagedRelease = tagCommit.commit.message.split('\n')[0] === `chore(release): prepare ${latestTag.name}`;
-                if (!isManagedRelease) {
+                if (!isManagedRelease || !anchor) {
                   core.setOutput('action', 'none');
-                  core.info(`Latest tag ${latestTag.name} is not an RDC-managed release; skipping recovery.`);
+                  core.info(`Latest tag ${latestTag.name} is not a trusted RDC-managed release; skipping recovery.`);
                   return;
+                }
+                const { data: ancestry } = await github.rest.repos.compareCommits({ owner, repo, base: anchor, head: mainSha });
+                if (!['ahead', 'identical'].includes(ancestry.status)) {
+                  throw new Error(`Incomplete release ${latestTag.name} is not based on the trusted main history.`);
                 }
                 core.setOutput('action', 'publish-existing');
                 core.setOutput('tag', latestTag.name);
@@ -72,8 +92,6 @@ jobs:
                 return;
               }
             }
-            const { data: mainRef } = await github.rest.git.getRef({ owner, repo, ref: 'heads/main' });
-            const mainSha = mainRef.object.sha;
             const commits = [];
             let cursor = mainSha;
             for (let count = 0; cursor && cursor !== anchor; count++) {
