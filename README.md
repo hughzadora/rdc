@@ -4,8 +4,8 @@
 <div align="center">
   <h1>RDC — Remote Commander</h1>
   <p><strong>Self-hosted Desktop Commander over OpenAI Secure MCP Tunnel</strong></p>
-  <p><a href="https://github.com/hughzadora/rdc/releases"><img src="https://img.shields.io/badge/version-0.0.1-blue" alt="Version 0.0.1 from the declared version source" /></a> <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License MIT" /></a> <a href="https://github.com/hughzadora/rdc/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/hughzadora/rdc/release.yml?label=release+workflow" alt="Release workflow status for hughzadora/rdc" /></a> <a href="#getting-started"><img src="https://img.shields.io/badge/OS-Linux-blue" alt="Operating systems: Linux" /></a></p>
-  <p><a href="https://github.com/hughzadora/rdc/issues">Report a bug or request a feature</a></p>
+  <p><a href="https://github.com/hughzadora/remote-desktop-commander-selfhost/releases"><img src="https://img.shields.io/badge/version-0.3.1-blue" alt="Version 0.3.1 from the declared version source" /></a> <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License MIT" /></a> <a href="https://github.com/hughzadora/remote-desktop-commander-selfhost/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/hughzadora/remote-desktop-commander-selfhost/release.yml?label=release+workflow" alt="Release workflow status for hughzadora/remote-desktop-commander-selfhost" /></a> <a href="#getting-started"><img src="https://img.shields.io/badge/OS-Linux-blue" alt="Operating systems: Linux" /></a></p>
+  <p><a href="https://github.com/hughzadora/remote-desktop-commander-selfhost/issues">Report a bug or request a feature</a></p>
 </div>
 
 ## Overview
@@ -18,19 +18,42 @@ RDC runs the official Desktop Commander MCP server through OpenAI Secure MCP Tun
 
 ## Getting Started
 
-RDC 0.0.1 is the initial public source release for Linux x86-64. Managed services require a working systemd user manager. Public release packages are not available yet; installation instructions will be added with the first public package release. Do not install RDC from a source checkout.
+RDC supports Linux x86-64, requires Node.js `>=26.0.0` and a working systemd user manager. The private GitHub Release includes an npm-format package; you do not need to clone the repository. You need a GitHub account with read access to this repository. Install mise to manage Node.js, Bun, and GitHub CLI (`gh`); the commands below select the current Node.js LTS (26.x), log in to GitHub, download the latest release’s npm package and SHA-256 file, verify it, and install the local tarball globally with Bun. RDC is not published to the npm Registry.
 
-After a public package release, run `rdc setup` to configure RDC. It asks for your Tunnel runtime key with a hidden prompt, checks the Tunnel client, then reuses an existing profile or asks before creating one. It asks before registering and starting the RDC user service. If the Tunnel client is missing, RDC downloads the official Linux x86-64 client and verifies its checksum.
+The mise Bash installer adds activation to `~/.bashrc`; sourcing `~/.bashrc` activates mise in the current terminal. For Zsh, replace `/bash` with `/zsh` in the installer URL and source `~/.zshrc`. The PATH command adds Bun's global executable directory to new Bash sessions and makes it available in the current terminal. For Zsh, add the same export to `~/.zshrc`. GitHub CLI keeps its own login; RDC does not read or store GitHub credentials.
 
-RDC stores the Tunnel runtime key in `~/.rdc/auth.json` with restrictive permissions. Keep it separate from GitHub authentication and OpenAI administrative credentials. The service runs with your local account's permissions.
+After installation, `rdc setup` asks for your Tunnel runtime key with a hidden prompt, checks the Tunnel client, then reuses an existing profile or asks before creating one. It asks before registering and starting the RDC user service. If the Tunnel client is missing, RDC downloads the official Linux x86-64 client and verifies its checksum.
+
+To update, download the tarball and matching checksum for the desired GitHub Release, verify it, then run `bun add --global --ignore-scripts <path-to-downloaded-tarball>`. To remove the CLI, run `bun remove --global rdc`; this does not remove Node.js, Bun, or RDC configuration.
+
+Keep the Tunnel runtime key separate from GitHub authentication and OpenAI administrative credentials. The key is stored in `~/.rdc/auth.json` with restrictive permissions and is not encrypted. The service runs with your local account's operating-system permissions; the Tunnel is not a sandbox. RDC package installation skips dependency lifecycle scripts.
 
 ```sh
-printf '%s\n' 'No public release package is available yet. See https://github.com/hughzadora/rdc for release updates.'
+(
+set -e
+curl -fsSL https://mise.run/bash | sh
+source ~/.bashrc
+mise use -g node@lts
+mise use -g bun@latest aqua:cli/cli@latest
+gh auth login
+command -v gh >/dev/null || { echo 'GitHub CLI is not on PATH; open a new terminal or reload ~/.bashrc, then retry.' >&2; exit 1; }
+repo=hughzadora/remote-desktop-commander-selfhost
+tag=$(gh release view --repo "$repo" --json tagName --jq .tagName)
+tarball="rdc-${tag#v}.tgz"
+download_dir="$HOME/.cache/rdc/${tag#v}"
+mkdir -p "$download_dir"
+gh release download "$tag" --repo "$repo" --pattern "$tarball" --pattern "$tarball.sha256" --dir "$download_dir" --clobber
+(cd "$download_dir" && sha256sum --check "$tarball.sha256")
+bun add --global --ignore-scripts "$download_dir/$tarball"
+path_line='export PATH="$HOME/.bun/bin:$PATH"'; grep -qxF "$path_line" ~/.bashrc || printf '%s\n' "$path_line" >> ~/.bashrc
+export PATH="$HOME/.bun/bin:$PATH"
+rdc setup
+)
 ```
 
 ## Usage
 
-Run `rdc` to open the interactive workspace. Type `/` to find commands, use the arrow keys to select one, and press Enter. Commands display their output in the workspace. Use `/log --no-follow --lines 20` to show the most recent service events once; `/log --lines 20` follows new events. Press Esc to clear the input or cancel an active operation; press Ctrl+C to exit or cancel. Run `rdc --help` to see the shell commands.
+Run `rdc` to open the interactive workspace. Type `/` to find commands, use the arrow keys to select one, and press Enter. Press Esc to clear the input or cancel an active operation; press Ctrl+C to exit or cancel. Run `rdc --help` to see the shell commands.
 
 ### Start and stop RDC
 
@@ -52,7 +75,7 @@ Run `rdc auth status` to check whether a runtime key is saved. Run `rdc auth log
 
 ### Remove RDC
 
-Run `rdc uninstall` and review the confirmation to remove the RDC service and RDC-owned local state. Reused or unowned Tunnel profiles, upstream configuration, and upstream history are preserved. Remove the CLI with the package manager used to install it. This does not remove Node.js, Bun, or RDC configuration. Do not use an older RDC version's uninstall command to switch versions.
+Run `rdc uninstall` and review the confirmation to remove the RDC service and RDC-owned local state. Reused or unowned Tunnel profiles, upstream configuration, and upstream history are preserved. Remove the CLI itself with `bun remove --global rdc`. This does not remove Node.js, Bun, or RDC configuration. Do not use an older RDC version's uninstall command to switch versions.
 
 ### Troubleshooting
 
@@ -62,7 +85,7 @@ If `rdc` is not found, check `mise doctor`, `mise ls --installed`, and that the 
 
 This section is for contributors working from a source checkout, not for installing RDC. Use mise and Bun with the frozen `bun.lock`. Prepare the repository with `mise install`, `bun install --frozen-lockfile --ignore-scripts`, and `mise run hooks-install`. Run the full quality gate with `mise run ci`.
 
-`tsrs` type-checks source, tests, and scripts. `rev-dep` checks module boundaries and circular imports. `rill-compiler` generates this README from `rill-compiler.json`; edit the input, never the generated README. `rill-quality rules` runs the bundled anti-bypass Semgrep rules. `scripts/verify-package.ts` checks the npm-format Release tarball, while `scripts/package-mise.sh` creates the mise Linux x86-64 archive.
+`tsrs` type-checks source, tests, and scripts. `rev-dep` checks module boundaries and circular imports. `rill-compiler` generates this README from `rill-compiler.json`; edit the input, never the generated README. `rill-quality rules` runs the bundled anti-bypass Semgrep rules. `scripts/verify-package.ts` checks the release tarball and installs it in an isolated Bun consumer.
 
 Check
 
