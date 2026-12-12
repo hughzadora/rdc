@@ -30,6 +30,6 @@ describe("release metadata", () => {
   test("declares Linux x86-64 without a distribution restriction and pins upstream", () => {
     expect(pkg.os).toEqual(["linux"]);
     expect(pkg.cpu).toEqual(["x64"]);
-    expect(pkg.dependencies["@wonderwhy-er/desktop-commander"]).toBe("0.3.0");
+    expect(pkg.dependencies["@wonderwhy-er/desktop-commander"]).toBe("0.3.5");
   });
 });
