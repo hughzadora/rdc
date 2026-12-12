@@ -1,0 +1,32 @@
+[tools]
+bun = "1.4.5"
+node = "lts"
+"npm:oxlint" = "1.97.0"
+"npm:oxfmt" = "0.82.0"
+"npm:tsrs" = "7.1.0-beta.tsrs9"
+"npm:knip" = "6.55.0"
+"npm:lefthook" = "2.3.1"
+"npm:rev-dep" = "3.4.0"
+"npm:@commitlint/cli" = "21.3.0"
+"aqua:crate-ci/typos" = "1.53.0"
+"aqua:koalaman/shellcheck" = "0.11.0"
+"pypi:semgrep" = "1.188.0"
+"aqua:rhysd/actionlint" = "1.7.12"
+"aqua:gitleaks/gitleaks" = "8.30.1"
+
+[tasks.default]
+description = "Run the RDC CLI"
+run = "bun ./src/bin/rdc.ts"
+raw = true
+
+[tasks.ci]
+description = "Run the complete RDC quality gate"
+run = "bun run check"
+
+[tasks.hooks-install]
+description = "Install repository hooks"
+run = "bun run hooks:install"
+
+[tasks.hooks-uninstall]
+description = "Remove Lefthook-installed hooks"
+run = "bun run hooks:uninstall"

@@ -1,0 +1,120 @@
+name: RDC CLI release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rdc-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      tarball: ${{ steps.metadata.outputs.tarball }}
+      archive: ${{ steps.metadata.outputs.archive }}
+      tag: ${{ steps.metadata.outputs.tag }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Resolve package metadata
+        id: metadata
+        shell: bash
+        run: |
+          version=$(jq -er '.version | strings | select(test("\\A(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\z"))' package.json)
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_NAME" != "v$version" ]]; then
+            printf 'Expected release tag v%s.\n' "$version" >&2
+            exit 1
+          fi
+          {
+            printf 'tag=v%s\n' "$version"
+            printf 'tarball=rdc-%s.tgz\n' "$version"
+            printf 'archive=rdc-%s-linux-x64.tar.gz\n' "$version"
+          } >> "$GITHUB_OUTPUT"
+      - uses: jdx/mise-action@c37c93293d6b742fc901e1406b8f764f6fb19dac # v2
+        with:
+          cache: true
+          cache_key_prefix: rdc-release-mise-v1
+          cache_save: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+      - name: Install locked dependencies
+        run: bun install --frozen-lockfile --ignore-scripts
+      - name: Build and verify the release assets
+        env:
+          RDC_RELEASE_DIR: ${{ runner.temp }}/rdc-release
+        run: mise run ci
+      - name: Create checksums
+        working-directory: ${{ runner.temp }}/rdc-release
+        env:
+          TARBALL: ${{ steps.metadata.outputs.tarball }}
+          ARCHIVE: ${{ steps.metadata.outputs.archive }}
+        run: |
+          sha256sum -- "$TARBALL" > "$TARBALL.sha256"
+          sha256sum -- "$ARCHIVE" > "$ARCHIVE.sha256"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: rdc-release-assets
+          path: ${{ runner.temp }}/rdc-release/
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+
+  publish:
+    if: ${{ github.event_name == 'push' && github.ref_type == 'tag' }}
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: rdc-release-assets
+          path: ${{ runner.temp }}/rdc-release
+      - name: Verify assets and publish the release
+        working-directory: ${{ runner.temp }}/rdc-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.package.outputs.tag }}
+          TARBALL: ${{ needs.package.outputs.tarball }}
+          ARCHIVE: ${{ needs.package.outputs.archive }}
+        shell: bash
+        run: |
+          sha256sum -- "$TARBALL" | cmp - "$TARBALL.sha256"
+          sha256sum -- "$ARCHIVE" | cmp - "$ARCHIVE.sha256"
+          release_path="repos/$GITHUB_REPOSITORY/releases"
+          releases=$(gh api --paginate --slurp "$release_path?per_page=100")
+          release=$(jq -c --arg tag "$TAG" '[.[][] | select(.tag_name == $tag)] | first // empty' <<< "$releases")
+          if [[ -n "$release" && $(jq -r .draft <<< "$release") == false ]]; then
+            printf 'Release %s is already published.\n' "$TAG"
+            exit 0
+          fi
+          tag_path="repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG"
+          if ref=$(gh api "$tag_path" 2>&1); then
+            jq -e --arg sha "$GITHUB_SHA" '.object.type == "commit" and .object.sha == $sha' <<< "$ref" >/dev/null
+          elif [[ "$ref" != *'(HTTP 404)'* ]]; then
+            printf '%s\n' "$ref" >&2
+            exit 1
+          fi
+          if [[ -n "$release" ]]; then
+            draft=$(jq -er .id <<< "$release")
+            test "$(jq -er .target_commitish <<< "$release")" = "$GITHUB_SHA"
+          else
+            draft=$(gh api "$release_path" -f "tag_name=$TAG" -f "target_commitish=$GITHUB_SHA" \
+              -F draft=true -F generate_release_notes=true --jq .id)
+          fi
+          assets=("$TARBALL" "$TARBALL.sha256" "$ARCHIVE" "$ARCHIVE.sha256")
+          gh release upload "$TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+          for asset in "${assets[@]}"; do
+            digest=$(sha256sum -- "$asset")
+            gh api "$release_path/$draft" | jq -e --arg name "$asset" --arg digest "sha256:${digest%% *}" \
+              '.assets | any(.name == $name and .state == "uploaded" and .digest == $digest)' >/dev/null
+          done
+          gh api --method PATCH "$release_path/$draft" -F draft=false --jq .html_url

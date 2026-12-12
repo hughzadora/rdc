@@ -1,0 +1,190 @@
+{
+  "schemaVersion": 1,
+  "reviewedAt": "2026-12-12",
+  "expiresAt": "2027-03-31",
+  "statement": "Known advisories in the pinned upstream Desktop Commander/MCP dependency closure. Not accepted risks: the candidate gate fails on any unlisted advisory and on expiry. Qualify an upstream upgrade before expiry.",
+  "advisories": [
+    {
+      "package": "@hono/node-server",
+      "advisory": "GHSA-jpvv-r467-5p4w",
+      "severity": "moderate",
+      "status": "upstream-blocked",
+      "reason": "Reachable only through the MCP SDK HTTP transport, which RDC does not use; RDC runs Desktop Commander over stdio. Blocked by @modelcontextprotocol/sdk pin."
+    },
+    {
+      "package": "@hono/node-server",
+      "advisory": "GHSA-qv5m-9pm6-hqp3",
+      "severity": "moderate",
+      "status": "upstream-blocked",
+      "reason": "Reachable only through the MCP SDK HTTP transport, which RDC does not use; RDC runs Desktop Commander over stdio. Blocked by @modelcontextprotocol/sdk pin."
+    },
+    {
+      "package": "body-parser",
+      "advisory": "GHSA-27r3-jxmh-p828",
+      "severity": "high",
+      "status": "upstream-blocked",
+      "reason": "Reachable only through the MCP SDK HTTP transport, which RDC does not use. Blocked by express pin inside @modelcontextprotocol/sdk."
+    },
+    {
+      "package": "cross-spawn",
+      "advisory": "GHSA-ghv9-86vm-4v8m",
+      "severity": "critical",
+      "status": "upstream-blocked",
+      "reason": "Advisory is Windows-specific; RDC supports only linux-x64. Blocked by @modelcontextprotocol/sdk pin."
+    },
+    {
+      "package": "cross-spawn",
+      "advisory": "GHSA-m6qr-m48x-3xhh",
+      "severity": "high",
+      "status": "upstream-blocked",
+      "reason": "Advisory is Windows-specific; RDC supports only linux-x64. Blocked by @modelcontextprotocol/sdk pin."
+    },
+    {
+      "package": "cross-spawn",
+      "advisory": "GHSA-w3gc-668g-rf8f",
+      "severity": "high",
+      "status": "upstream-blocked",
+      "reason": "Advisory is Windows-specific; RDC supports only linux-x64. Blocked by @modelcontextprotocol/sdk pin."
+    },
+    {
+      "package": "fast-uri",
+      "advisory": "GHSA-w74x-v6f9-j3xg",
+      "severity": "moderate",
+      "status": "upstream-blocked",
+      "reason": "Reachable only through ajv inside the MCP SDK/commitlint tooling, not RDC request paths. Blocked by upstream pins."
+    },
+    {
+      "package": "fast-uri",
+      "advisory": "GHSA-xhq7-xmqj-769h",
+      "severity": "low",
+      "status": "upstream-blocked",
+      "reason": "Reachable only through ajv inside the MCP SDK/commitlint tooling, not RDC request paths. Blocked by upstream pins."
+    },
+    {
+      "package": "fast-uri",
+      "advisory": "GHSA-wjr9-j795-jxcr",
+      "severity": "moderate",
+      "status": "upstream-blocked",
+      "reason": "Reachable only through ajv inside the MCP SDK/commitlint tooling, not RDC request paths. Blocked by upstream pins."
+    },
+    {
+      "package": "fast-uri",
+      "advisory": "GHSA-333x-w4r6-6crp",
+      "severity": "low",
+      "status": "upstream-blocked",
+      "reason": "Reachable only through ajv inside the MCP SDK/commitlint tooling, not RDC request paths. Blocked by upstream pins."
+    },
+    {
+      "package": "glob",
+      "advisory": "GHSA-3g3m-2fjr-6pw4",
+      "severity": "moderate",
+      "status": "upstream-blocked",
+      "reason": "Blocked by @wonderwhy-er/desktop-commander and transitive archiver pins; requires upstream qualification."
+    },
+    {
+      "package": "glob",
+      "advisory": "GHSA-c6wh-w8c3-cv3g",
+      "severity": "moderate",
+      "status": "upstream-blocked",
+      "reason": "Blocked by @wonderwhy-er/desktop-commander and transitive archiver pins; requires upstream qualification."
+    },
+    {
+      "package": "hono",
+      "advisory": "GHSA-4m76-xfj5-7975",
+      "severity": "moderate",
+      "status": "upstream-blocked",
+      "reason": "Reachable only through the MCP SDK HTTP transport, which RDC does not use. Blocked by @modelcontextprotocol/sdk pin."
+    },
+    {
+      "package": "hono",
+      "advisory": "GHSA-h7mg-cq63-vhpq",
+      "severity": "moderate",
+      "status": "upstream-blocked",
+      "reason": "Reachable only through the MCP SDK HTTP transport, which RDC does not use. Blocked by @modelcontextprotocol/sdk pin."
+    },
+    {
+      "package": "hono",
+      "advisory": "GHSA-46wx-v44x-9hh2",
+      "severity": "moderate",
+      "status": "upstream-blocked",
+      "reason": "Reachable only through the MCP SDK HTTP transport, which RDC does not use. Blocked by @modelcontextprotocol/sdk pin."
+    },
+    {
+      "package": "hono",
+      "advisory": "GHSA-4h7h-rv7c-7m2v",
+      "severity": "moderate",
+      "status": "upstream-blocked",
+      "reason": "Reachable only through the MCP SDK HTTP transport, which RDC does not use. Blocked by @modelcontextprotocol/sdk pin."
+    },
+    {
+      "package": "hono",
+      "advisory": "GHSA-3gg2-335m-rxc6",
+      "severity": "low",
+      "status": "upstream-blocked",
+      "reason": "Reachable only through the MCP SDK HTTP transport, which RDC does not use. Blocked by @modelcontextprotocol/sdk pin."
+    },
+    {
+      "package": "markdown-it",
+      "advisory": "GHSA-vfgh-jcmw-g37q",
+      "severity": "low",
+      "status": "upstream-blocked",
+      "reason": "Blocked by @wonderwhy-er/desktop-commander pin; requires upstream qualification."
+    },
+    {
+      "package": "markdown-it",
+      "advisory": "GHSA-gfr2-rv44-r23c",
+      "severity": "high",
+      "status": "upstream-blocked",
+      "reason": "Blocked by @wonderwhy-er/desktop-commander pin; requires upstream qualification."
+    },
+    {
+      "package": "minimatch",
+      "advisory": "GHSA-g3hv-75wg-m249",
+      "severity": "moderate",
+      "status": "upstream-blocked",
+      "reason": "Transitive through glob; blocked by upstream pins."
+    },
+    {
+      "package": "minimatch",
+      "advisory": "GHSA-c859-jr93-m5j4",
+      "severity": "moderate",
+      "status": "upstream-blocked",
+      "reason": "Transitive through glob; blocked by upstream pins."
+    },
+    {
+      "package": "qs",
+      "advisory": "GHSA-6pq8-jhm2-2vcw",
+      "severity": "moderate",
+      "status": "upstream-blocked",
+      "reason": "Reachable only through the MCP SDK HTTP transport, which RDC does not use. Blocked by express pin."
+    },
+    {
+      "package": "unzipper",
+      "advisory": "GHSA-2756-j7rr-9464",
+      "severity": "high",
+      "status": "upstream-blocked",
+      "reason": "Transitive through exceljs in Desktop Commander; blocked by upstream pins."
+    },
+    {
+      "package": "uuid",
+      "advisory": "GHSA-w5hq-g745-h8pq",
+      "severity": "moderate",
+      "status": "upstream-blocked",
+      "reason": "Transitive through exceljs in Desktop Commander; blocked by upstream pins."
+    },
+    {
+      "package": "ws",
+      "advisory": "GHSA-37g9-w4hg-h9qr",
+      "severity": "high",
+      "status": "upstream-blocked",
+      "reason": "Transitive through Desktop Commander PDF tooling; blocked by upstream pins."
+    },
+    {
+      "package": "zod",
+      "advisory": "GHSA-mrhx-c7xc-m3w5",
+      "severity": "high",
+      "status": "upstream-blocked",
+      "reason": "Desktop Commander pins zod 3.x; RDC direct dependency uses a separate 4.x instance. Blocked by upstream pin."
+    }
+  ]
+}

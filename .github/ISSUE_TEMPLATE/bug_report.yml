@@ -1,0 +1,45 @@
+name: Bug report
+description: Report a reproducible RDC problem.
+title: ""
+labels: [bug, needs-triage]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Check the troubleshooting guide first. Never include API keys,
+        Tunnel profile contents, or other credentials.
+  - type: input
+    id: version
+    attributes:
+      label: RDC version
+      description: Run `rdc --version`.
+      placeholder: 0.1.8
+    validations:
+      required: true
+  - type: input
+    id: linux
+    attributes:
+      label: Linux distribution, version, and architecture
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include the command and the smallest reproducible sequence.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior and relevant output
+      description: Redact credentials, tunnel IDs, profile contents, and personal paths.
+      render: text
+    validations:
+      required: true

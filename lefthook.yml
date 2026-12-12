@@ -1,0 +1,14 @@
+commit-msg:
+  jobs:
+    - name: commitlint
+      run: commitlint --edit {1}
+
+pre-commit:
+  jobs:
+    - name: staged
+      run: bun scripts/staged-checks.ts
+
+pre-push:
+  jobs:
+    - name: quality
+      run: mise run ci

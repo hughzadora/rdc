@@ -1,0 +1,13 @@
+.DS_Store
+node_modules/
+dist/
+coverage/
+.env
+.env.*
+!.env.example
+.superpowers/
+*.log
+
+release/
+release-round2/
+release-round3/

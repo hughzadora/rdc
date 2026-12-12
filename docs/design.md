@@ -1,0 +1,104 @@
+# RDC design
+
+RDC is one TypeScript CLI. Commander parses shell commands; Ink renders the
+interactive workspace. Both call the same registry in `src/application/`.
+Zod validates executable status contracts. RDC runs on the first supported Node.js or Bun runtime available in the terminal; mise manages the RDC GitHub Release and can also manage those runtimes. The npm-format Release tarball remains available for Bun installation. The official Tunnel client is a separate executable and Desktop Commander remains an upstream dependency.
+
+## Product and release
+
+RDC runs Desktop Commander through the official OpenAI Secure MCP Tunnel.
+The release target is Linux x86-64 without a distribution check. RDC requires
+Node.js matching the `engines.node` constraint in `package.json` or Bun; managed
+service operations require a working systemd user manager. Support for other init
+systems is not implied.
+
+GitHub Releases distributes the npm-format package for Bun and a Linux x86-64
+archive for mise. The archive includes production dependencies and the `rdc`
+launcher, which selects Node.js or Bun from the terminal's PATH.
+
+The first public source release starts at version 0.0.1. A public package will be
+available through GitHub Releases after its release candidate passes the checks.
+Set each intended release version in `package.json` through the normal review
+process. Pushing a matching version tag runs the release workflow, which builds
+and tests the assets, verifies uploaded checksums, and publishes the matching
+Release. A manual workflow run builds and verifies assets for the selected ref.
+
+## Commands and modules
+
+- `rdc` opens the interactive workspace; `rdc --help` lists shell commands.
+- `setup` keeps a saved runtime key even if a later step fails or is cancelled.
+  It reuses a selected Tunnel profile or creates one through the official client,
+  checks it, and asks before registering the service.
+- `start`, `stop`, and `restart` control the running service. `autostart`
+  separately controls future starts; Setup does not change systemd user lingering.
+- `status --json` reports local service state and readiness. `log` follows
+  the RDC systemd user service journal and formats timestamps in local time.
+- `auth login|status|logout` manages the runtime key. Prefer the hidden login
+  prompt over a command-line argument. Logout preserves the key when the service
+  state is unknown or stopping fails.
+- `uninstall` confirms, stops the service, disables autostart, and removes its
+  service definition and RDC data. Reused or unowned profiles, upstream
+  configuration, and upstream history are preserved. Remove the CLI itself with
+  `mise uninstall github:hughzadora/rdc` when
+  installed through mise, or `bun remove --global rdc` when installed through Bun.
+
+`src/platform/service.ts` owns systemd unit generation, user-manager queries,
+and lifecycle actions. Its status probe distinguishes running, stopped, failed,
+and unknown. The unit invokes the runtime and RDC entry point resolved when
+Setup runs. Keep that installation available until the service is reconfigured
+with `rdc setup`. On failure, Setup attempts bounded compensations in order, stops
+an attempted instance, restores the old service definition and runtime state,
+and reports incomplete recovery when a compensator fails. A restarted old
+service's newly published health address takes precedence over the snapshot.
+
+The Linux-only build carries no historical receipt or installer compatibility
+layer. Existing tags and release artifacts provide version rollback; removing
+code does not remove a user's stored configuration, credentials, or profiles.
+
+## Tunnel and storage
+
+Setup uses official Tunnel operations for profile listing, initialization, and
+doctor. Linux can download the official x86-64 client and check the archive
+against the upstream checksum manifest. RDC stores the runtime key in
+`~/.rdc/auth.json` (`0600` under a `0700` directory) and passes it to Tunnel
+doctor and run as `CONTROL_PLANE_API_KEY`, not in the service definition or
+profile. The key is not encrypted and should stay separate from GitHub
+authentication and OpenAI administrative credentials. The systemd unit is under
+`${XDG_CONFIG_HOME:-~/.config}/systemd/user/`.
+
+RDC renders service and Tunnel events from the journal using fixed messages and
+validated severity levels. Request arguments and results stay in upstream history. A local ready result is separate from a real external Plugin
+invocation. RDC does not modify remote Tunnel or ChatGPT resources.
+
+## Development and distribution
+
+mise pins Bun, Node, Oxfmt, Oxlint, tsrs, rev-dep, Knip, Lefthook, Commitlint,
+and Semgrep. The GitHub Release URL dependency in `package.json`, recorded in
+`bun.lock`, pins the Rill compiler. `mise run ci` is the canonical gate. `tsrs`
+type-checks source, tests, and scripts. rev-dep enforces module boundaries and
+circular imports from `.rev-dep.config.json`. `rill-compiler` generates
+`README.md` from `rill-compiler.json`; the generated file is never edited
+directly. `rill-quality rules` runs the bundled anti-bypass Semgrep rules and
+fails when the scanner is missing or the scan is incomplete.
+
+The npm package contains `bin`, `dist`, `LICENSE`, `THIRD_PARTY_NOTICES.md`, the
+`README.md`, and `package.json`. Development tools, tests, and documentation do
+not ship. `scripts/verify-package.ts` packs once, verifies the exact packlist, and
+installs the tarball in an isolated Bun consumer with lifecycle scripts disabled.
+`scripts/package-mise.sh` assembles the platform archive from the same built entry
+point and locked production dependencies.
+
+## Known risks
+
+- The development lockfile discloses 26 upstream-blocked advisories. This is a
+  disclosed dependency risk, not a clean audit.
+- A fresh consumer of the release candidate resolved Zod 3 through Desktop
+  Commander and the MCP SDK, and unzipper through ExcelJS. Both remain High and
+  unresolved; overrides tested in disposable consumers are not enforced by the
+  package.
+- Desktop Commander 0.3.0 declares an upstream postinstall installation tracker.
+  RDC builds and the documented Bun installation use lifecycle scripts disabled,
+  so the tracker does not run during RDC installation. RDC does not control other
+  consumers' lifecycle policy.
+- Physical Linux acceptance and a real external Plugin call remain separate gates.
+  Automated tests use a fake systemd manager and a loopback health endpoint.

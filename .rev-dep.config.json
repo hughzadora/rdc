@@ -1,0 +1,57 @@
+{
+  "$schema": "https://raw.githubusercontent.com/jayu/rev-dep/3.4.0/config-schema/2.2.schema.json",
+  "configVersion": "2.2",
+  "workspaces": [
+    {
+      "path": ".",
+      "tsConfigPath": "tsconfig.json",
+      "circularImportsDetection": {
+        "ignoreTypeImports": true
+      },
+      "unresolvedImportsDetection": {
+        "enabled": true
+      },
+      "moduleBoundaries": [
+        {
+          "name": "contracts-are-leaves",
+          "pattern": "src/contracts/**",
+          "deny": [
+            "src/application/**",
+            "src/platform/**",
+            "src/storage/**",
+            "src/tui/**",
+            "src/cli/**",
+            "src/bin/**"
+          ]
+        },
+        {
+          "name": "application-does-not-own-entry-modes",
+          "pattern": "src/application/**",
+          "deny": ["src/tui/**", "src/cli/**", "src/bin/**"]
+        },
+        {
+          "name": "adapters-are-leaves",
+          "pattern": "src/{platform,storage,tunnel}/**",
+          "deny": [
+            "src/application/**",
+            "src/contracts/**",
+            "src/tui/**",
+            "src/cli/**",
+            "src/bin/**"
+          ]
+        },
+        {
+          "name": "tui-does-not-reach-platforms",
+          "pattern": "src/tui/**",
+          "deny": ["src/platform/**", "src/cli/**", "src/bin/**"]
+        },
+        {
+          "name": "cli-does-not-own-entry",
+          "pattern": "src/cli/**",
+          "deny": ["src/bin/**"]
+        }
+      ]
+    }
+  ],
+  "failOnEmptyWorkspace": true
+}
