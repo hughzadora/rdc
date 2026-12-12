@@ -156,8 +156,8 @@ jobs:
               gh release download "$TAG" --repo "$GH_REPO" --dir "$remote_dir" --pattern "$TARBALL" --pattern "$TARBALL.sha256" --pattern "$ARCHIVE" --pattern "$ARCHIVE.sha256"
               (
                 cd "$remote_dir"
-                sha256sum --check "$TARBALL.sha256"
-                sha256sum --check "$ARCHIVE.sha256"
+                printf '%s  %s\n' "$(sha256sum -- "$TARBALL" | cut -d ' ' -f 1)" "$TARBALL" | cmp - "$TARBALL.sha256"
+                printf '%s  %s\n' "$(sha256sum -- "$ARCHIVE" | cut -d ' ' -f 1)" "$ARCHIVE" | cmp - "$ARCHIVE.sha256"
               )
               release_assets=$(gh api "$release_path/$draft")
               for asset in "${assets[@]}"; do
