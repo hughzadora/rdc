@@ -45,16 +45,33 @@ jobs:
             };
             const { data: mainRef } = await github.rest.git.getRef({ owner, repo, ref: 'heads/main' });
             const mainSha = mainRef.object.sha;
+            const mainHistory = new Set();
+            let ancestryCursor = mainSha;
+            for (let count = 0; ancestryCursor; count++) {
+              if (count >= 5000) throw new Error('main first-parent history exceeded 5,000 commits.');
+              mainHistory.add(ancestryCursor);
+              const { data: ancestryCommit } = await github.rest.repos.getCommit({ owner, repo, ref: ancestryCursor });
+              ancestryCursor = ancestryCommit.parents[0]?.sha;
+            }
             const tags = await github.paginate(github.rest.repos.listTags, { owner, repo, per_page: 100 });
             const versionTags = tags.filter(tag => semver.test(tag.name))
-              .sort((left, right) => compareVersions(semver.exec(left.name), semver.exec(right.name)));
-            const latestTag = versionTags.at(-1);
+              .sort((left, right) => compareVersions(semver.exec(right.name), semver.exec(left.name)));
+            let latestTag = null;
+            let tagCommit = null;
             let anchor = null;
+            for (const candidate of versionTags) {
+              const { data: candidateCommit } = await github.rest.repos.getCommit({ owner, repo, ref: candidate.commit.sha });
+              const managed = candidateCommit.commit.message.split('\n')[0] === `chore(release): prepare ${candidate.name}`;
+              const candidateAnchor = managed ? candidateCommit.parents[0]?.sha : candidateCommit.sha;
+              if (candidateAnchor && mainHistory.has(candidateAnchor)) {
+                latestTag = candidate;
+                tagCommit = candidateCommit;
+                anchor = candidateAnchor;
+                break;
+              }
+              core.info(`Ignoring ${candidate.name}: it is not anchored on main first-parent history.`);
+            }
             if (latestTag) {
-              const { data: tagCommit } = await github.rest.repos.getCommit({ owner, repo, ref: latestTag.commit.sha });
-              anchor = tagCommit.commit.message.split('\n')[0] === `chore(release): prepare ${latestTag.name}`
-                ? tagCommit.parents[0]?.sha
-                : tagCommit.sha;
               let release = null;
               try {
                 ({ data: release } = await github.rest.repos.getReleaseByTag({ owner, repo, tag: latestTag.name }));

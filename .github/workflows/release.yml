@@ -67,8 +67,17 @@ jobs:
           fi
           if [[ "$GITHUB_EVENT_NAME" == push && -z "$INPUT_TARGET_SHA" ]]; then
             git fetch --no-tags origin main
-            if ! git merge-base --is-ancestor "$target_sha" FETCH_HEAD; then
-              printf 'Release target %s is not reachable from main.\n' "$target_sha" >&2
+            main_cursor=$(git rev-parse FETCH_HEAD)
+            on_main=false
+            while [[ -n "$main_cursor" ]]; do
+              if [[ "$main_cursor" == "$target_sha" ]]; then
+                on_main=true
+                break
+              fi
+              main_cursor=$(git rev-list --parents -n 1 "$main_cursor" | cut -d ' ' -f 2)
+            done
+            if [[ "$on_main" != true ]]; then
+              printf 'Release target %s is not on main first-parent history.\n' "$target_sha" >&2
               exit 1
             fi
           fi
