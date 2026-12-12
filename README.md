@@ -40,7 +40,7 @@ Run `rdc autostart status` to check whether the service will start automatically
 
 ### Check the Tunnel and service
 
-Run `rdc doctor` to check the local Tunnel client and, after setup, the selected profile and Desktop Commander connection. Run `rdc status` for a summary of service state and local readiness, or `rdc status --json` for machine-readable output. Local readiness does not confirm that an external Plugin has called a tool.
+Use the local Tunnel check to verify the client and, after setup, the selected profile and Desktop Commander connection. Run `rdc status` for a summary of service state and local readiness, or `rdc status --json` for machine-readable output. Local readiness does not confirm that an external Plugin has called a tool.
 
 ### View service logs
 
@@ -56,7 +56,7 @@ Run `rdc uninstall` and review the confirmation to remove the RDC service and RD
 
 ### Troubleshooting
 
-If `rdc` is not found, check `mise doctor`, `mise ls --installed`, and that the selected release is installed. If setup or readiness fails, run `rdc doctor` and check that your systemd user manager is available. If a Plugin call is missing, confirm the call in the authorized client; `rdc status` only reports local service state. Redact credentials, Tunnel profile contents, and personal paths from support reports.
+If `rdc` is not found, check `mise doctor`, `mise ls --installed`, and that the selected release is installed. If setup or readiness fails, check the local Tunnel client and verify that your systemd user manager is available. If a Plugin call is missing, confirm the call in the authorized client; `rdc status` only reports local service state. Redact credentials, Tunnel profile contents, and personal paths from support reports.
 
 ## Development
 
