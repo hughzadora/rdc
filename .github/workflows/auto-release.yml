@@ -215,11 +215,16 @@ jobs:
               return;
             }
             const parseTag = name => /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(name);
-            const versions = tags.map(tag => parseTag(tag.name)).filter(Boolean).map(match => match.slice(1).map(Number));
-            versions.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
-            const [major, minor, patch] = versions.at(-1) ?? [0, 0, 0];
-            const nextPatch = [major, minor, patch + 1];
-            const version = nextPatch.join('.');
+            const versions = tags.map(tag => parseTag(tag.name)).filter(Boolean).map(match => match.slice(1));
+            versions.sort((a, b) => {
+              for (let index = 0; index < 3; index++) {
+                if (a[index].length !== b[index].length) return a[index].length - b[index].length;
+                if (a[index] !== b[index]) return a[index] < b[index] ? -1 : 1;
+              }
+              return 0;
+            });
+            const [major, minor, patch] = versions.at(-1) ?? ['0', '0', '0'];
+            const version = `${major}.${minor}.${(BigInt(patch) + 1n).toString()}`;
             const tag = `v${version}`;
             const escapedRepo = `${owner}/${repo}`.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
             const installPattern = new RegExp(`github:${escapedRepo}@[0-9.]+`, 'g');
