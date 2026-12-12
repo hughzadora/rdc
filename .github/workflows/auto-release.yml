@@ -82,9 +82,14 @@ jobs:
                   core.info(`Latest tag ${latestTag.name} is not a trusted RDC-managed release; skipping recovery.`);
                   return;
                 }
-                const { data: ancestry } = await github.rest.repos.compareCommits({ owner, repo, base: anchor, head: mainSha });
-                if (!['ahead', 'identical'].includes(ancestry.status)) {
-                  throw new Error(`Incomplete release ${latestTag.name} is not based on the trusted main history.`);
+                let historyCursor = mainSha;
+                for (let count = 0; historyCursor && historyCursor !== anchor; count++) {
+                  if (count >= 5000) throw new Error('main first-parent history exceeded 5,000 commits while validating release recovery.');
+                  const { data: historyCommit } = await github.rest.repos.getCommit({ owner, repo, ref: historyCursor });
+                  historyCursor = historyCommit.parents[0]?.sha;
+                }
+                if (historyCursor !== anchor) {
+                  throw new Error(`Incomplete release ${latestTag.name} is not anchored on main first-parent history.`);
                 }
                 const sourceMergeSha = tagCommit.parents[0]?.sha;
                 if (!sourceMergeSha) throw new Error(`Managed release ${latestTag.name} has no source merge commit.`);
