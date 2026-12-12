@@ -45,13 +45,15 @@ jobs:
             };
             const { data: mainRef } = await github.rest.git.getRef({ owner, repo, ref: 'heads/main' });
             const mainSha = mainRef.object.sha;
-            const mainHistory = new Set();
-            let ancestryCursor = mainSha;
-            for (let count = 0; ancestryCursor; count++) {
+            const mainHistory = [];
+            const mainHistorySet = new Set();
+            let historyCursor = mainSha;
+            for (let count = 0; historyCursor; count++) {
               if (count >= 5000) throw new Error('main first-parent history exceeded 5,000 commits.');
-              mainHistory.add(ancestryCursor);
-              const { data: ancestryCommit } = await github.rest.repos.getCommit({ owner, repo, ref: ancestryCursor });
-              ancestryCursor = ancestryCommit.parents[0]?.sha;
+              mainHistory.push(historyCursor);
+              mainHistorySet.add(historyCursor);
+              const { data: historyCommit } = await github.rest.repos.getCommit({ owner, repo, ref: historyCursor });
+              historyCursor = historyCommit.parents[0]?.sha;
             }
             const tags = await github.paginate(github.rest.repos.listTags, { owner, repo, per_page: 100 });
             const versionTags = tags.filter(tag => semver.test(tag.name))
@@ -124,15 +126,8 @@ jobs:
                 return;
               }
             }
-            const commits = [];
-            let cursor = mainSha;
-            for (let count = 0; cursor && cursor !== anchor; count++) {
-              if (count >= 5000) throw new Error('main first-parent history exceeded 5,000 commits without reaching the latest release anchor.');
-              const { data: commit } = await github.rest.repos.getCommit({ owner, repo, ref: cursor });
-              commits.push(cursor);
-              cursor = commit.parents[0]?.sha;
-            }
-            if (anchor && cursor !== anchor) throw new Error(`Latest release anchor ${anchor} is not on main first-parent history.`);
+            const commits = anchor ? mainHistory.slice(0, mainHistory.indexOf(anchor)) : mainHistory;
+            if (anchor && !mainHistorySet.has(anchor)) throw new Error(`Latest release anchor ${anchor} is not on main first-parent history.`);
             commits.reverse();
             for (const sha of commits) {
               const prs = await github.paginate(github.rest.repos.listPullRequestsAssociatedWithCommit, {
@@ -157,14 +152,13 @@ jobs:
               const successfulRun = runs.find(run => run.name === 'RDC CI' && run.event === 'push' &&
                 run.head_branch === 'main' && run.conclusion === 'success');
               if (!successfulRun) {
-                core.info(`PR #${pr.number} is the earliest unreleased src change, but its RDC CI has not succeeded; waiting.`);
-                core.setOutput('action', 'none');
-                return;
+                core.info(`PR #${pr.number} has no successful RDC CI for ${sha}; checking later source commits for an integrated, verified candidate.`);
+                continue;
               }
               core.setOutput('action', 'prepare');
               core.setOutput('target_sha', sha);
               core.setOutput('ci_run_id', String(successfulRun.id));
-              core.info(`Queued PR #${pr.number} is the earliest verified src change at ${sha}.`);
+              core.info(`Queued PR #${pr.number} is the earliest source change covered by a successful CI at ${sha}.`);
               return;
             }
             core.setOutput('action', 'none');

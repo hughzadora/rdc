@@ -74,7 +74,9 @@ jobs:
                 on_main=true
                 break
               fi
-              main_cursor=$(git rev-list --parents -n 1 "$main_cursor" | cut -d ' ' -f 2)
+              parent_line=$(git rev-list --parents -n 1 "$main_cursor")
+              read -r _ main_cursor _ <<< "$parent_line"
+              [[ "$main_cursor" == "$target_sha" ]] && on_main=true
             done
             if [[ "$on_main" != true ]]; then
               printf 'Release target %s is not on main first-parent history.\n' "$target_sha" >&2
