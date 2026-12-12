@@ -189,11 +189,14 @@ jobs:
               .replace(/Version \d+\.\d+\.\d+ from the declared version source/g, `Version ${version} from the declared version source`)
               .replace(/Install version \d+\.\d+\.\d+ with/g, `Install version ${version} with`)
               .replace(installPattern, installCommand);
-            if (!configJson.commands?.install || versionedConfig === configContent || versionedReadme === readme) {
-              throw new Error('Could not update all version strings in rill-compiler.json and README.md.');
+            const versionedConfigJson = JSON.parse(versionedConfig);
+            if (!Array.isArray(versionedConfigJson.commands?.install) ||
+                !versionedConfigJson.commands.install.includes(`mise use -g ${installCommand}`) ||
+                !versionedReadme.includes(`version-${version}-blue`) ||
+                !versionedReadme.includes(`mise use -g ${installCommand}`)) {
+              throw new Error('Generated release metadata does not consistently reference the allocated version.');
             }
             JSON.parse(versionedPackage);
-            JSON.parse(versionedConfig);
             const entries = [];
             for (const [path, content] of Object.entries({
               'package.json': versionedPackage,
