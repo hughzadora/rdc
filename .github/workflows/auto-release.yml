@@ -12,12 +12,12 @@ permissions:
   pull-requests: read
 
 concurrency:
-  group: ${{ (github.event_name == 'workflow_dispatch' || github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.event == 'push') && 'rdc-auto-release-main' || format('rdc-auto-release-{0}', github.run_id) }}
+  group: ${{ (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.event == 'push') && 'rdc-auto-release-main' || format('rdc-auto-release-{0}', github.run_id) }}
   cancel-in-progress: false
 
 jobs:
   inspect:
-    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main') }}
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main' }}
     runs-on: ubuntu-24.04
     permissions:
       actions: read
@@ -27,6 +27,7 @@ jobs:
       action: ${{ steps.inspect.outputs.action }}
       tag: ${{ steps.inspect.outputs.tag }}
       target_sha: ${{ steps.inspect.outputs.target_sha }}
+      ci_run_id: ${{ steps.inspect.outputs.ci_run_id }}
     steps:
       - name: Find the earliest verified source PR awaiting release
         id: inspect
@@ -85,9 +86,18 @@ jobs:
                 if (!['ahead', 'identical'].includes(ancestry.status)) {
                   throw new Error(`Incomplete release ${latestTag.name} is not based on the trusted main history.`);
                 }
+                const sourceMergeSha = tagCommit.parents[0]?.sha;
+                if (!sourceMergeSha) throw new Error(`Managed release ${latestTag.name} has no source merge commit.`);
+                const sourceRuns = await github.paginate(github.rest.actions.listWorkflowRunsForRepo, {
+                  owner, repo, head_sha: sourceMergeSha, per_page: 100,
+                });
+                const sourceCiRun = sourceRuns.find(run => run.name === 'RDC CI' && run.event === 'push' &&
+                  run.head_branch === 'main' && run.conclusion === 'success');
+                if (!sourceCiRun) throw new Error(`Cannot resume ${latestTag.name}: source commit ${sourceMergeSha} has no successful RDC CI run.`);
                 core.setOutput('action', 'publish-existing');
                 core.setOutput('tag', latestTag.name);
                 core.setOutput('target_sha', tagCommit.sha);
+                core.setOutput('ci_run_id', String(sourceCiRun.id));
                 core.info(`Resuming incomplete release ${latestTag.name}.`);
                 return;
               }
@@ -122,15 +132,16 @@ jobs:
               const runs = await github.paginate(github.rest.actions.listWorkflowRunsForRepo, {
                 owner, repo, head_sha: sha, per_page: 100,
               });
-              const ciPassed = runs.some(run => run.name === 'RDC CI' && run.event === 'push' &&
+              const successfulRun = runs.find(run => run.name === 'RDC CI' && run.event === 'push' &&
                 run.head_branch === 'main' && run.conclusion === 'success');
-              if (!ciPassed) {
+              if (!successfulRun) {
                 core.info(`PR #${pr.number} is the earliest unreleased src change, but its RDC CI has not succeeded; waiting.`);
                 core.setOutput('action', 'none');
                 return;
               }
               core.setOutput('action', 'prepare');
               core.setOutput('target_sha', sha);
+              core.setOutput('ci_run_id', String(successfulRun.id));
               core.info(`Queued PR #${pr.number} is the earliest verified src change at ${sha}.`);
               return;
             }
@@ -267,7 +278,7 @@ jobs:
     permissions:
       actions: write
     steps:
-      - name: Dispatch the next queue pass
+      - name: Dispatch the next release queue pass
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
         with:
           script: |
