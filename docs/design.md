@@ -16,12 +16,7 @@ GitHub Releases distributes the npm-format package for Bun and a Linux x86-64
 archive for mise. The archive includes production dependencies and the `rdc`
 launcher, which selects Node.js or Bun from the terminal's PATH.
 
-The first public source release starts at version 0.0.1. A public package will be
-available through GitHub Releases after its release candidate passes the checks.
-Set each intended release version in `package.json` through the normal review
-process. Pushing a matching version tag runs the release workflow, which builds
-and tests the assets, verifies uploaded checksums, and publishes the matching
-Release. A manual workflow run builds and verifies assets for the selected ref.
+The first public source release starts at version 0.0.1. Merging a pull request that changes a file under `src/` into `main` automatically allocates the next patch version, creates a matching tag, builds and tests the assets, verifies uploaded checksums, and publishes a GitHub Release. Changes outside `src/` do not trigger a release. Install a specific version with `mise use -g github:hughzadora/rdc@VERSION`; a manual workflow run builds and verifies assets for the selected ref.
 
 ## Commands and modules
 

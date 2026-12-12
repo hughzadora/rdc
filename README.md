@@ -18,14 +18,14 @@ RDC runs the official Desktop Commander MCP server through OpenAI Secure MCP Tun
 
 ## Getting Started
 
-RDC 0.0.1 is the initial public source release for Linux x86-64. Managed services require a working systemd user manager. Public release packages are not available yet; installation instructions will be added with the first public package release. Do not install RDC from a source checkout.
+RDC is available as a Linux x86-64 GitHub Release. Install version 0.0.1 with `mise use -g github:hughzadora/rdc@0.0.1`; managed services require a working systemd user manager. Do not install RDC from a source checkout.
 
-After a public package release, run `rdc setup` to configure RDC. It asks for your Tunnel runtime key with a hidden prompt, checks the Tunnel client, then reuses an existing profile or asks before creating one. It asks before registering and starting the RDC user service. If the Tunnel client is missing, RDC downloads the official Linux x86-64 client and verifies its checksum.
+After installation, run `rdc setup` to configure RDC. It asks for your Tunnel runtime key with a hidden prompt, checks the Tunnel client, then reuses an existing profile or asks before creating one. It asks before registering and starting the RDC user service. If the Tunnel client is missing, RDC downloads the official Linux x86-64 client and verifies its checksum.
 
 RDC stores the Tunnel runtime key in `~/.rdc/auth.json` with restrictive permissions. Keep it separate from GitHub authentication and OpenAI administrative credentials. The service runs with your local account's permissions.
 
 ```sh
-printf '%s\n' 'No public release package is available yet. See https://github.com/hughzadora/rdc for release updates.'
+mise use -g github:hughzadora/rdc@0.0.1
 ```
 
 ## Usage
