@@ -19,12 +19,12 @@ describe("release metadata", () => {
     expect(pkg.name).toBe("rdc");
     expect(pkg.version).toMatch(/^\d+\.\d+\.\d+$/);
     expect(pkg.license).toBe("MIT");
-    expect(pkg.bin.rdc).toBe("bin/rdc");
+    expect(pkg.bin.rdc).toBe("dist/bin/rdc.js");
     expect(pkg.engines.node).toBe(">=26.0.0");
   });
 
   test("ships only the built CLI, notices and license", () => {
-    expect(pkg.files).toEqual(["dist", "bin", "THIRD_PARTY_NOTICES.md", "LICENSE", "README.md"]);
+    expect(pkg.files).toEqual(["dist", "THIRD_PARTY_NOTICES.md", "LICENSE"]);
   });
 
   test("declares Linux x86-64 without a distribution restriction and pins upstream", () => {

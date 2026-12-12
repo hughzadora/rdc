@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -12,7 +12,6 @@ const expected = [
   "package/LICENSE",
   "package/README.md",
   "package/THIRD_PARTY_NOTICES.md",
-  "package/bin/rdc",
   "package/dist/bin/rdc.js",
   "package/package.json",
 ].sort();
@@ -44,44 +43,6 @@ try {
       `Unexpected packlist:\n  expected ${expected.join(", ")}\n  actual   ${actual.join(", ")}`,
     );
   }
-  run(["bash", join(root, "scripts", "package-mise.sh"), destination], root);
-  const archive = join(destination, `${pkg.name}-${pkg.version}-linux-x64.tar.gz`);
-  const miseConsumer = join(extract, "mise-consumer");
-  mkdirSync(miseConsumer);
-  const unpack = spawnSync("tar", ["-xzf", archive, "--strip-components=1", "-C", miseConsumer], {
-    cwd: root,
-    encoding: "utf8",
-  });
-  if (unpack.status !== 0) fail(`mise archive extraction failed:\n${unpack.stderr}`);
-  const utilities = join(extract, "utilities");
-  mkdirSync(utilities);
-  for (const tool of ["bash", "dirname", "readlink"]) {
-    symlinkSync(
-      Bun.which(tool) ?? fail(`Missing platform utility: ${tool}`),
-      join(utilities, tool),
-    );
-  }
-  const executable = join(miseConsumer, "rdc");
-  const launch = () =>
-    spawnSync(executable, ["--version"], {
-      cwd: miseConsumer,
-      env: { ...process.env, PATH: utilities },
-      encoding: "utf8",
-    });
-  const missing = launch();
-  if (missing.status !== 127 || !missing.stderr.includes("Install one"))
-    fail(`Missing runtime did not produce installation guidance: ${missing.stderr}`);
-  for (const runtime of ["node", "bun"]) {
-    const runtimeLink = join(utilities, runtime);
-    symlinkSync(Bun.which(runtime) ?? fail(`Missing test runtime: ${runtime}`), runtimeLink);
-    const result = launch();
-    if (result.status !== 0 || result.stdout.trim() !== pkg.version)
-      fail(`Extracted mise executable failed with ${runtime}: ${result.stderr}`);
-    rmSync(runtimeLink);
-  }
-  process.stderr.write(
-    `Extracted ${pkg.name}@${pkg.version} verified with Node, Bun, and no runtime.\n`,
-  );
   if (process.env.RDC_SKIP_CONSUMER_INSTALL === "1") {
     process.stderr.write(
       `Package ${pkg.name}@${pkg.version}: packlist verified; isolated consumer installation explicitly skipped.\n`,

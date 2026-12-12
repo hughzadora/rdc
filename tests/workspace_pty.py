@@ -6,9 +6,6 @@ import subprocess
 import sys
 import tempfile
 import time
-import fcntl
-import struct
-import termios
 
 cwd = sys.argv[1]
 with tempfile.TemporaryDirectory(prefix="rdc-workspace-pty-") as home:
@@ -18,22 +15,18 @@ with tempfile.TemporaryDirectory(prefix="rdc-workspace-pty-") as home:
         output.write(f"#!/bin/sh\nsleep 30 &\necho $! > '{pid_file}'\nwait\n")
     os.chmod(fixture, 0o700)
     journal_pid_file = os.path.join(home, "journal.pid")
-    journal_args_file = os.path.join(home, "journal.args")
     journal = os.path.join(home, "journalctl")
     with open(journal, "w", encoding="utf-8") as output:
         output.write(f"#!{sys.executable}\n")
-        output.write("import os, sys, time\n")
+        output.write("import os, time\n")
         output.write(f"with open({journal_pid_file!r}, 'w') as file: file.write(str(os.getpid()))\n")
-        output.write(f"with open({journal_args_file!r}, 'w') as file: file.write(' '.join(sys.argv[1:]))\n")
         entry = json.dumps({
             "__REALTIME_TIMESTAMP": "1797091665000000",
             "MESSAGE_ID": "39f53479d3a045ac8e11786248231fbf",
         })
-        output.write(f"print({entry!r}, flush=True)\n")
-        output.write("if '--follow' in sys.argv: time.sleep(30)\n")
+        output.write(f"print({entry!r}, flush=True)\ntime.sleep(30)\n")
     os.chmod(journal, 0o700)
     master, slave = pty.openpty()
-    fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 120, 0, 0))
     env = dict(
         os.environ,
         HOME=home,
@@ -45,7 +38,7 @@ with tempfile.TemporaryDirectory(prefix="rdc-workspace-pty-") as home:
     for key in ("CI", "CONTINUOUS_INTEGRATION", "GITHUB_ACTIONS"):
         env.pop(key, None)
     process = subprocess.Popen(
-        sys.argv[2:] or ["node", "dist/bin/rdc.js"],
+        ["node", "dist/bin/rdc.js"],
         cwd=cwd,
         env=env,
         stdin=slave,
@@ -65,11 +58,11 @@ with tempfile.TemporaryDirectory(prefix="rdc-workspace-pty-") as home:
                 return
             ready, _, _ = select.select([master], [], [], 0)
 
-    def wait_for(needle, timeout=5, start=0):
+    def wait_for(needle, timeout=5):
         deadline = time.monotonic() + timeout
-        while output.find(needle, start) < 0 and time.monotonic() < deadline:
+        while needle not in output and time.monotonic() < deadline:
             drain(0.1)
-        if output.find(needle, start) < 0:
+        if needle not in output:
             raise AssertionError(f"Timed out waiting for {needle!r}; output={output[-1000:]!r}")
 
     def send(value):
@@ -114,48 +107,24 @@ with tempfile.TemporaryDirectory(prefix="rdc-workspace-pty-") as home:
         send(b"\x1b")
         wait_for(b"/doctor cancelled. The detached service was not stopped.")
 
-        status_start = len(output)
-        type_text("/status")
+        type_text("/help")
+        send(b"\x1b")
         send(b"\r")
-        wait_for(b"Version: not installed")
-        wait_for(b"/status finished with exit status 1")
-        if b"Service: not-installed" not in output[status_start:]:
-            raise AssertionError("/status result body was not visible in the TUI")
+        if b"Running /help" in output:
+            raise AssertionError("Esc did not clear the pending input")
 
-        type_text("/log --no-follow --lines 20")
+        type_text("/help")
+        send(b"\r")
+        wait_for(b"/help finished with exit status 0")
+        type_text("/log")
         send(b"\r")
         wait_for(b"RDC service started")
-        wait_for(b"/log finished with exit status 0")
-        with open(journal_args_file, encoding="utf-8") as args_source:
-            no_follow_args = args_source.read()
-        if "--lines=20" not in no_follow_args or "--follow" in no_follow_args:
-            raise AssertionError(f"TUI did not pass /log options: {no_follow_args!r}")
-
-        type_text("/log --no-follow --lines invalid")
-        invalid_start = len(output)
-        send(b"\r")
-        wait_for(b"Log line count must be an integer", start=invalid_start)
-
-        type_text("/log --lines 20")
-        follow_start = len(output)
-        send(b"\r")
-        wait_for(b"RDC service started", start=follow_start)
-        with open(journal_args_file, encoding="utf-8") as args_source:
-            if "--follow" not in args_source.read().split():
-                raise AssertionError("TUI did not enable journal follow")
         with open(journal_pid_file, encoding="utf-8") as pid_source:
             journal_pid = int(pid_source.read())
         send(b"\x1b")
         wait_for(b"/log cancelled. The detached service was not stopped.")
         if os.path.exists(f"/proc/{journal_pid}"):
             raise AssertionError(f"cancelled journal reader is still present: pid={journal_pid}")
-
-        help_start = len(output)
-        type_text("/help")
-        send(b"\r")
-        wait_for(b"/help finished with exit status 0")
-        wait_for(b"Show service and readiness", start=help_start)
-
         type_text("/exit")
         send(b"\r")
         process.wait(timeout=5)

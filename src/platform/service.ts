@@ -101,11 +101,7 @@ export function createSystemdService(options: SystemdServiceOptions) {
     autostartState,
     setAutostart,
     reload,
-    log: (
-      lines: number,
-      follow: boolean,
-      signal?: AbortSignal,
-      onOutput?: (chunk: string) => void,
-    ) => readServiceJournal(unit, lines, follow, signal, onOutput),
+    log: (lines: number, follow: boolean, signal?: AbortSignal) =>
+      readServiceJournal(unit, lines, follow, signal),
   };
 }

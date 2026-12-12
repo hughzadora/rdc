@@ -2,26 +2,22 @@
 
 RDC is one TypeScript CLI. Commander parses shell commands; Ink renders the
 interactive workspace. Both call the same registry in `src/application/`.
-Zod validates executable status contracts. RDC runs on the first supported Node.js or Bun runtime available in the terminal; mise manages the RDC GitHub Release and can also manage those runtimes. The npm-format Release tarball remains available for Bun installation. The official Tunnel client is a separate executable and Desktop Commander remains an upstream dependency.
+Zod validates executable status contracts. Node.js runs the built CLI; mise owns
+Node.js and the repository toolchain. Bun installs the npm-format Release tarball.
+The official Tunnel client is a separate executable and Desktop Commander remains
+an upstream dependency.
 
 ## Product and release
 
-RDC runs Desktop Commander through the official OpenAI Secure MCP Tunnel.
-The release target is Linux x86-64 without a distribution check. RDC requires
-Node.js matching the `engines.node` constraint in `package.json` or Bun; managed
-service operations require a working systemd user manager. Support for other init
-systems is not implied.
+RDC runs Desktop Commander through the official OpenAI Secure MCP Tunnel. The
+release target is Linux x86-64 without a distribution check. RDC requires Node.js
+`>=26.0.0`; managed service operations require a working systemd user manager.
+Support for other init systems is not implied.
 
-GitHub Releases distributes the npm-format package for Bun and a Linux x86-64
-archive for mise. The archive includes production dependencies and the `rdc`
-launcher, which selects Node.js or Bun from the terminal's PATH.
-
-The first public source release starts at version 0.0.1. A public package will be
-available through GitHub Releases after its release candidate passes the checks.
-Set each intended release version in `package.json` through the normal review
-process. Pushing a matching version tag runs the release workflow, which builds
-and tests the assets, verifies uploaded checksums, and publishes the matching
-Release. A manual workflow run builds and verifies assets for the selected ref.
+The npm-format package is distributed through GitHub Releases and installed from
+the downloaded tarball with Bun; it is not published to the npm Registry.
+`package.json` is the canonical release version. Rollback uses an existing tagged
+release rather than compatibility code in the CLI.
 
 ## Commands and modules
 
@@ -38,15 +34,14 @@ Release. A manual workflow run builds and verifies assets for the selected ref.
   state is unknown or stopping fails.
 - `uninstall` confirms, stops the service, disables autostart, and removes its
   service definition and RDC data. Reused or unowned profiles, upstream
-  configuration, and upstream history are preserved. Remove the CLI itself with
-  `mise uninstall github:hughzadora/rdc` when
-  installed through mise, or `bun remove --global rdc` when installed through Bun.
+  configuration, and upstream history are preserved. The CLI is removed with
+  `bun remove --global rdc`.
 
 `src/platform/service.ts` owns systemd unit generation, user-manager queries,
 and lifecycle actions. Its status probe distinguishes running, stopped, failed,
-and unknown. The unit invokes the runtime and RDC entry point resolved when
-Setup runs. Keep that installation available until the service is reconfigured
-with `rdc setup`. On failure, Setup attempts bounded compensations in order, stops
+and unknown; unknown state is not evidence that a service was stopped. The unit
+starts the resolved Node executable and RDC entry point from the selected
+installation. On failure, Setup attempts bounded compensations in order, stops
 an attempted instance, restores the old service definition and runtime state,
 and reports incomplete recovery when a compensator fails. A restarted old
 service's newly published health address takes precedence over the snapshot.
@@ -81,12 +76,11 @@ circular imports from `.rev-dep.config.json`. `rill-compiler` generates
 directly. `rill-quality rules` runs the bundled anti-bypass Semgrep rules and
 fails when the scanner is missing or the scan is incomplete.
 
-The npm package contains `bin`, `dist`, `LICENSE`, `THIRD_PARTY_NOTICES.md`, the
-`README.md`, and `package.json`. Development tools, tests, and documentation do
-not ship. `scripts/verify-package.ts` packs once, verifies the exact packlist, and
-installs the tarball in an isolated Bun consumer with lifecycle scripts disabled.
-`scripts/package-mise.sh` assembles the platform archive from the same built entry
-point and locked production dependencies.
+The package contains only `dist`, `LICENSE`, `THIRD_PARTY_NOTICES.md`, the
+generated `README.md`, and `package.json`. Development tools, tests, and
+documentation do not ship. `scripts/verify-package.ts` packs once, verifies the
+exact packlist, and installs the tarball in an isolated Bun consumer with
+lifecycle scripts disabled.
 
 ## Known risks
 

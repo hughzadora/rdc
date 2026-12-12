@@ -1,11 +1,11 @@
 import React, { useRef, useState } from "react";
-import { Box, Text, render, useApp, useInput, useStdout } from "ink";
+import { Box, Text, render, useApp, useInput } from "ink";
 import { commandRegistry, type RunOptions } from "../application/commands.js";
 import manifest from "../../package.json" with { type: "json" };
 
 const { version } = manifest;
 
-type Runner = (args: string[], options?: RunOptions) => Promise<number>;
+type Runner = (input: string, args?: string[], options?: RunOptions) => Promise<number>;
 
 function CommandInput({
   value,
@@ -57,10 +57,11 @@ function Workspace({ run }: { run: Runner }): React.ReactElement {
   );
   const active = useRef<AbortController | null>(null);
   const { exit } = useApp();
-  const { write } = useStdout();
   const definitions = commandRegistry();
-  const commandText = query.trim().replace(/^\//, "").replaceAll(/\s+/g, " ");
-  const matching = definitions.filter(({ name }) => name.startsWith(commandText));
+  const matching = definitions.filter(({ name }) => {
+    const normalized = query.trim().replace(/^\//, "").replaceAll(/\s+/g, " ");
+    return name.startsWith(normalized);
+  });
   useInput((input, key) => {
     if (key.ctrl && input === "c") {
       if (busy) {
@@ -91,10 +92,9 @@ function Workspace({ run }: { run: Runner }): React.ReactElement {
       exit();
       return;
     }
-    const definition = definitions.find(
-      ({ name }) => typed === name || typed.startsWith(`${name} `),
-    );
-    const command = definition ?? (query.startsWith("/") ? matching[selected] : undefined);
+    const exact = definitions.find(({ name }) => name === typed);
+    const selectedCommand = query.startsWith("/") ? matching[selected] : undefined;
+    const command = exact ?? selectedCommand;
     if (!command) {
       setMessage(`Unknown command: /${typed}. Type /help to list commands.`);
       setQuery("");
@@ -102,23 +102,15 @@ function Workspace({ run }: { run: Runner }): React.ReactElement {
       setSelected(0);
       return;
     }
-    const args = definition ? typed.split(" ") : command.name.split(" ");
     setQuery("");
     setInputEpoch((value) => value + 1);
     setSelected(0);
-    if (command.name === "auth login" && args.length > 2 && !args[2]?.startsWith("--")) {
-      setMessage("Use /auth login to enter the key in the hidden prompt.");
-      return;
-    }
     setBusy(true);
     setMessage(`Running /${command.name}…`);
     const controller = new AbortController();
     active.current = controller;
     try {
-      const code = await run(args, {
-        signal: controller.signal,
-        onOutput: write,
-      });
+      const code = await run(command.name, [], { signal: controller.signal });
       setMessage(
         controller.signal.aborted
           ? `/${command.name} cancelled. The detached service was not stopped.`

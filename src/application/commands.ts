@@ -43,15 +43,8 @@ export type CommandDefinition = {
   description: string;
   run: (args?: string[]) => Promise<number>;
 };
-export type RunOptions = { signal?: AbortSignal; onOutput?: (chunk: string) => void };
+export type RunOptions = { signal?: AbortSignal };
 const signalContext = new AsyncLocalStorage<AbortSignal | undefined>();
-const outputContext = new AsyncLocalStorage<RunOptions["onOutput"]>();
-
-function writeOutput(chunk: string, stream: NodeJS.WriteStream = process.stdout): void {
-  const onOutput = outputContext.getStore();
-  if (onOutput) onOutput(chunk);
-  else stream.write(chunk);
-}
 
 function currentSignal(): AbortSignal | undefined {
   return signalContext.getStore();
@@ -133,11 +126,9 @@ function execute(
     currentSignal()?.addEventListener("abort", abort, { once: true });
     child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
       stdout += chunk;
-      if (forwardStdout) writeOutput(chunk);
+      if (forwardStdout) process.stdout.write(chunk);
     });
-    child.stderr
-      .setEncoding("utf8")
-      .on("data", (chunk: string) => writeOutput(chunk, process.stderr));
+    child.stderr.setEncoding("utf8").on("data", (chunk: string) => process.stderr.write(chunk));
     child.once("error", (error) => {
       if (forceKill) clearTimeout(forceKill);
       if (timeout) clearTimeout(timeout);
@@ -253,7 +244,7 @@ async function login(args: string[] = []): Promise<number> {
   if (!value.trim()) throw new Error("Tunnel runtime API key cannot be empty.");
   if (readAuth(authPath) && !(await confirm("Replace the saved Tunnel runtime API key?"))) return 0;
   writeAuth(authPath, value);
-  writeOutput(`Saved Tunnel runtime API key to ${authPath} (0600).\n`);
+  process.stdout.write(`Saved Tunnel runtime API key to ${authPath} (0600).\n`);
   return 0;
 }
 
@@ -346,7 +337,7 @@ async function status(args: string[] = []): Promise<number> {
       return Array.isArray(tools) && tools.every((tool) => typeof tool === "string") ? tools : [];
     })(),
   });
-  writeOutput(
+  process.stdout.write(
     args.includes("--json")
       ? `${JSON.stringify(result, null, 2)}\n`
       : `Version: ${result.version ?? "not installed"}\nProfile: ${result.profile ?? "none"}\nProfile owner: ${result.profileManagedByRdc ? "RDC" : "Tunnel client/user"}\nService: ${result.service}\nAutostart: ${result.autostart}\nLocal ready: ${result.ready ? "yes" : "no"}\nTunnel polling: ${result.tunnelPollStatus} (${result.tunnelPoll})\nMCP discovery: ${result.mcpDiscovery}\nTools: ${result.discoveredTools.join(", ") || "not observed"}\nExternal plugin call: not verified\n`,
@@ -361,7 +352,7 @@ async function doctor(): Promise<number> {
   const checked = await execute(tunnel, ["--version"]);
   if (checked.code !== 0) throw new Error("Official tunnel-client is unavailable.");
   if (!record || !key) {
-    writeOutput("Tunnel client is available; RDC is not yet configured.\n");
+    process.stdout.write("Tunnel client is available; RDC is not yet configured.\n");
     return 0;
   }
   return (
@@ -410,7 +401,7 @@ async function ensureTunnelClient(): Promise<string> {
     stdout: "",
   }));
   if (version.code === 0) return tunnel;
-  return installLinuxTunnelClient({ onProgress: (message) => writeOutput(message) });
+  return installLinuxTunnelClient({ onProgress: (message) => process.stdout.write(message) });
 }
 
 async function setup(): Promise<number> {
@@ -419,9 +410,9 @@ async function setup(): Promise<number> {
     const key = await readHidden("Tunnel runtime API key: ");
     throwIfAborted();
     writeAuth(authPath, key);
-    writeOutput("Saved Tunnel runtime API key.\n");
+    process.stdout.write("Saved Tunnel runtime API key.\n");
   }
-  writeOutput("Step 1/3: check official Tunnel client and profiles.\n");
+  process.stdout.write("Step 1/3: check official Tunnel client and profiles.\n");
   const tunnelBinary = await ensureTunnelClient();
   const listed = await execute(tunnelBinary, ["profiles", "list", "--json"], process.env, false);
   if (listed.code !== 0)
@@ -509,7 +500,7 @@ async function setup(): Promise<number> {
     removeUnchangedProfile(initializedProfile);
     throw error;
   }
-  writeOutput(`Step 2/3: write ${servicePath} and register the service.\n`);
+  process.stdout.write(`Step 2/3: write ${servicePath} and register the service.\n`);
   let prior: Installation | null = null;
   let previousService: Buffer | null = null;
   let previousReceipt: Buffer | null = null;
@@ -645,7 +636,7 @@ async function setup(): Promise<number> {
       );
     throw error;
   }
-  writeOutput(
+  process.stdout.write(
     "Step 3/3: service registered. Local readiness is reported by /status; external plugin call is not verified.\n",
   );
   return 0;
@@ -656,7 +647,7 @@ async function chooseProfile(names: string[]): Promise<string> {
     throw new Error("Set RDC_PROFILE when more than one Tunnel profile exists.");
   const chosen = process.env.RDC_PROFILE;
   if (chosen && names.includes(chosen)) return chosen;
-  writeOutput(`Profiles: ${names.join(", ")}\n`);
+  process.stdout.write(`Profiles: ${names.join(", ")}\n`);
   const answer = await readHidden("Tunnel profile name: ");
   if (!names.includes(answer)) throw new Error("Selected Tunnel profile does not exist.");
   return answer;
@@ -708,12 +699,12 @@ async function autostart(action: "enable" | "disable" | "status"): Promise<numbe
   if (!installation()) throw new Error("RDC is not set up. Run `rdc setup`.");
   if (action === "status") {
     const state = await platformService.autostartState();
-    writeOutput(`Start with user manager: ${state}\n`);
+    process.stdout.write(`Start with user manager: ${state}\n`);
     return 0;
   }
   const code = await setAutostart(action === "enable");
   if (code === 0)
-    writeOutput(
+    process.stdout.write(
       `Autostart ${action === "enable" ? "enabled" : "disabled"}. The current service state is unchanged.\n`,
     );
   return code;
@@ -743,7 +734,7 @@ async function uninstall(): Promise<number> {
     throw new Error("Could not reload the user service manager; service state was restored.");
   }
   rmSync(dataRoot, { recursive: true, force: true });
-  writeOutput(
+  process.stdout.write(
     "RDC service and RDC-owned data removed. Tunnel profiles and upstream state were preserved.\n",
   );
   return 0;
@@ -751,7 +742,7 @@ async function uninstall(): Promise<number> {
 
 async function logout(): Promise<number> {
   if (!readAuth(authPath)) {
-    writeOutput("No Tunnel runtime API key is saved.\n");
+    process.stdout.write("No Tunnel runtime API key is saved.\n");
     return 0;
   }
   if (!(await confirm("Stop RDC and remove the saved runtime API key?"))) return 0;
@@ -760,12 +751,14 @@ async function logout(): Promise<number> {
   if (installation() && (await setAutostart(false)) !== 0)
     throw new Error("Could not disable RDC autostart; the runtime API key was preserved.");
   removeAuth(authPath);
-  writeOutput("Runtime API key removed. Tunnel profile and upstream state were preserved.\n");
+  process.stdout.write(
+    "Runtime API key removed. Tunnel profile and upstream state were preserved.\n",
+  );
   return 0;
 }
 
 async function help(): Promise<number> {
-  writeOutput(
+  process.stdout.write(
     `RDC ${version} — Desktop Commander over Secure MCP Tunnel\n\n${commands.map(({ name, description }) => `/${name.padEnd(18)} ${description}`).join("\n")}\n/exit               Leave the interactive workspace\n`,
   );
   return 0;
@@ -794,12 +787,7 @@ const commands: CommandDefinition[] = [
       const requested = Number(requestedText);
       if (!Number.isInteger(requested) || requested < 0 || requested > 10000)
         throw new Error("Log line count must be an integer from 0 to 10000.");
-      return platformService.log(
-        requested,
-        !args.includes("--no-follow"),
-        currentSignal(),
-        outputContext.getStore(),
-      );
+      return platformService.log(requested, !args.includes("--no-follow"), currentSignal());
     },
   },
   { name: "uninstall", description: "Remove RDC-owned service and data", run: uninstall },
@@ -808,7 +796,7 @@ const commands: CommandDefinition[] = [
     name: "auth status",
     description: "Show key configuration state",
     run: async () => {
-      writeOutput(
+      process.stdout.write(
         `Tunnel runtime API key: ${readAuth(authPath) ? "configured" : "not configured"}\n`,
       );
       return 0;
@@ -844,7 +832,5 @@ export async function runCommand(
 ): Promise<number> {
   const command = resolveCommand(input);
   if (!command) throw new Error(`Unknown command: ${input}. Run /help to list commands.`);
-  return signalContext.run(options.signal, () =>
-    outputContext.run(options.onOutput, () => command.run(args)),
-  );
+  return signalContext.run(options.signal, () => command.run(args));
 }

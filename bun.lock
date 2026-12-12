@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "rdc",
+      "name": "remote-desktop-commander-selfhost",
       "dependencies": {
         "@wonderwhy-er/desktop-commander": "0.3.0",
         "commander": "15.0.0",
