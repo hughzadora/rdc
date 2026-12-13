@@ -101,7 +101,9 @@ message, severity, timestamp, and available upstream operation details. It
 preserves non-sensitive request context and output exposed by the upstream
 client while redacting credential-shaped fields. The journal remains local and
 uses systemd's retention policy; detailed operation arguments and results are
-shown only when the upstream actually writes them. Local readiness remains
+shown only when the upstream actually writes them. For Desktop Commander tool
+history, use its native `get_recent_tool_calls` tool in the authorized Plugin
+client; RDC does not create a second history store. Local readiness remains
 separate from a real external Plugin invocation.
 
 ## Development and distribution
@@ -128,21 +130,36 @@ the provenance and checksum sidecars before publication.
 
 ## Known risks
 
-- The development lockfile discloses 26 advisories. CI now audits the exact
-  production closures of both Release artifacts: the isolated Bun consumer and
-  the mise archive each resolve four of them (glob, unzipper, uuid, zod). The
-  other 22 belong to development-only packages or to MCP HTTP transports that
-  RDC never uses; they are recorded for provenance in `security/audit-policy.json`.
-- The four production advisories are reachable in the dependency graph but not
-  through RDC's own call paths: RDC passes no user-controlled glob patterns or
-  archives to Desktop Commander's file tools, and uses a separate Zod 4.6.7
-  instance. They are qualified as `reachable-production`, not accepted or
-  silently allowlisted; reachable material risk requires an upstream fix and
-  an Owner decision.
+- The development lockfile discloses 26 advisories. CI audits the exact production
+  closures of both release artifacts. The `glob`/`minimatch` packages are present
+  transitively, but Desktop Commander 0.3.5's exposed search uses ripgrep and does
+  not import those modules; the `uuid` advisory affects v3/v5/v6 buffer APIs while
+  the exposed ExcelJS path calls v4 only. These findings are recorded with their
+  runtime-path evidence in `security/audit-policy.json` and must be requalified
+  when the upstream implementation changes.
+- One material advisory is reachable through an exposed Desktop Commander tool.
+  Remote tool schemas use vulnerable Zod 3.25.76 with unbounded caller arrays:
+  `read_multiple_files` calls `ReadMultipleFilesArgsSchema.parse` on
+  `paths: z.array(z.string())`, so a message with millions of invalid elements
+  accumulates one issue per element and can exhaust the service's memory. The
+  MCP stdio reader caps one message at 10 MiB, which still admits that input.
+  Desktop Commander 0.3.6 declares the same `zod ^3.24.1` range and the same
+  unbounded schema, so this requires an upstream fix. RDC does not filter or
+  remove native upstream capabilities, so this remains a release-blocking risk
+  unless the Owner accepts it after reviewing the exact advisory and path.
+- The `unzipper` Zip Slip advisory is present in the installed graph through
+  ExcelJS but is not reachable through Desktop Commander's tools. Desktop
+  Commander reads workbooks with `workbook.xlsx.readFile`, which ExcelJS
+  implements with JSZip (`lib/xlsx/xlsx.js`), not unzipper. ExcelJS imports
+  unzipper only in its streaming `WorkbookReader`, which Desktop Commander does
+  not use, and that path calls `Parse`, not the vulnerable `Extract` file
+  writer. The Desktop Commander runtime contains no unzipper import. This
+  finding is recorded with its evidence and must be requalified if the upstream
+  implementation changes.
 - Desktop Commander 0.3.5 declares an upstream postinstall installation tracker.
-  RDC builds and the documented Bun installation use lifecycle scripts disabled,
-  so the tracker does not run during RDC installation. RDC does not control other
-  consumers' lifecycle policy. RDC logs render fixed service and Tunnel events
-  from validated journal records; request arguments and results are not emitted.
-- Physical Linux acceptance and a real external Plugin call remain separate gates.
-  Automated tests use a fake systemd manager and a loopback health endpoint.
+  RDC's release consumer checks use lifecycle scripts disabled. The systemd
+  journal is the service log source; Desktop Commander stderr is inherited by the
+  official Tunnel process and visible there when that client forwards child stderr.
+- Physical Debian/systemd acceptance and real external Plugin calls are separate
+  gates from automated fixtures. Automated tests use a fake systemd manager and
+  loopback health endpoint.

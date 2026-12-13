@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "reviewedAt": "2026-12-13",
   "expiresAt": "2027-03-31",
-  "statement": "Advisories disclosed by the repository lockfile. CI now audits the exact production closures of both Release artifacts and fails closed on any unlisted advisory, expiry, or malformed result. The four advisories reachable in both production closures are qualified below; the remaining entries appear only in the development closure or in HTTP transports RDC does not use, and are recorded for provenance. Qualify an upstream upgrade before expiry.",
+  "statement": "Advisories disclosed by the repository lockfile. CI audits the exact production closures of both Release artifacts and fails closed on any unlisted advisory, expiry, or malformed result. Reachability is assessed against Desktop Commander's actual exposed remote tool paths. One material advisory is confirmed reachable and remains upstream-blocked; dependency-graph advisories without an affected runtime path are recorded with evidence below. Qualify upstream fixes before expiry.",
   "advisories": [
     {
       "package": "@hono/node-server",
@@ -79,14 +79,14 @@
       "advisory": "GHSA-3g3m-2fjr-6pw4",
       "severity": "moderate",
       "status": "upstream-blocked",
-      "reason": "Blocked by @wonderwhy-er/desktop-commander and transitive archiver pins; requires upstream qualification."
+      "reason": "Reachable in the dependency graph, but Desktop Commander 0.3.5 and 0.3.6 do not import glob or minimatch in their exposed search path: search arguments go to ripgrep. The affected glob usage remains in unrelated archive/development dependencies, not an exposed Desktop Commander tool call. Requalify if upstream changes that path."
     },
     {
       "package": "glob",
       "advisory": "GHSA-c6wh-w8c3-cv3g",
       "severity": "moderate",
-      "status": "reachable-production",
-      "reason": "Reachable in both production closures through Desktop Commander glob. Moderate: an absolute ignore pattern with braces can be bypassed. RDC passes no user-controlled glob patterns; blocked upstream by desktop-commander glob pin."
+      "status": "upstream-blocked",
+      "reason": "Reachable in the installed dependency graph through glob, but the Desktop Commander v0.3.5 exposed file-search path invokes ripgrep and contains no glob/minimatch import. The advisory's absolute ignore-pattern condition is not exercised by the exposed search implementation; requalify if upstream changes that path."
     },
     {
       "package": "hono",
@@ -142,14 +142,14 @@
       "advisory": "GHSA-g3hv-75wg-m249",
       "severity": "moderate",
       "status": "upstream-blocked",
-      "reason": "Transitive through glob; blocked by upstream pins."
+      "reason": "Reachable transitively through glob, but no Desktop Commander v0.3.5 runtime module imports glob or minimatch; search uses ripgrep flags and archive tooling is not exposed on this path. Keep disclosed as a dependency-graph advisory and requalify upstream changes."
     },
     {
       "package": "minimatch",
       "advisory": "GHSA-c859-jr93-m5j4",
       "severity": "moderate",
       "status": "upstream-blocked",
-      "reason": "Transitive through glob; blocked by upstream pins."
+      "reason": "Reachable transitively through glob, but no Desktop Commander v0.3.5 runtime module imports glob or minimatch; search uses ripgrep flags and archive tooling is not exposed on this path. Keep disclosed as a dependency-graph advisory and requalify upstream changes."
     },
     {
       "package": "qs",
@@ -162,15 +162,15 @@
       "package": "unzipper",
       "advisory": "GHSA-2756-j7rr-9464",
       "severity": "high",
-      "status": "reachable-production",
-      "reason": "Reachable in both production closures through exceljs/unzipper. High: zip-slip via sibling-prefix path validation bypass. RDC does not feed archives to this path; blocked upstream by exceljs pin."
+      "status": "upstream-blocked",
+      "reason": "Not reachable through Desktop Commander's tools. Desktop Commander reads .xlsx with ExcelJS workbook.xlsx.readFile, which ExcelJS 4.4.0 implements with JSZip in lib/xlsx/xlsx.js; unzipper is imported only by ExcelJS's streaming WorkbookReader, which Desktop Commander does not use, and that path calls unzip.Parse rather than the vulnerable Extract file writer. The Desktop Commander runtime contains no unzipper import. The advisory's sibling-prefix Zip Slip is therefore in the dependency graph without an affected runtime path; requalify if upstream changes workbook reading."
     },
     {
       "package": "uuid",
       "advisory": "GHSA-w5hq-g745-h8pq",
       "severity": "moderate",
-      "status": "reachable-production",
-      "reason": "Reachable in both production closures through exceljs/uuid. Moderate: buffer bounds check in v3/v5/v6 when a target buffer is provided. RDC does not call these APIs; blocked upstream by exceljs pin."
+      "status": "upstream-blocked",
+      "reason": "The advisory affects uuid v3/v5/v6 with caller-provided output buffers. ExcelJS 4.4.0 is the only UUID consumer in the exposed Office-file path and calls uuid.v4 only; code inspection found no affected API call in Desktop Commander or ExcelJS. Requalify if that upstream path changes."
     },
     {
       "package": "ws",
@@ -184,7 +184,7 @@
       "advisory": "GHSA-mrhx-c7xc-m3w5",
       "severity": "high",
       "status": "reachable-production",
-      "reason": "Reachable in both production closures through Desktop Commander zod 3.x. High: memory exhaustion on oversized constrained collections. RDC uses a separate zod 4.6.7 instance and does not pass untrusted collections; blocked upstream by desktop-commander pin."
+      "reason": "Confirmed reachable: Desktop Commander 0.3.5 registers a low-level MCP Server, so no SDK schema validation runs before its handlers. The read_multiple_files handler calls ReadMultipleFilesArgsSchema.parse on the caller-supplied paths array, and that schema is an unbounded z.array(z.string()) on vulnerable zod 3.25.76. A message with many invalid elements accumulates one issue per element and can exhaust memory; the MCP stdio reader's 10 MiB per-message cap still admits millions of elements. Desktop Commander 0.3.6 still declares zod ^3.24.1 and keeps the unbounded schema. RDC's separately pinned Zod 4 does not protect the upstream validation path, and RDC does not proxy MCP traffic. Material residual availability risk requiring an upstream fix or explicit Owner acceptance."
     }
   ]
 }
