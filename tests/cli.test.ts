@@ -344,6 +344,7 @@ describe("CLI contract", () => {
         msg: "stdio mcp command started",
         output: "private output",
         arguments: "private arguments",
+        apiKey: "synthetic-secret-value",
       }),
     });
     try {
@@ -375,10 +376,10 @@ esac
       const output = log("10000");
       expect(output.status).toBe(0);
       expect(output.stdout).toContain(
-        "2026-12-13 00:07:45+08:00  INFO  Desktop Commander process started",
+        '2026-12-13 00:07:45+08:00  INFO  {"level":"info","msg":"stdio mcp command started","output":"private output","arguments":"private arguments","apiKey":"[REDACTED]"}',
       );
-      expect(output.stdout).toContain("RDC service event");
-      expect(output.stdout).not.toContain("private");
+      expect(output.stdout).not.toContain("synthetic-secret-value");
+      expect(output.stdout).toContain("private message");
       expect(output.stdout).not.toContain("invalid record");
       const failed = log("1");
       expect(failed.status).toBe(1);
@@ -424,8 +425,9 @@ setInterval(() => {}, 1000);
       const deadline = Date.now() + 3000;
       while (!stdout.includes("RDC service started") && Date.now() < deadline)
         await new Promise((resolve) => setTimeout(resolve, 25));
-      expect(stdout).toContain("2026-07-01 08:00:00-04:00  INFO  RDC service started");
-      expect(stdout).not.toContain("private journal message");
+      expect(stdout).toContain(
+        "2026-07-01 08:00:00-04:00  INFO  RDC service started — private journal message",
+      );
       expect(child.exitCode).toBeNull();
       child.kill("SIGINT");
       expect(await closed).toBe(130);
