@@ -130,14 +130,13 @@ function auditChannel(
 const releaseDir = process.env.RDC_RELEASE_DIR;
 if (!releaseDir)
   fail("RDC_RELEASE_DIR must point to a directory built by scripts/verify-package.ts.");
-const npmTarball = join(
-  releaseDir,
-  `rdc-${JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version}.tgz`,
-);
-const miseArchive = join(
-  releaseDir,
-  `rdc-${JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version}-linux-x64.tar.gz`,
-);
+// The release workflow bumps package.json before building, so artifact names and
+// the archive's top-level directory must follow the manifest, not a literal.
+const { version } = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as {
+  version: string;
+};
+const npmTarball = join(releaseDir, `rdc-${version}.tgz`);
+const miseArchive = join(releaseDir, `rdc-${version}-linux-x64.tar.gz`);
 for (const artifact of [npmTarball, miseArchive]) {
   if (!readFileSync(artifact).length) fail(`Release artifact is missing or empty: ${artifact}`);
 }
@@ -164,8 +163,8 @@ try {
       "--strip-components=2",
       "-C",
       miseConsumer,
-      "rdc-0.0.1/app/package.json",
-      "rdc-0.0.1/app/node_modules",
+      `rdc-${version}/app/package.json`,
+      `rdc-${version}/app/node_modules`,
     ],
     root,
   );
