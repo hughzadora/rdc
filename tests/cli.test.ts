@@ -1,11 +1,86 @@
 import { createServer } from "node:http";
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 
 const cli = join(import.meta.dir, "..", "dist", "bin", "rdc.js");
+
+function writeTunnelFixture(dir: string, profiles: string): string {
+  const tunnel = join(dir, "tunnel-client");
+  writeFileSync(
+    tunnel,
+    `#!/bin/sh
+case "$1" in
+  profiles) printf '%s\\n' '${profiles}' ;;
+  init)
+    all="$*"
+    name=""
+    while [ $# -gt 0 ]; do
+      if [ "$1" = "--profile" ]; then name=$2; fi
+      shift
+    done
+    mkdir -p "$HOME/.config/tunnel-client"
+    printf 'fixture\\n' > "$HOME/.config/tunnel-client/$name.yaml"
+    printf '%s\\n' "$all" >> "$RDC_TUNNEL_CALLS"
+    ;;
+  doctor) exit 0 ;;
+esac
+exit 0
+`,
+    { mode: 0o700 },
+  );
+  return tunnel;
+}
+
+function writeSystemctlFixture(dir: string, port: number): string {
+  const tools = join(dir, "tools");
+  mkdirSync(tools);
+  writeFileSync(
+    join(tools, "systemctl"),
+    `#!/bin/sh
+case "$2" in
+  is-enabled) printf 'disabled\\n'; exit 1 ;;
+  show) printf 'loaded\\n'; exit 0 ;;
+  is-active) printf 'inactive\\n'; exit 0 ;;
+  start|restart) printf 'http://127.0.0.1:${port}\\n' > "$HOME/.rdc/health-url"; exit 0 ;;
+  *) exit 0 ;;
+esac
+`,
+    { mode: 0o700 },
+  );
+  return tools;
+}
+
+async function startReadyServer(): Promise<{
+  server: ReturnType<typeof createServer>;
+  port: number;
+}> {
+  const server = createServer((request, response) => {
+    response.writeHead(request.url === "/readyz" ? 200 : 404);
+    response.end();
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  return { server, port: typeof address === "object" && address ? address.port : 0 };
+}
+
+function runCliAsync(
+  args: string[],
+  env: NodeJS.ProcessEnv,
+): Promise<{ status: number | null; text: string }> {
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, [cli, ...args], {
+      env,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let text = "";
+    child.stdout.on("data", (chunk: Buffer) => (text += chunk.toString()));
+    child.stderr.on("data", (chunk: Buffer) => (text += chunk.toString()));
+    child.on("close", (status) => resolve({ status, text }));
+  });
+}
 
 describe("CLI contract", () => {
   test("exposes every shared command and help exits successfully", () => {
@@ -24,6 +99,10 @@ describe("CLI contract", () => {
       "autostart",
     ])
       expect(result.stdout).toContain(name);
+    const setupHelp = spawnSync(process.execPath, [cli, "setup", "--help"], { encoding: "utf8" });
+    expect(setupHelp.status).toBe(0);
+    for (const flag of ["--yes", "--profile <name>", "--tunnel-id <id>", "--no-autostart"])
+      expect(setupHelp.stdout).toContain(flag);
   });
 
   test("non-TTY bare invocation prints bounded help", () => {
@@ -375,6 +454,203 @@ setInterval(() => {}, 1000);
       expect(status.stdout).toContain("configured");
       expect(status.stdout).not.toContain("synthetic-key");
     } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("auth login reads RDC_API_KEY without a terminal prompt", () => {
+    const dir = mkdtempSync(join(tmpdir(), "rdc-cli-env-auth-"));
+    try {
+      const env: NodeJS.ProcessEnv = {
+        ...process.env,
+        HOME: dir,
+        XDG_CONFIG_HOME: join(dir, ".config"),
+        RDC_API_KEY: "synthetic-env-key",
+      };
+      delete env.CONTROL_PLANE_API_KEY;
+      const login = spawnSync(process.execPath, [cli, "auth", "login"], {
+        encoding: "utf8",
+        env,
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      expect(login.status).toBe(0);
+      expect(login.stdout + login.stderr).not.toContain("synthetic-env-key");
+      expect(readFileSync(join(dir, ".rdc", "auth.json"), "utf8")).toContain("synthetic-env-key");
+      const replace = spawnSync(process.execPath, [cli, "auth", "login", "--yes"], {
+        encoding: "utf8",
+        env: { ...env, RDC_API_KEY: "synthetic-rotated-key" },
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      expect(replace.status).toBe(0);
+      expect(replace.stdout + replace.stderr).not.toContain("synthetic-rotated-key");
+      expect(readFileSync(join(dir, ".rdc", "auth.json"), "utf8")).toContain(
+        "synthetic-rotated-key",
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("auth login replaces a saved key only with --yes in a non-interactive shell", () => {
+    const dir = mkdtempSync(join(tmpdir(), "rdc-cli-replace-auth-"));
+    try {
+      const env: NodeJS.ProcessEnv = {
+        ...process.env,
+        HOME: dir,
+        XDG_CONFIG_HOME: join(dir, ".config"),
+      };
+      delete env.RDC_API_KEY;
+      delete env.CONTROL_PLANE_API_KEY;
+      const run = (...args: string[]) =>
+        spawnSync(process.execPath, [cli, "auth", "login", ...args], {
+          encoding: "utf8",
+          env,
+          stdio: ["ignore", "pipe", "pipe"],
+        });
+      expect(run("first-key").status).toBe(0);
+      const refused = run("second-key");
+      expect(refused.status).not.toBe(0);
+      expect(refused.stderr).toContain("--yes");
+      expect(readFileSync(join(dir, ".rdc", "auth.json"), "utf8")).toContain("first-key");
+      expect(run("second-key", "--yes").status).toBe(0);
+      expect(readFileSync(join(dir, ".rdc", "auth.json"), "utf8")).toContain("second-key");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("non-interactive setup fails closed without --yes", () => {
+    const dir = mkdtempSync(join(tmpdir(), "rdc-cli-setup-confirm-"));
+    try {
+      const tunnel = writeTunnelFixture(dir, '[{"name":"existing"}]');
+      const env: NodeJS.ProcessEnv = {
+        ...process.env,
+        HOME: dir,
+        XDG_CONFIG_HOME: join(dir, ".config"),
+        RDC_TUNNEL_CLIENT: tunnel,
+        RDC_API_KEY: "synthetic-setup-key",
+        PATH: `${dir}:${process.env.PATH ?? ""}`,
+      };
+      delete env.CONTROL_PLANE_API_KEY;
+      const setup = spawnSync(process.execPath, [cli, "setup"], {
+        encoding: "utf8",
+        env,
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      expect(setup.status).not.toBe(0);
+      expect(setup.stderr).toContain("Pass --yes");
+      expect(setup.stdout + setup.stderr).not.toContain("synthetic-setup-key");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("non-interactive setup requires a key from the environment", () => {
+    const dir = mkdtempSync(join(tmpdir(), "rdc-cli-setup-key-"));
+    try {
+      const tunnel = writeTunnelFixture(dir, '[{"name":"existing"}]');
+      const env: NodeJS.ProcessEnv = {
+        ...process.env,
+        HOME: dir,
+        XDG_CONFIG_HOME: join(dir, ".config"),
+        RDC_TUNNEL_CLIENT: tunnel,
+        PATH: `${dir}:${process.env.PATH ?? ""}`,
+      };
+      delete env.RDC_API_KEY;
+      delete env.CONTROL_PLANE_API_KEY;
+      const setup = spawnSync(process.execPath, [cli, "setup", "--yes", "--no-autostart"], {
+        encoding: "utf8",
+        env,
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      expect(setup.status).not.toBe(0);
+      expect(setup.stderr).toContain("RDC_API_KEY");
+      expect(existsSync(join(dir, ".config", "systemd", "user", "remote-commander.service"))).toBe(
+        false,
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("non-interactive setup registers the service from flags and the environment", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "rdc-cli-setup-"));
+    const { server, port } = await startReadyServer();
+    try {
+      const tunnel = writeTunnelFixture(dir, '[{"name":"existing"}]');
+      const tools = writeSystemctlFixture(dir, port);
+      const env: NodeJS.ProcessEnv = {
+        ...process.env,
+        HOME: dir,
+        XDG_CONFIG_HOME: join(dir, ".config"),
+        RDC_TUNNEL_CLIENT: tunnel,
+        RDC_API_KEY: "synthetic-setup-key",
+        PATH: `${tools}:${dir}:${process.env.PATH ?? ""}`,
+      };
+      delete env.CONTROL_PLANE_API_KEY;
+      const output = await runCliAsync(["setup", "--yes", "--no-autostart"], env);
+      expect(output.text).not.toContain("synthetic-setup-key");
+      expect(output.status).toBe(0);
+      expect(output.text).toContain("service registered");
+      const unit = readFileSync(
+        join(dir, ".config", "systemd", "user", "remote-commander.service"),
+        "utf8",
+      );
+      expect(unit).toContain(`RDC_TUNNEL_CLIENT="${tunnel}"`);
+      expect(unit).toContain('RDC_SERVICE_VERSION="0.0.1"');
+      const receipt = JSON.parse(readFileSync(join(dir, ".rdc", "installation.json"), "utf8")) as {
+        autostart: boolean;
+        tunnelClient: { path: string };
+      };
+      expect(receipt.autostart).toBe(false);
+      expect(receipt.tunnelClient.path).toBe(tunnel);
+      const uninstall = await runCliAsync(["uninstall", "--yes"], env);
+      expect(uninstall.status).toBe(0);
+      expect(uninstall.text).toContain("removed");
+      expect(existsSync(join(dir, ".config", "systemd", "user", "remote-commander.service"))).toBe(
+        false,
+      );
+      expect(existsSync(join(dir, ".rdc", "auth.json"))).toBe(false);
+    } finally {
+      server.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("non-interactive setup creates a profile from --profile and --tunnel-id", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "rdc-cli-setup-create-"));
+    const { server, port } = await startReadyServer();
+    try {
+      const tunnel = writeTunnelFixture(dir, "[]");
+      const tools = writeSystemctlFixture(dir, port);
+      const calls = join(dir, "tunnel-calls");
+      const env: NodeJS.ProcessEnv = {
+        ...process.env,
+        HOME: dir,
+        XDG_CONFIG_HOME: join(dir, ".config"),
+        RDC_TUNNEL_CLIENT: tunnel,
+        RDC_API_KEY: "synthetic-setup-key",
+        RDC_TUNNEL_CALLS: calls,
+        PATH: `${tools}:${dir}:${process.env.PATH ?? ""}`,
+      };
+      delete env.CONTROL_PLANE_API_KEY;
+      const output = await runCliAsync(
+        ["setup", "--yes", "--profile=created", "--tunnel-id=tunnel_acceptance", "--no-autostart"],
+        env,
+      );
+      expect(output.text).not.toContain("synthetic-setup-key");
+      expect(output.status).toBe(0);
+      const init = readFileSync(calls, "utf8");
+      expect(init).toContain("--profile created");
+      expect(init).toContain("--tunnel-id tunnel_acceptance");
+      const receipt = JSON.parse(readFileSync(join(dir, ".rdc", "installation.json"), "utf8")) as {
+        profile: string;
+        ownedProfiles: string[];
+      };
+      expect(receipt.profile).toBe("created");
+      expect(receipt.ownedProfiles).toContain("created");
+    } finally {
+      server.close();
       rmSync(dir, { recursive: true, force: true });
     }
   });

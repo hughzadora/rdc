@@ -20,7 +20,14 @@ The first public source release starts at version 0.0.1. Merging a pull request 
 
 ## Commands and modules
 
-- `rdc` opens the interactive workspace; `rdc --help` lists shell commands.
+- `rdc --help` lists the shell commands, which are the main path and run without
+  a TTY. `rdc` with no arguments opens the optional interactive workspace.
+- Shell commands take their answers as options and read the runtime key from
+  `RDC_API_KEY`; they never require a hidden prompt. `setup --yes` confirms
+  registration and autostart, `--profile=<name>` and `--tunnel-id=<id>` answer
+  profile questions, and `--yes` also enables autostart unless
+  `--no-autostart` declines it. Without `--yes` the shell command asks only
+  when a TTY is available.
 - `setup` keeps a saved runtime key even if a later step fails or is cancelled.
   It reuses a selected Tunnel profile or creates one through the official client,
   checks it, and asks before registering the service.
@@ -28,15 +35,16 @@ The first public source release starts at version 0.0.1. Merging a pull request 
   separately controls future starts; Setup does not change systemd user lingering.
 - `status --json` reports local service state and readiness. `log` follows
   the RDC systemd user service journal and formats timestamps in local time.
-- `auth login|status|logout` manages the runtime key. Prefer the hidden login
-  prompt over a command-line argument. Logout preserves the key when the service
-  state is unknown or stopping fails.
+- `auth login|status|logout` manages the runtime key. Shell login reads
+  `RDC_API_KEY` or `--env <name>` and replaces a saved key only with `--yes`; the
+  workspace keeps the hidden prompt. Logout takes `--yes` and preserves the key
+  when the service state is unknown or stopping fails.
 - The hidden prompt is fail-closed. Cancelling it with Ctrl+C or from the
   workspace writes no credential, replaces no saved credential, and performs no
   later setup or service change. The prompt restores the terminal mode and the
   input flow it found, so the workspace input keeps working afterwards.
-- `uninstall` confirms, stops the service, disables autostart, and removes its
-  service definition and RDC data. Reused or unowned profiles, upstream
+- `uninstall --yes` stops the service, disables autostart, and removes its
+  service definition and RDC data; without `--yes` it asks on a TTY. Reused or unowned profiles, upstream
   configuration, and upstream history are preserved. Remove the CLI itself with
   `mise uninstall github:hughzadora/rdc` when
   installed through mise, or `bun remove --global rdc` when installed through Bun.

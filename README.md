@@ -20,7 +20,7 @@ RDC runs the official Desktop Commander MCP server through OpenAI Secure MCP Tun
 
 RDC is available as a Linux x86-64 GitHub Release. Install version 0.0.1 with `mise use -g github:hughzadora/rdc@0.0.1`; managed services require a working systemd user manager. Do not install RDC from a source checkout.
 
-After installation, run `rdc setup` to configure RDC. It asks for your Tunnel runtime key with a hidden prompt, checks the Tunnel client, then reuses an existing profile or asks before creating one. It asks before registering and starting the RDC user service. If the Tunnel client is missing, RDC downloads the official Linux x86-64 client and verifies its checksum.
+The shell CLI is the main path and runs without a TTY. Export the Tunnel runtime key as `RDC_API_KEY`, then run `rdc setup --yes` to check the Tunnel client, reuse or create a profile, and register the RDC user service. Use `--profile=<name>` and `--tunnel-id=<id>` to answer profile questions. `--yes` also enables autostart unless `--no-autostart` is given. `rdc setup` without `--yes` asks for confirmation when a TTY is available. If the Tunnel client is missing, RDC downloads the official Linux x86-64 client and verifies its checksum.
 
 RDC stores the Tunnel runtime key in `~/.rdc/auth.json` with restrictive permissions. Keep it separate from GitHub authentication and OpenAI administrative credentials. The service runs with your local account's permissions.
 
@@ -30,7 +30,7 @@ mise use -g github:hughzadora/rdc@0.0.1
 
 ## Usage
 
-Run `rdc` to open the interactive workspace. Type `/` to find commands, use the arrow keys to select one, and press Enter. Commands display their output in the workspace. Use `/log --no-follow --lines 20` to show the most recent service events once; `/log --lines 20` follows new events. Press Esc to clear the input or cancel an active operation; press Ctrl+C to exit or cancel. Run `rdc --help` to see the shell commands.
+The shell commands are the main interface: run `rdc --help` to list them. Running `rdc` without arguments opens the optional interactive workspace; type `/` to find commands, use the arrow keys to select one, and press Enter. The workspace keeps a hidden key prompt, while shell commands read the key from `RDC_API_KEY` and take their answers as options.
 
 ### Start and stop RDC
 
@@ -48,11 +48,11 @@ Run `rdc log` to follow the RDC user service journal from any terminal. Times us
 
 ### Manage the Tunnel key
 
-Run `rdc auth status` to check whether a runtime key is saved. Run `rdc auth login` to enter or replace it with the hidden prompt, and `rdc auth logout` to remove it when the service is stopped. Logout preserves the key if service state is unknown or stopping fails.
+Run `rdc auth status` to check whether a runtime key is saved. Run `rdc auth login` with the key in `RDC_API_KEY`, or `rdc auth login --env <name>` to read it from a named variable; `rdc auth login --yes` replaces a saved key without asking. `rdc auth logout --yes` removes the key when the service is stopped. Logout preserves the key if service state is unknown or stopping fails.
 
 ### Remove RDC
 
-Run `rdc uninstall` and review the confirmation to remove the RDC service and RDC-owned local state. Reused or unowned Tunnel profiles, upstream configuration, and upstream history are preserved. Remove the CLI with the package manager used to install it. This does not remove Node.js, Bun, or RDC configuration. Do not use an older RDC version's uninstall command to switch versions.
+Run `rdc uninstall --yes` to remove the RDC service and RDC-owned local state. Reused or unowned Tunnel profiles, upstream configuration, and upstream history are preserved. Remove the CLI with the package manager used to install it. This does not remove Node.js, Bun, or RDC configuration. Do not use an older RDC version's uninstall command to switch versions.
 
 ### Troubleshooting
 
