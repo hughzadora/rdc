@@ -135,6 +135,10 @@ jobs:
         run: |
           sha256sum -- "$TARBALL" | cmp - "$TARBALL.sha256"
           sha256sum -- "$ARCHIVE" | cmp - "$ARCHIVE.sha256"
+          jq -e --arg version "${TAG#v}" --arg tarball "$TARBALL" --arg archive "$ARCHIVE" \
+            --arg tarball_digest "$(sha256sum -- "$TARBALL" | cut -d ' ' -f 1)" \
+            --arg archive_digest "$(sha256sum -- "$ARCHIVE" | cut -d ' ' -f 1)" \
+            '.version == $version and .tarball.name == $tarball and .tarball.sha256 == $tarball_digest and .archive.name == $archive and .archive.sha256 == $archive_digest' provenance.json >/dev/null
           release_path="repos/$GH_REPO/releases"
           releases=$(gh api --paginate --slurp "$release_path?per_page=100")
           release=$(jq -c --arg tag "$TAG" '[.[][] | select(.tag_name == $tag)] | first // empty' <<< "$releases")

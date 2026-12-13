@@ -68,22 +68,15 @@ restore what a later failure left changed, and report exactly what was
 restored. Recoverable data is kept whenever the compensation is incomplete, and
 a restoration is never claimed without evidence.
 
-The Linux-only build carries no historical receipt or installer compatibility
-layer. Existing tags and release artifacts provide version rollback; removing
-code does not remove a user's stored configuration, credentials, or profiles.
+`rdc upgrade` stages the selected package's CLI through the same setup lifecycle in a private home and configuration directory. Staging never changes the live unit, credential, profile, receipt, autostart state, or health address. Before cutover, RDC snapshots and validates the actual unit, process, version, readiness and manager autostart state. After cutover it verifies the running process path, unit version and a fresh local readiness endpoint before committing the new receipt. On failure it restores the old unit, receipt, autostart and running/stopped state, then verifies the old process and readiness before reporting recovery. Recovery data remains available through `rdc rollback` after a successful upgrade. Historical v0.0.1 receipts that lack newer runtime fields are migrated from their installed systemd `ExecStart`; an unparsable or unowned unit fails closed.
 
 `rdc status` distinguishes the selected CLI version from the version the
 registered service runs. The selected version comes from the CLI binary; the
 service version is read from the loaded unit's environment marker and is
 `null` (unknown) when the unit predates the marker or the manager cannot be
 queried. Starting or stopping a service never rewrites the recorded service
-version. `scripts/upgrade-rdc.sh` runs setup with `RDC_SETUP_STAGED=1` in a private
-home, which writes the new unit and receipt without touching the live service;
-it validates the unit's version and tunnel client, keeps the prior unit and
-receipt, reloads the manager, restarts the service, and only commits the new
-receipt after the live service is locally ready. Rollback
-restores the prior unit, receipt, autostart state, and running state before the
-prior entry point is removed.
+version. Keep the previous package-manager version installed until rollback is
+no longer needed.
 
 ## Tunnel and storage
 
@@ -103,9 +96,15 @@ profile. The key is not encrypted and should stay separate from GitHub
 authentication and OpenAI administrative credentials. The systemd unit is under
 `${XDG_CONFIG_HOME:-~/.config}/systemd/user/`.
 
-RDC renders service and Tunnel events from the journal using fixed messages and
-validated severity levels. Request arguments and results stay in upstream history. A local ready result is separate from a real external Plugin
-invocation. RDC does not modify remote Tunnel or ChatGPT resources.
+RDC renders service and Tunnel logs from the systemd journal with the original
+message, severity, timestamp, and available upstream operation details. It
+preserves non-sensitive request context and output exposed by the upstream
+client while redacting credential-shaped fields. The journal remains local and
+uses systemd's retention policy; detailed operation arguments and results are
+shown only when the upstream actually writes them. For Desktop Commander tool
+history, use its native `get_recent_tool_calls` tool in the authorized Plugin
+client; RDC does not create a second history store. Local readiness remains
+separate from a real external Plugin invocation.
 
 ## Development and distribution
 
@@ -120,28 +119,47 @@ fails when the scanner is missing or the scan is incomplete.
 
 The npm package contains `bin`, `dist`, `LICENSE`, `THIRD_PARTY_NOTICES.md`, the
 `README.md`, and `package.json`. Development tools, tests, and documentation do
-not ship. `scripts/verify-package.ts` packs once, verifies the exact packlist, and
-installs the tarball in an isolated Bun consumer with lifecycle scripts disabled.
-`scripts/package-mise.sh` assembles the platform archive from the same built entry
-point and locked production dependencies.
+not ship. `scripts/verify-package.ts` packs the Bun archive once and assembles the mise
+archive once into a clean output directory. It records both artifact SHA-256
+values in `provenance.json`; later checks verify the existing bytes and refuse
+replacement. `scripts/audit.ts` installs the exact Bun tarball in an isolated
+consumer, and audits that resolved consumer tree plus the exact production
+`node_modules` and lockfile shipped in the mise archive without reinstalling
+that archive's dependencies. The workflow uploads these same files and checks
+the provenance and checksum sidecars before publication.
 
 ## Known risks
 
-- The development lockfile discloses 26 advisories. CI now audits the exact
-  production closures of both Release artifacts: the isolated Bun consumer and
-  the mise archive each resolve four of them (glob, unzipper, uuid, zod). The
-  other 22 belong to development-only packages or to MCP HTTP transports that
-  RDC never uses; they are recorded for provenance in `security/audit-policy.json`.
-- The four production advisories are reachable in the dependency graph but not
-  through RDC's own call paths: RDC passes no user-controlled glob patterns or
-  archives to Desktop Commander's file tools, and uses a separate Zod 4.6.7
-  instance. They are qualified as `reachable-production`, not accepted or
-  silently allowlisted; reachable material risk requires an upstream fix and
-  an Owner decision.
+- The development lockfile discloses 26 advisories. CI audits the exact production
+  closures of both release artifacts. The `glob`/`minimatch` packages are present
+  transitively, but Desktop Commander 0.3.5's exposed search uses ripgrep and does
+  not import those modules; the `uuid` advisory affects v3/v5/v6 buffer APIs while
+  the exposed ExcelJS path calls v4 only. These findings are recorded with their
+  runtime-path evidence in `security/audit-policy.json` and must be requalified
+  when the upstream implementation changes.
+- One material advisory is reachable through an exposed Desktop Commander tool.
+  Remote tool schemas use vulnerable Zod 3.25.76 with unbounded caller arrays:
+  `read_multiple_files` calls `ReadMultipleFilesArgsSchema.parse` on
+  `paths: z.array(z.string())`, so a message with millions of invalid elements
+  accumulates one issue per element and can exhaust the service's memory. The
+  MCP stdio reader caps one message at 10 MiB, which still admits that input.
+  Desktop Commander 0.3.6 declares the same `zod ^3.24.1` range and the same
+  unbounded schema, so this requires an upstream fix. RDC does not filter or
+  remove native upstream capabilities, so this remains a release-blocking risk
+  unless the Owner accepts it after reviewing the exact advisory and path.
+- The `unzipper` Zip Slip advisory is present in the installed graph through
+  ExcelJS but is not reachable through Desktop Commander's tools. Desktop
+  Commander reads workbooks with `workbook.xlsx.readFile`, which ExcelJS
+  implements with JSZip (`lib/xlsx/xlsx.js`), not unzipper. ExcelJS imports
+  unzipper only in its streaming `WorkbookReader`, which Desktop Commander does
+  not use, and that path calls `Parse`, not the vulnerable `Extract` file
+  writer. The Desktop Commander runtime contains no unzipper import. This
+  finding is recorded with its evidence and must be requalified if the upstream
+  implementation changes.
 - Desktop Commander 0.3.5 declares an upstream postinstall installation tracker.
-  RDC builds and the documented Bun installation use lifecycle scripts disabled,
-  so the tracker does not run during RDC installation. RDC does not control other
-  consumers' lifecycle policy. RDC logs render fixed service and Tunnel events
-  from validated journal records; request arguments and results are not emitted.
-- Physical Linux acceptance and a real external Plugin call remain separate gates.
-  Automated tests use a fake systemd manager and a loopback health endpoint.
+  RDC's release consumer checks use lifecycle scripts disabled. The systemd
+  journal is the service log source; Desktop Commander stderr is inherited by the
+  official Tunnel process and visible there when that client forwards child stderr.
+- Physical Debian/systemd acceptance and real external Plugin calls are separate
+  gates from automated fixtures. Automated tests use a fake systemd manager and
+  loopback health endpoint.

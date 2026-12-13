@@ -344,7 +344,13 @@ describe("CLI contract", () => {
         msg: "stdio mcp command started",
         output: "private output",
         arguments: "private arguments",
+        apiKey: "synthetic-secret-value",
       }),
+    });
+    const rawRecord = JSON.stringify({
+      __REALTIME_TIMESTAMP: String(Date.parse("2026-12-12T16:07:46Z") * 1000),
+      PRIORITY: "4",
+      MESSAGE: "plain upstream warning\nsecond line\u0001 token=synthetic-secret-value",
     });
     try {
       writeFileSync(
@@ -354,7 +360,7 @@ case "$*" in
   *--follow*) exit 4;;
   *'--user --unit remote-commander.service --no-pager --quiet --output=json --lines=0') exit 0;;
   *'--user --unit remote-commander.service --no-pager --quiet --output=json --lines=10000')
-    printf '%s\\n' '${record}' 'invalid record' '${JSON.stringify({ __REALTIME_TIMESTAMP: "1797091665000000", MESSAGE: "private message" })}';;
+    printf '%s\\n' '${record}' '${rawRecord}' 'invalid record' '${JSON.stringify({ __REALTIME_TIMESTAMP: "1797091665000000", MESSAGE: "private message" })}';;
   *) exit 3;;
 esac
 `,
@@ -375,10 +381,11 @@ esac
       const output = log("10000");
       expect(output.status).toBe(0);
       expect(output.stdout).toContain(
-        "2026-12-13 00:07:45+08:00  INFO  Desktop Commander process started",
+        '2026-12-13 00:07:45+08:00  INFO  {"level":"info","msg":"stdio mcp command started","output":"private output","arguments":"private arguments","apiKey":"[REDACTED]"}',
       );
-      expect(output.stdout).toContain("RDC service event");
-      expect(output.stdout).not.toContain("private");
+      expect(output.stdout).not.toContain("synthetic-secret-value");
+      expect(output.stdout).toContain("plain upstream warning\nsecond line� token=[REDACTED]");
+      expect(output.stdout).toContain("private message");
       expect(output.stdout).not.toContain("invalid record");
       const failed = log("1");
       expect(failed.status).toBe(1);
@@ -424,8 +431,9 @@ setInterval(() => {}, 1000);
       const deadline = Date.now() + 3000;
       while (!stdout.includes("RDC service started") && Date.now() < deadline)
         await new Promise((resolve) => setTimeout(resolve, 25));
-      expect(stdout).toContain("2026-07-01 08:00:00-04:00  INFO  RDC service started");
-      expect(stdout).not.toContain("private journal message");
+      expect(stdout).toContain(
+        "2026-07-01 08:00:00-04:00  INFO  RDC service started — private journal message",
+      );
       expect(child.exitCode).toBeNull();
       child.kill("SIGINT");
       expect(await closed).toBe(130);

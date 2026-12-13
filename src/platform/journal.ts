@@ -23,13 +23,25 @@ const systemdEvents = new Map([
   ["d9b373ed55a64feb8242e02dbe79a49c", "RDC service failed"],
   ["ae8f7b866b0347b9af31fe1c80b127c0", "RDC service exited successfully"],
 ]);
-const tunnelEvents = new Map([
-  ["stdio mcp command started", "Desktop Commander process started"],
-  ["stdio mcp command exited", "Desktop Commander process exited"],
-  ["health server listening", "Tunnel health server listening"],
-]);
 const tunnelLevels = new Set(["TRACE", "DEBUG", "INFO", "WARN", "ERROR"]);
 const journalLevels = ["EMERG", "ALERT", "CRIT", "ERROR", "WARN", "NOTICE", "INFO", "DEBUG"];
+const secretPatterns = [
+  /(CONTROL_PLANE_API_KEY\s*[=:]\s*)[^\s,}"']+/gi,
+  /(authorization\s*[:=]\s*bearer\s+)[^\s,}"']+/gi,
+  /(bearer\s+)[A-Za-z0-9._~+-]+=*/gi,
+  /((?:api[_-]?key|token|secret|password)\s*[=:]\s*)[^\s,}"']+/gi,
+];
+
+function safeMessage(value: string): string {
+  let message = value;
+  for (const pattern of secretPatterns) message = message.replace(pattern, "$1[REDACTED]");
+  return Array.from(message, (character) => {
+    const code = character.codePointAt(0) ?? 0;
+    return (code < 0x20 && code !== 0x09 && code !== 0x0a && code !== 0x0d) || code === 0x7f
+      ? "�"
+      : character;
+  }).join("");
+}
 
 function parseJson(value: string): unknown {
   try {
@@ -37,6 +49,20 @@ function parseJson(value: string): unknown {
   } catch {
     return null;
   }
+}
+
+function cleanRecord(value: unknown): unknown {
+  if (typeof value === "string") return safeMessage(value);
+  if (Array.isArray(value)) return value.map(cleanRecord);
+  if (typeof value !== "object" || value === null) return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, item]) => [
+      key,
+      /(?:api[_-]?key|authorization|credential|password|secret|token)/i.test(key)
+        ? "[REDACTED]"
+        : cleanRecord(item),
+    ]),
+  );
 }
 
 function formatJournalEntry(line: string, clock: Intl.DateTimeFormat): string | undefined {
@@ -54,17 +80,22 @@ function formatJournalEntry(line: string, clock: Intl.DateTimeFormat): string | 
       ? journalLevels[Number(entry.PRIORITY)]
       : undefined;
   const systemdEvent = entry.MESSAGE_ID && systemdEvents.get(entry.MESSAGE_ID);
-  if (systemdEvent) return `${timestamp}  ${priority ?? "INFO"}  ${systemdEvent}\n`;
-
-  const tunnel = TunnelMessage.safeParse(parseJson(entry.MESSAGE ?? ""));
+  const message = entry.MESSAGE ?? "";
+  const tunnel = TunnelMessage.safeParse(parseJson(message));
   if (tunnel.success) {
     const level = tunnel.data.level.toUpperCase();
-    const event =
-      tunnelEvents.get(tunnel.data.msg) ??
-      (tunnel.data.cmd_request_id ? "Tunnel command activity" : "Tunnel client event");
-    return `${timestamp}  ${tunnelLevels.has(level) ? level : (priority ?? "INFO")}  ${event}\n`;
+    const detail = cleanRecord(parseJson(message));
+    const rendered =
+      typeof detail === "object" && detail !== null ? JSON.stringify(detail) : safeMessage(message);
+    return `${timestamp}  ${tunnelLevels.has(level) ? level : (priority ?? "INFO")}  ${rendered}\n`;
   }
-  return `${timestamp}  ${priority ?? "INFO"}  RDC service event\n`;
+  if (systemdEvent)
+    return `${timestamp}  ${priority ?? "INFO"}  ${systemdEvent}${message ? ` — ${safeMessage(message)}` : ""}\n`;
+  if (message) return `${timestamp}  ${priority ?? "INFO"}  ${safeMessage(message)}\n`;
+  const fields = Object.entries(entry)
+    .filter(([key]) => key !== "__REALTIME_TIMESTAMP" && key !== "PRIORITY")
+    .map(([key, value]) => `${key}=${safeMessage(String(value))}`);
+  return `${timestamp}  ${priority ?? "INFO"}  ${fields.join(" ") || "(empty journal entry)"}\n`;
 }
 
 export async function readServiceJournal(

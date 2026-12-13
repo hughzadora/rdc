@@ -21,7 +21,7 @@ cp -a "$root/bin/rdc" "$work/rdc-$version/rdc"
 chmod 0755 "$work/rdc-$version/rdc"
 # Install pinned production dependencies from the repository lockfile.
 bun install --frozen-lockfile --production --ignore-scripts --cwd "$work/rdc-$version/app"
-rm -- "$work/rdc-$version/app/bun.lock"
+# Keep the production lock so the archive itself records the exact audited tree.
 # The archive starts with the versioned directory; mise strips it on install.
 # The archive starts with the versioned directory; mise strips it on install.
 tar -C "$work" -czf "$output/rdc-$version-linux-x64.tar.gz" "rdc-$version"
