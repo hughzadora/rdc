@@ -347,6 +347,11 @@ describe("CLI contract", () => {
         apiKey: "synthetic-secret-value",
       }),
     });
+    const rawRecord = JSON.stringify({
+      __REALTIME_TIMESTAMP: String(Date.parse("2026-12-12T16:07:46Z") * 1000),
+      PRIORITY: "4",
+      MESSAGE: "plain upstream warning\nsecond line\u0001 token=synthetic-secret-value",
+    });
     try {
       writeFileSync(
         fixture,
@@ -355,7 +360,7 @@ case "$*" in
   *--follow*) exit 4;;
   *'--user --unit remote-commander.service --no-pager --quiet --output=json --lines=0') exit 0;;
   *'--user --unit remote-commander.service --no-pager --quiet --output=json --lines=10000')
-    printf '%s\\n' '${record}' 'invalid record' '${JSON.stringify({ __REALTIME_TIMESTAMP: "1797091665000000", MESSAGE: "private message" })}';;
+    printf '%s\\n' '${record}' '${rawRecord}' 'invalid record' '${JSON.stringify({ __REALTIME_TIMESTAMP: "1797091665000000", MESSAGE: "private message" })}';;
   *) exit 3;;
 esac
 `,
@@ -379,6 +384,7 @@ esac
         '2026-12-13 00:07:45+08:00  INFO  {"level":"info","msg":"stdio mcp command started","output":"private output","arguments":"private arguments","apiKey":"[REDACTED]"}',
       );
       expect(output.stdout).not.toContain("synthetic-secret-value");
+      expect(output.stdout).toContain("plain upstream warning\nsecond line� token=[REDACTED]");
       expect(output.stdout).toContain("private message");
       expect(output.stdout).not.toContain("invalid record");
       const failed = log("1");
