@@ -4,15 +4,13 @@
 # The shell CLI is the main path, so every card runs without a PTY: answers are
 # passed as options and the runtime key comes from RDC_API_KEY.
 #
-# Inputs: RDC_MISE_ROOT, RDC_BUN_ROOT, RDC_VERSION_FIXTURE (a build from
-# scripts/build-version-fixture.ts), RDC_UPGRADE_SCRIPT (default: this
-# checkout's scripts/upgrade-rdc.sh), RDC_TEST_USER (default rdcacc).
-# RDC_RELEASE_VERSION is the candidate installed first (default 0.0.1);
-# RDC_UPGRADE_VERSION is the fixture version upgraded to (default 0.0.2) and
-# must match RDC_VERSION_FIXTURE's package.json. RDC_ACCEPTANCE_ROOT locates the
-# default fixture path and the runtime directory placed on PATH (default
-# /tmp/rdc-acceptance-artifacts).
-# Never touches the invoking user's ~/.rdc, configuration or service.
+# Inputs: RDC_MISE_ROOT (an extracted official release), RDC_BUN_ROOT,
+# RDC_VERSION_FIXTURE (a supplemental build fixture), RDC_TEST_USER (default
+# rdcacc). RDC_RELEASE_VERSION identifies the installed release and
+# RDC_UPGRADE_VERSION must match RDC_VERSION_FIXTURE's package.json. The test
+# user must be disposable; this script removes only that user's RDC test state.
+# RDC_ACCEPTANCE_ROOT locates supplemental fixtures and runtime binaries.
+# Never touches the invoking user's ~/.rdc or service.
 
 set -euo pipefail
 
@@ -202,35 +200,56 @@ grep -q "CLI version: $upgrade_version" "$work/divergence.out" || { cat "$work/d
 grep -q "Service version: $release_version" "$work/divergence.out" || { cat "$work/divergence.out"; fail 'service version divergence not reported'; }
 log "selected CLI $upgrade_version and service $release_version distinguished"
 
-log "== Card 7b: upgrade =="
-upgrade_script=${RDC_UPGRADE_SCRIPT:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/upgrade-rdc.sh}
-as_user "bash '$upgrade_script' '$fixture'" > "$work/upgrade.out" 2>&1 || { cat "$work/upgrade.out"; fail 'upgrade'; }
-grep -q "Upgraded RDC service from $release_version to $upgrade_version" "$work/upgrade.out" || { cat "$work/upgrade.out"; fail "upgrade did not report $release_version -> $upgrade_version"; }
+log "== Card 7b: packaged upgrade and actual rollback =="
+as_user "node '$fixture/dist/bin/rdc.js' upgrade" > "$work/upgrade.out" 2>&1 || { cat "$work/upgrade.out"; fail 'upgrade'; }
+grep -q "Upgraded RDC service to $upgrade_version" "$work/upgrade.out" || { cat "$work/upgrade.out"; fail "upgrade did not report $upgrade_version"; }
 as_user "systemctl --user is-active remote-commander.service" | grep -q '^active$' || fail 'service not active after upgrade'
-grep -q "RDC_SERVICE_VERSION=\"$upgrade_version\"" "$unit" || fail "upgraded unit does not record $upgrade_version"
+grep -q "RDC_SERVICE_VERSION=\\\"$upgrade_version\\\"" "$unit" || fail "upgraded unit does not record $upgrade_version"
 as_user "$cli status" > "$work/upgraded-status.out" 2>&1 || true
 grep -q "Service version: $upgrade_version" "$work/upgraded-status.out" || { cat "$work/upgraded-status.out"; fail 'status does not report the upgraded service version'; }
 log "upgrade $release_version -> $upgrade_version kept the service running"
+as_user "node '$fixture/dist/bin/rdc.js' rollback" > "$work/rollback.out" 2>&1 || { cat "$work/rollback.out"; fail 'actual rollback'; }
+as_user "systemctl --user is-active remote-commander.service" | grep -q '^active$' || fail 'service not active after rollback'
+grep -q "RDC_SERVICE_VERSION=\\\"$release_version\\\"" "$unit" || fail 'rollback did not restore the actual previous release'
+as_user "node '$fixture/dist/bin/rdc.js' upgrade" > "$work/reupgrade.out" 2>&1 || { cat "$work/reupgrade.out"; fail 're-upgrade after rollback'; }
+log "actual rollback to $release_version and re-upgrade to $upgrade_version passed"
 
-log "== Card 7c: failed upgrade restores the previous service =="
+log "== Card 7c: legacy receipt and markerless unit migration =="
+python3 - "$data/installation.json" "$unit" <<'PY'
+import json, pathlib, sys
+receipt_path, unit_path = map(pathlib.Path, sys.argv[1:])
+receipt = json.loads(receipt_path.read_text())
+for key in ('serviceExecutable', 'serviceRuntime', 'serviceVersion'):
+    receipt.pop(key, None)
+receipt_path.write_text(json.dumps(receipt, indent=2) + '\n')
+unit = unit_path.read_text().splitlines()
+unit_path.write_text('\n'.join(line for line in unit if not line.startswith('Environment=RDC_SERVICE_VERSION=')) + '\n')
+PY
+chown "$user_name:$user_name" "$data/installation.json" "$unit"
+as_user "systemctl --user daemon-reload" || fail 'reload markerless legacy unit'
+as_user "node '$fixture/dist/bin/rdc.js' upgrade" > "$work/legacy-upgrade.out" 2>&1 || { cat "$work/legacy-upgrade.out"; fail 'legacy migration upgrade'; }
+as_user "node '$fixture/dist/bin/rdc.js' rollback" > "$work/legacy-rollback.out" 2>&1 || { cat "$work/legacy-rollback.out"; fail 'legacy rollback without version marker'; }
+grep -q "RDC_SERVICE_VERSION=\\\"$upgrade_version\\\"" "$unit" && fail 'legacy rollback did not restore markerless unit'
+as_user "systemctl --user is-active remote-commander.service" | grep -q '^active$' || fail 'legacy rollback did not restore running service'
+log "markerless legacy receipt migrated via ExecStart and rollback verified the old process/readiness"
+
+log "== Card 7d: failed upgrade staging preserves the previous service =="
 broken="$work/v3"
-# A version one patch above the upgrade target; the missing node_modules makes
-# its setup fail so the previous service must be restored.
 broken_version=$(printf '%s' "$upgrade_version" | awk -F. '{print $1"."$2"."($3+1)}')
 rm -rf "$broken" && mkdir -p "$broken"
 cp -r "$fixture/dist" "$broken/dist"
-python3 - <<PY
-import json
-d = json.load(open("$fixture/package.json")); d['version'] = '$broken_version'
-json.dump(d, open("$broken/package.json", "w"), indent=2)
+python3 - "$fixture/package.json" "$broken/package.json" "$broken_version" <<'PY'
+import json, pathlib, sys
+manifest = json.loads(pathlib.Path(sys.argv[1]).read_text())
+manifest['version'] = sys.argv[3]
+pathlib.Path(sys.argv[2]).write_text(json.dumps(manifest, indent=2) + '\n')
 PY
-if as_user "bash '$upgrade_script' '$broken'" > "$work/upgrade-failed.out" 2>&1; then
+if as_user "node '$broken/dist/bin/rdc.js' upgrade" > "$work/upgrade-failed.out" 2>&1; then
   cat "$work/upgrade-failed.out"; fail 'broken upgrade unexpectedly succeeded'
 fi
+if grep -q '^Environment=RDC_SERVICE_VERSION=' "$unit"; then fail 'failed staging changed the markerless legacy unit'; fi
 as_user "systemctl --user is-active remote-commander.service" | grep -q '^active$' || fail 'service not active after failed upgrade'
-grep -q "RDC_SERVICE_VERSION=\"$upgrade_version\"" "$unit" || fail 'failed upgrade did not keep the previous unit'
-grep -q 'upgrade failed' "$work/upgrade-failed.out" || { cat "$work/upgrade-failed.out"; fail 'failed upgrade did not report a rollback'; }
-log "failed upgrade rolled back and kept the $upgrade_version service"
+log "failed staging preserved the markerless legacy unit and running service"
 
 log "== Card 8: uninstall =="
 as_user "$cli uninstall --yes" > "$work/uninstall.out" 2>&1 || { cat "$work/uninstall.out"; fail 'uninstall'; }
