@@ -4,15 +4,22 @@
 # The shell CLI is the main path, so every card runs without a PTY: answers are
 # passed as options and the runtime key comes from RDC_API_KEY.
 #
-# Inputs: RDC_MISE_ROOT, RDC_BUN_ROOT, RDC_VERSION_FIXTURE (a 0.0.2 build from
+# Inputs: RDC_MISE_ROOT, RDC_BUN_ROOT, RDC_VERSION_FIXTURE (a build from
 # scripts/build-version-fixture.ts), RDC_UPGRADE_SCRIPT (default: this
 # checkout's scripts/upgrade-rdc.sh), RDC_TEST_USER (default rdcacc).
+# RDC_RELEASE_VERSION is the candidate installed first (default 0.0.1);
+# RDC_UPGRADE_VERSION is the fixture version upgraded to (default 0.0.2) and
+# must match RDC_VERSION_FIXTURE's package.json.
 # Never touches the invoking user's ~/.rdc, configuration or service.
 
 set -euo pipefail
 
+release_version=${RDC_RELEASE_VERSION:-0.0.1}
+upgrade_version=${RDC_UPGRADE_VERSION:-0.0.2}
+
 : "${RDC_MISE_ROOT:?}"
 : "${RDC_BUN_ROOT:?}"
+acceptance_root=${RDC_ACCEPTANCE_ROOT:-/tmp/rdc-acceptance-artifacts}
 user_name=${RDC_TEST_USER:-rdcacc}
 runtime_dir=/run/user/$(id -u "$user_name")
 home=$(eval echo "~$user_name")
@@ -73,13 +80,13 @@ SCRIPT
 chown "$user_name:$user_name" "$tunnel"; chmod 700 "$tunnel"
 
 as_user() {
-  su - "$user_name" -c "export PATH='$work:/tmp/rdc-acceptance-artifacts/runtime:/usr/bin:/bin' XDG_RUNTIME_DIR='$runtime_dir' HOME='$home' XDG_CONFIG_HOME='$home/.config' RDC_TUNNEL_CLIENT='$tunnel' RDC_ACCEPTANCE_CALLS='$calls'; $*"
+  su - "$user_name" -c "export PATH='$work:$acceptance_root/runtime:/usr/bin:/bin' XDG_RUNTIME_DIR='$runtime_dir' HOME='$home' XDG_CONFIG_HOME='$home/.config' RDC_TUNNEL_CLIENT='$tunnel' RDC_ACCEPTANCE_CALLS='$calls'; $*"
 }
 
 # Like as_user, but with no client configured or on PATH, so RDC must install
 # the official Tunnel client itself.
 as_user_without_client() {
-  su - "$user_name" -c "export PATH='/tmp/rdc-acceptance-artifacts/runtime:/usr/bin:/bin' XDG_RUNTIME_DIR='$runtime_dir' HOME='$home' XDG_CONFIG_HOME='$home/.config' XDG_DATA_HOME='$home/.local/share'; $*"
+  su - "$user_name" -c "export PATH='$acceptance_root/runtime:/usr/bin:/bin' XDG_RUNTIME_DIR='$runtime_dir' HOME='$home' XDG_CONFIG_HOME='$home/.config' XDG_DATA_HOME='$home/.local/share'; $*"
 }
 
 log "== Card 1: artifact versions =="
@@ -123,7 +130,7 @@ as_user "RDC_API_KEY='$key' $cli setup --yes --no-autostart" > "$work/setup.out"
 grep -q 'service registered' "$work/setup.out" || { cat "$work/setup.out"; fail 'setup did not register the service'; }
 ! grep -q "$key" "$work/setup.out" || fail 'runtime key leaked in setup output'
 as_user "systemctl --user is-active remote-commander.service" | grep -q '^active$' || fail 'service is not active after setup'
-grep -q 'RDC_SERVICE_VERSION="0.0.1"' "$unit" || fail 'unit has no service version'
+grep -q "RDC_SERVICE_VERSION=\"$release_version\"" "$unit" || fail 'unit has no service version'
 grep -q "RDC_TUNNEL_CLIENT=\"$tunnel\"" "$unit" || fail 'unit has no resolved tunnel client'
 ! grep -q "$key" "$unit" || fail 'runtime key leaked into the unit'
 log "first setup, unit and service state passed"
@@ -134,7 +141,7 @@ for action in stop start restart; do
 done
 as_user "systemctl --user is-active remote-commander.service" | grep -q '^active$' || fail 'service not active after lifecycle'
 as_user "$cli status" > "$work/status.out" 2>&1 || true
-grep -q 'Service version: 0.0.1' "$work/status.out" || fail 'status does not report service version'
+grep -q "Service version: $release_version" "$work/status.out" || fail 'status does not report service version'
 as_user "$cli autostart enable" >/dev/null 2>&1 || fail 'autostart enable'
 as_user "$cli autostart status" > "$work/autostart.out" 2>&1 || fail 'autostart status'
 grep -qi 'enabled' "$work/autostart.out" || fail 'autostart not enabled'
@@ -170,9 +177,12 @@ auth_before=$(sha256sum "$data/auth.json" | cut -d' ' -f1)
 as_user "RDC_API_KEY='$rotated' $cli auth login --yes" > "$work/login.out" 2>&1 || { cat "$work/login.out"; fail 'environment login'; }
 ! grep -q "$rotated" "$work/login.out" || fail 'rotated key leaked in login output'
 grep -q "$rotated" "$data/auth.json" || fail 'environment login did not store the key'
+auth_after_success=$(sha256sum "$data/auth.json" | cut -d' ' -f1)
+[ "$auth_after_success" != "$auth_before" ] || fail 'successful login did not change the saved credential'
 as_user "$cli auth login < /dev/null" > "$work/login-refused.out" 2>&1 && fail 'login without a key or terminal should fail'
 grep -q 'RDC_API_KEY' "$work/login-refused.out" || fail 'login failure does not name RDC_API_KEY'
-grep -q "$rotated" "$data/auth.json" || fail 'failed login replaced the saved key'
+auth_after_failure=$(sha256sum "$data/auth.json" | cut -d' ' -f1)
+[ "$auth_after_failure" = "$auth_after_success" ] || fail 'failed login changed the saved credential'
 log "environment login and fail-closed no-TTY login passed (saved key changed only on success)"
 
 log "== Card 6: failed-service recovery =="
@@ -183,39 +193,42 @@ as_user "systemctl --user is-active remote-commander.service" | grep -q '^active
 log "failed service repaired through setup"
 
 log "== Card 7: version divergence =="
-fixture=${RDC_VERSION_FIXTURE:-/tmp/rdc-acceptance-artifacts/v2}
+fixture=${RDC_VERSION_FIXTURE:-$acceptance_root/v2}
 [ -f "$fixture/dist/bin/rdc.js" ] || fail "version fixture missing: $fixture"
 as_user "node '$fixture/dist/bin/rdc.js' status" > "$work/divergence.out" 2>&1 || true
-grep -q 'CLI version: 0.0.2' "$work/divergence.out" || { cat "$work/divergence.out"; fail 'CLI version divergence not reported'; }
-grep -q 'Service version: 0.0.1' "$work/divergence.out" || { cat "$work/divergence.out"; fail 'service version divergence not reported'; }
-log "selected CLI 0.0.2 and service 0.0.1 distinguished"
+grep -q "CLI version: $upgrade_version" "$work/divergence.out" || { cat "$work/divergence.out"; fail 'CLI version divergence not reported'; }
+grep -q "Service version: $release_version" "$work/divergence.out" || { cat "$work/divergence.out"; fail 'service version divergence not reported'; }
+log "selected CLI $upgrade_version and service $release_version distinguished"
 
 log "== Card 7b: upgrade =="
 upgrade_script=${RDC_UPGRADE_SCRIPT:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/upgrade-rdc.sh}
 as_user "bash '$upgrade_script' '$fixture'" > "$work/upgrade.out" 2>&1 || { cat "$work/upgrade.out"; fail 'upgrade'; }
-grep -q 'Upgraded RDC service from 0.0.1 to 0.0.2' "$work/upgrade.out" || { cat "$work/upgrade.out"; fail 'upgrade did not report 0.0.1 -> 0.0.2'; }
+grep -q "Upgraded RDC service from $release_version to $upgrade_version" "$work/upgrade.out" || { cat "$work/upgrade.out"; fail "upgrade did not report $release_version -> $upgrade_version"; }
 as_user "systemctl --user is-active remote-commander.service" | grep -q '^active$' || fail 'service not active after upgrade'
-grep -q 'RDC_SERVICE_VERSION="0.0.2"' "$unit" || fail 'upgraded unit does not record 0.0.2'
+grep -q "RDC_SERVICE_VERSION=\"$upgrade_version\"" "$unit" || fail "upgraded unit does not record $upgrade_version"
 as_user "$cli status" > "$work/upgraded-status.out" 2>&1 || true
-grep -q 'Service version: 0.0.2' "$work/upgraded-status.out" || { cat "$work/upgraded-status.out"; fail 'status does not report the upgraded service version'; }
-log "upgrade 0.0.1 -> 0.0.2 kept the service running"
+grep -q "Service version: $upgrade_version" "$work/upgraded-status.out" || { cat "$work/upgraded-status.out"; fail 'status does not report the upgraded service version'; }
+log "upgrade $release_version -> $upgrade_version kept the service running"
 
 log "== Card 7c: failed upgrade restores the previous service =="
 broken="$work/v3"
+# A version one patch above the upgrade target; the missing node_modules makes
+# its setup fail so the previous service must be restored.
+broken_version=$(printf '%s' "$upgrade_version" | awk -F. '{print $1"."$2"."($3+1)}')
 rm -rf "$broken" && mkdir -p "$broken"
 cp -r "$fixture/dist" "$broken/dist"
 python3 - <<PY
 import json
-d = json.load(open("$fixture/package.json")); d['version'] = '0.0.3'
+d = json.load(open("$fixture/package.json")); d['version'] = '$broken_version'
 json.dump(d, open("$broken/package.json", "w"), indent=2)
 PY
 if as_user "bash '$upgrade_script' '$broken'" > "$work/upgrade-failed.out" 2>&1; then
   cat "$work/upgrade-failed.out"; fail 'broken upgrade unexpectedly succeeded'
 fi
 as_user "systemctl --user is-active remote-commander.service" | grep -q '^active$' || fail 'service not active after failed upgrade'
-grep -q 'RDC_SERVICE_VERSION="0.0.2"' "$unit" || fail 'failed upgrade did not keep the previous unit'
+grep -q "RDC_SERVICE_VERSION=\"$upgrade_version\"" "$unit" || fail 'failed upgrade did not keep the previous unit'
 grep -q 'upgrade failed' "$work/upgrade-failed.out" || { cat "$work/upgrade-failed.out"; fail 'failed upgrade did not report a rollback'; }
-log "failed upgrade rolled back and kept the 0.0.2 service"
+log "failed upgrade rolled back and kept the $upgrade_version service"
 
 log "== Card 8: uninstall =="
 as_user "$cli uninstall --yes" > "$work/uninstall.out" 2>&1 || { cat "$work/uninstall.out"; fail 'uninstall'; }
