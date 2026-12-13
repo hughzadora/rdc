@@ -103,7 +103,7 @@ function throwIfAborted(): void {
 /**
  * Upgrade staging writes a unit into a private config directory the live user
  * manager has not loaded, so setup cannot observe that service's readiness.
- * The upgrade script verifies readiness after it installs and restarts it.
+ * The upgrade command verifies readiness after cutover.
  */
 function stagedSetup(): boolean {
   return process.env.RDC_SETUP_STAGED === "1";

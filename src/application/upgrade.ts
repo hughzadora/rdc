@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  realpathSync,
   renameSync,
   rmSync,
   writeFileSync,
@@ -129,12 +130,15 @@ async function currentSnapshot(): Promise<Snapshot> {
   if (!command) throw new Error("Cannot safely parse the installed RDC service command.");
   const state = runtimeState();
   const executable = receipt.serviceExecutable ?? command[1]!;
+  const health = existsSync(healthUrlPath) ? readFileSync(healthUrlPath) : null;
   if (state.running && !processMatches(state.pid, executable))
     throw new Error("The running process does not match the installed RDC service executable.");
+  if (state.running && !(await isReady(health)))
+    throw new Error("The running RDC service is not ready; refusing to replace it.");
   return {
     receipt: readFileSync(statePath),
     unit,
-    health: existsSync(healthUrlPath) ? readFileSync(healthUrlPath) : null,
+    health,
     autostart: autostart(),
     running: state.running,
     pid: state.pid,
@@ -209,7 +213,7 @@ function stageCurrentCli(old: Snapshot): { root: string; unit: Buffer; receipt: 
 function entrypoint(): string {
   const script = process.argv[1];
   if (!script) throw new Error("Could not resolve the RDC entry point.");
-  return script;
+  return realpathSync(script);
 }
 
 async function waitForNewService(previousHealth: Buffer | null): Promise<void> {
@@ -276,6 +280,7 @@ async function restore(snapshot: Snapshot, reason: string, operation = "Upgrade"
   ];
   const result = await compensate(steps);
   const failures = result.errors.map((error) => String(error));
+  const recoveryPath = existsSync(pendingBackup) ? pendingBackup : backupRoot;
   if (snapshot.running) {
     try {
       requireSuccess(["start", unitName], systemctl("start", unitName));
@@ -310,7 +315,7 @@ async function restore(snapshot: Snapshot, reason: string, operation = "Upgrade"
   }
   if (failures.length)
     throw new Error(
-      `${operation} failed: ${reason}; rollback incomplete (${failures.length} recovery checks failed). Recovery data remains at ${backupRoot}.`,
+      `${operation} failed: ${reason}; rollback incomplete (${failures.length} recovery checks failed). Recovery data remains at ${recoveryPath}.`,
     );
   throw new Error(`${operation} failed: ${reason}; previous service state restored and verified.`);
 }
