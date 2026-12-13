@@ -1,5 +1,5 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "entry": ["src/bin/rdc.ts", "src/bin/mcp-guard.ts"],
+  "entry": ["src/bin/mcp-guard.ts"],
   "ignoreBinaries": ["typos", "actionlint", "gitleaks", "journalctl"]
 }
