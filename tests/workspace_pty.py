@@ -11,6 +11,10 @@ import struct
 import termios
 
 cwd = sys.argv[1]
+# The release workflow bumps package.json before running this suite, so the
+# expected CLI version comes from the manifest rather than a literal.
+with open(os.path.join(cwd, "package.json"), encoding="utf-8") as manifest:
+    cli_version = json.load(manifest)["version"]
 with tempfile.TemporaryDirectory(prefix="rdc-workspace-pty-") as home:
     pid_file = os.path.join(home, "child.pid")
     fixture = os.path.join(home, "slow-tunnel")
@@ -117,7 +121,7 @@ with tempfile.TemporaryDirectory(prefix="rdc-workspace-pty-") as home:
         status_start = len(output)
         type_text("/status")
         send(b"\r")
-        wait_for(b"CLI version: 0.0.1")
+        wait_for(f"CLI version: {cli_version}".encode())
         wait_for(b"Service version: unknown")
         wait_for(b"/status finished with exit status 1")
         if b"Service: not-installed" not in output[status_start:]:

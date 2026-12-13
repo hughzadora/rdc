@@ -1,18 +1,22 @@
+# Requests track the newest stable release; mise.lock pins the exact versions
+# that `mise install` uses, so `mise lock --bump` upgrades the stack in one step.
 [tools]
-bun = "1.4.5"
+bun = "latest"
 node = "lts"
-"npm:oxlint" = "1.97.0"
-"npm:oxfmt" = "0.82.0"
-"npm:tsrs" = "7.1.0-beta.tsrs9"
-"npm:knip" = "6.55.0"
-"npm:lefthook" = "2.3.1"
-"npm:rev-dep" = "3.4.0"
-"npm:@commitlint/cli" = "21.3.0"
-"aqua:crate-ci/typos" = "1.53.0"
-"aqua:koalaman/shellcheck" = "0.11.0"
-"pypi:semgrep" = "1.188.0"
-"aqua:rhysd/actionlint" = "1.7.12"
-"aqua:gitleaks/gitleaks" = "8.30.1"
+"npm:oxlint" = "latest"
+"npm:oxfmt" = "latest"
+"npm:tsrs" = "latest"
+"npm:knip" = "latest"
+"npm:lefthook" = "latest"
+"npm:rev-dep" = "latest"
+"npm:@commitlint/cli" = "latest"
+"aqua:crate-ci/typos" = "latest"
+"aqua:koalaman/shellcheck" = "latest"
+# pypi lock sidecars require uv >= 0.12.10 to install from mise.lock.
+uv = "latest"
+"pypi:semgrep" = "latest"
+"aqua:rhysd/actionlint" = "latest"
+"aqua:gitleaks/gitleaks" = "latest"
 
 [tasks.default]
 description = "Run the RDC CLI"

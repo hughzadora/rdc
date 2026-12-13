@@ -20,6 +20,12 @@ mise run hooks-install
 mise run ci
 ```
 
+`mise.toml` requests the newest stable release of each tool and `mise.lock`
+pins the exact versions `mise install` uses; run `mise lock --bump` and commit
+the result to upgrade the stack. `patches/` carries a Bun patch that raises
+`rill-compiler`'s qualified Semgrep version; remove it once upstream ships the
+same change.
+
 `mise run ci` is the canonical gate. After changing `rill-compiler.json`, run
 `bun run readme:build` and commit the regenerated README.
 

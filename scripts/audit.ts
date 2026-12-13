@@ -1,5 +1,13 @@
 import { createHash } from "node:crypto";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -84,6 +92,10 @@ function auditChannel(
   mkdirSync(dir, { recursive: true });
   if (channel.manifest !== join(dir, "package.json"))
     cpSync(channel.manifest, join(dir, "package.json"));
+  // A manifest that carries bun patches references them by repository-relative
+  // path; the install fails when the files are missing.
+  const patches = join(root, "patches");
+  if (existsSync(patches)) cpSync(patches, join(dir, "patches"), { recursive: true });
   if (channel.nodeModules && channel.nodeModules !== join(dir, "node_modules"))
     cpSync(channel.nodeModules, join(dir, "node_modules"), { recursive: true });
   // A clean resolution of the production closure: no development lockfile and
@@ -130,14 +142,13 @@ function auditChannel(
 const releaseDir = process.env.RDC_RELEASE_DIR;
 if (!releaseDir)
   fail("RDC_RELEASE_DIR must point to a directory built by scripts/verify-package.ts.");
-const npmTarball = join(
-  releaseDir,
-  `rdc-${JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version}.tgz`,
-);
-const miseArchive = join(
-  releaseDir,
-  `rdc-${JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version}-linux-x64.tar.gz`,
-);
+// The release workflow bumps package.json before building, so artifact names and
+// the archive's top-level directory must follow the manifest, not a literal.
+const { version } = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as {
+  version: string;
+};
+const npmTarball = join(releaseDir, `rdc-${version}.tgz`);
+const miseArchive = join(releaseDir, `rdc-${version}-linux-x64.tar.gz`);
 for (const artifact of [npmTarball, miseArchive]) {
   if (!readFileSync(artifact).length) fail(`Release artifact is missing or empty: ${artifact}`);
 }
@@ -164,8 +175,8 @@ try {
       "--strip-components=2",
       "-C",
       miseConsumer,
-      "rdc-0.0.1/app/package.json",
-      "rdc-0.0.1/app/node_modules",
+      `rdc-${version}/app/package.json`,
+      `rdc-${version}/app/node_modules`,
     ],
     root,
   );

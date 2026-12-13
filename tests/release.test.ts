@@ -23,8 +23,15 @@ describe("release metadata", () => {
     expect(pkg.engines.node).toBe(">=26.0.0");
   });
 
-  test("ships only the built CLI, notices and license", () => {
-    expect(pkg.files).toEqual(["dist", "bin", "THIRD_PARTY_NOTICES.md", "LICENSE", "README.md"]);
+  test("ships only the built CLI, notices, license and bun patches", () => {
+    expect(pkg.files).toEqual([
+      "dist",
+      "bin",
+      "patches",
+      "THIRD_PARTY_NOTICES.md",
+      "LICENSE",
+      "README.md",
+    ]);
   });
 
   test("declares Linux x86-64 without a distribution restriction and pins upstream", () => {

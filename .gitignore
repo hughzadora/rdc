@@ -15,3 +15,8 @@ release-round3/
 .test-version-fixture/
 
 .rdc-audit-release/
+
+# `mise.lock` references the lock sidecars under `.mise/locks/`, so those
+# files are committed; other local mise state is not.
+.mise/*
+!.mise/locks/
