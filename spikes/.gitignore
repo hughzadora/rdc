@@ -1,0 +1,40 @@
+# Throwaway technology spikes for the v0.0.4 design phase.
+#
+# Spike sources are committed so the evidence can be reproduced; everything a run
+# generates (installed dependencies, PTY captures, frame dumps, measurements,
+# rendered PNG/SVG, local server state, compiled output) stays out of the tree.
+
+node_modules
+node_modules/
+.venv/
+__pycache__/
+
+*.png
+*.svg
+*.pty
+*.pty2
+*.out
+*.log
+*.txt
+*.node.js
+*.node.mjs
+*.spans.json
+bun.lock
+activity.json
+diagnostics.json
+palette.json
+overview.json
+align.json
+u-*.json
+perf-*.json
+st-*.json
+ov*.json
+ink*.json
+*-120x*.json
+*-72x*.json
+*-60x*.json
+url.txt
+
+# Host-specific launcher for the manual Tunnel end-to-end run; the command it
+# runs is recorded in docs/design/v0.0.4/observability.md.
+tunnel-e2e.sh

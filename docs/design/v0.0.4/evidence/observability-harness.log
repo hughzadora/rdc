@@ -1,0 +1,17 @@
+PASS  stdout parses cleanly  (120 lines, 0 unparsable)
+PASS  every id has a response  (ids: 1,2,10,11,12,13,15,16,17)
+PASS  concurrent calls each complete  (10:succeeded 11:succeeded 12:tool_error)
+PASS  missing file is tool_error  (tool_error)
+PASS  long call duration recorded  (2036ms)
+PASS  cancel is not success  (cancelled)
+PASS  write succeeded  (succeeded)
+PASS  read succeeded  (succeeded)
+PASS  oversized rejected locally  ({"v":1,"ts":"2026-12-13T14:37:51.553Z","session":"3558a6c6-c8b3-4836-9c62-1b09afb40a27","seq":23,"event":"tool.rejected","requestId":17,"tool":"read_multiple_files","reason":"argument_budget"})
+PASS  oversize answered to client  ({"code":-32602,"message":"RDC rejected a tool argument with more than 10000 elements."})
+PASS  secret never recorded  (sk-spike-SEC)
+PASS  challenge matched without payload  (rdc-verify-9zkssyq4)
+PASS  no raw tool output recorded
+PASS  no bad events
+
+events: 24, responses: 9
+RESULT: all checks passed

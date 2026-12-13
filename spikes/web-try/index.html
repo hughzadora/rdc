@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RDC Control Center</title>
+<style>
+:root{
+  --bg:#0b0f14;--panel:#111827;--panel-2:#0f1621;--border:#334155;--text:#e5e7eb;
+  --muted:#94a3b8;--ok:#4ade80;--warn:#fbbf24;--bad:#f87171;--accent:#38bdf8;--focus:#60a5fa;
+  --mono:ui-monospace,SFMono-Regular,"DejaVu Sans Mono",Menlo,monospace;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 ui-sans-serif,system-ui,sans-serif;
+  display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:24px;padding:0 20px;height:48px;background:var(--panel);
+  border-bottom:1px solid var(--border)}
+.brand{color:var(--ok);font-weight:700;letter-spacing:.06em;font-size:14px;white-space:nowrap}
+.source{color:var(--muted);font-size:12px;white-space:nowrap}
+nav{display:flex;gap:4px}
+nav button{background:none;border:0;color:var(--muted);font:inherit;font-size:13px;padding:6px 12px;
+  border-radius:6px;cursor:pointer}
+nav button[aria-selected=true]{background:#1e293b;color:var(--text);box-shadow:inset 0 -2px 0 var(--accent)}
+nav button:hover{color:var(--text)}
+.hint{margin-left:auto;color:var(--muted);font-size:12px;font-family:var(--mono)}
+.hint kbd{background:#1e293b;border:1px solid var(--border);border-radius:4px;padding:1px 5px;font-size:11px}
+main{flex:1;overflow:auto;padding:16px 20px 20px}
+.cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.card{border:1px solid var(--border);border-radius:10px;padding:12px 14px;
+  background:linear-gradient(180deg,var(--panel-2),var(--bg))}
+.card b{display:block;font-size:11px;letter-spacing:.1em;color:var(--muted);font-weight:600}
+.card strong{display:block;font-size:20px;margin-top:2px;color:var(--ok)}
+.card small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+.card.warn strong{color:var(--warn)}
+.grid{display:grid;grid-template-columns:2fr minmax(280px,1fr);gap:12px}
+.panel{border:1px solid var(--border);border-radius:10px;background:transparent;padding:0;overflow:hidden}
+.panel h2{margin:0;padding:10px 14px;font-size:12px;letter-spacing:.08em;color:var(--muted);
+  border-bottom:1px solid #1f2937;font-weight:600}
+.panel .body{padding:12px 14px}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th{text-align:left;color:var(--muted);font-weight:600;font-size:11px;letter-spacing:.06em;
+  padding:8px 14px;border-bottom:1px solid var(--border);background:#0d141d}
+td{padding:7px 14px;border-bottom:1px solid #16202c;font-size:13px}
+tbody tr{cursor:pointer}
+tbody tr:hover td{background:#0d1721}
+tbody tr[aria-selected=true] td{background:#0f2233}
+tbody tr[aria-selected=true] td:first-child{box-shadow:inset 2px 0 0 var(--accent)}
+td.num{text-align:right;font-family:var(--mono);color:var(--muted)}
+.mono{font-family:var(--mono)}
+.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}.muted{color:var(--muted)}
+.spark{color:var(--accent);font-family:var(--mono);font-size:18px;letter-spacing:2px;white-space:nowrap}
+dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:13px}
+dt{color:var(--muted)}
+dd{margin:0}
+.bar{display:flex;height:10px;border-radius:5px;overflow:hidden;margin:8px 0 4px}
+.bar i{display:block;height:100%}
+.legend{display:flex;gap:12px;font-size:11px;color:var(--muted);flex-wrap:wrap}
+.legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px}
+.note{margin-top:14px;color:var(--muted);font-size:12px;border-left:2px solid var(--border);padding-left:10px}
+.panel.alert{border-color:#7c2d12;background:linear-gradient(180deg,#1c1206,#0b0f14)}
+.panel.alert h2{color:var(--warn);border-bottom-color:#7c2d12}
+.kv{display:grid;grid-template-columns:1fr auto;gap:6px 12px;font-size:13px}
+.kv .k{color:var(--muted)}
+.pill{display:inline-block;font-size:11px;border:1px solid var(--border);border-radius:999px;padding:1px 8px;color:var(--muted)}
+footer{display:flex;gap:16px;align-items:center;height:32px;padding:0 20px;background:var(--panel);
+  border-top:1px solid var(--border);color:var(--muted);font-size:12px;font-family:var(--mono)}
+footer .right{margin-left:auto}
+.palette{position:fixed;inset:0;background:#000a;display:none;align-items:flex-start;justify-content:center;padding-top:12vh}
+.palette.open{display:flex}
+.palette .box{width:min(560px,92vw);background:var(--panel);border:1px solid var(--focus);
+  border-radius:10px;box-shadow:0 20px 60px #000c;overflow:hidden}
+.palette input{width:100%;background:transparent;border:0;border-bottom:1px solid var(--border);
+  color:var(--text);font:14px var(--mono);padding:12px 14px;outline:none}
+.palette ul{list-style:none;margin:0;padding:6px}
+.palette li{display:flex;justify-content:space-between;gap:16px;padding:8px 10px;border-radius:6px;
+  font-size:13px;cursor:pointer}
+.palette li span{color:var(--muted);font-family:var(--mono);font-size:12px}
+.palette li[aria-selected=true]{background:#1e293b}
+.palette .foot{border-top:1px solid var(--border);padding:6px 12px;color:var(--muted);font-size:11px;
+  font-family:var(--mono)}
+[hidden]{display:none!important}
+@media(max-width:900px){
+  .cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .grid{grid-template-columns:1fr}
+  .hint{display:none}
+  header{gap:12px;padding:0 12px}
+  .source{display:none}
+  main{padding:12px 12px 16px}
+}
+@media(max-width:520px){
+  .cards{grid-template-columns:1fr}
+  .brand-rest{display:none}
+  nav{overflow-x:auto;scrollbar-width:none}
+  nav::-webkit-scrollbar{display:none}
+  footer .right{display:none}
+  .scroll{overflow-x:auto}
+  .scroll table{min-width:520px}
+  nav button{padding:6px 8px;font-size:12px}
+  .brand{font-size:12px;letter-spacing:.02em}
+  th,td{padding-left:8px;padding-right:8px}
+  td,th{font-size:12px}
+}
+@media(prefers-reduced-motion:no-preference){
+  .panel,.card{transition:border-color .15s ease,background .15s ease}
+}
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">RDC<span class="brand-rest"> · CONTROL CENTER</span></span>
+  <span class="source">source: journal · fixture</span>
+  <nav role="tablist" aria-label="Views">
+    <button role="tab" aria-selected="true" data-view="overview">Overview</button>
+    <button role="tab" aria-selected="false" data-view="activity">Activity</button>
+    <button role="tab" aria-selected="false" data-view="diagnostics">Diagnostics</button>
+  </nav>
+  <span class="hint"><kbd>?</kbd> help <kbd>⌘K</kbd> palette <kbd>q</kbd> quit</span>
+</header>
+
+<main>
+  <!-- OVERVIEW -->
+  <section data-panel="overview">
+    <div class="cards">
+      <div class="card"><b>SERVICE</b><strong>running</strong><small>remote-commander.service</small></div>
+      <div class="card"><b>TUNNEL</b><strong>connected</strong><small>profile: desktop</small></div>
+      <div class="card"><b>MCP ENDPOINT</b><strong>ready</strong><small>guard v1 · 9 tools</small></div>
+      <div class="card warn"><b>LAST VERIFIED PLUGIN CALL</b><strong>never</strong><small>arm a challenge to verify</small></div>
+    </div>
+    <div class="grid">
+      <div class="panel">
+        <h2>LIVE ACTIVITY</h2>
+        <div class="scroll"><table>
+          <thead><tr><th>TIME</th><th>TOOL</th><th>OUTCOME</th><th style="text-align:right">DURATION</th></tr></thead>
+          <tbody>
+            <tr aria-selected="true"><td class="mono">22:31:02</td><td class="mono">read_file</td><td class="ok">succeeded</td><td class="num">41 ms</td></tr>
+            <tr><td class="mono">22:31:04</td><td class="mono">edit_block</td><td class="ok">succeeded</td><td class="num">12 ms</td></tr>
+            <tr><td class="mono">22:31:07</td><td class="mono">start_process</td><td class="ok">succeeded</td><td class="num">2.0 s</td></tr>
+            <tr><td class="mono">22:31:11</td><td class="mono">read_multiple_files</td><td class="bad">rejected</td><td class="num">0 ms</td></tr>
+            <tr><td class="mono">22:31:14</td><td class="mono">write_file</td><td class="bad">failed</td><td class="num">8 ms</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+      <div>
+        <div class="panel" style="margin-bottom:12px">
+          <h2>THROUGHPUT · CALLS/MIN</h2>
+          <div class="body">
+            <div class="spark">▁▂▃▅▇█▇▅▃▂▁▂▄▆█▆▄▂▁</div>
+            <div class="bar" role="img" aria-label="outcome mix: 60% succeeded, 20% rejected, 20% failed">
+              <i style="width:60%;background:var(--ok)"></i><i style="width:20%;background:var(--warn)"></i><i style="width:20%;background:var(--bad)"></i>
+            </div>
+            <div class="legend"><span><i style="background:var(--ok)"></i>succeeded 60%</span>
+              <span><i style="background:var(--warn)"></i>rejected 20%</span>
+              <span><i style="background:var(--bad)"></i>failed 20%</span></div>
+          </div>
+        </div>
+        <div class="panel">
+          <h2>SELECTED EVENT</h2>
+          <div class="body">
+            <dl><dt>tool</dt><dd class="mono">read_file</dd>
+              <dt>outcome</dt><dd class="ok">succeeded</dd>
+              <dt>duration</dt><dd>41 ms</dd>
+              <dt>session</dt><dd class="mono">3f2a</dd></dl>
+            <p class="note">Arguments and file contents are not recorded by design.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ACTIVITY -->
+  <section data-panel="activity" hidden>
+    <div class="grid">
+      <div class="panel">
+        <h2>ACTIVITY · 7 EVENTS · SESSION 3f2a</h2>
+        <div class="scroll"><table>
+          <thead><tr><th>TIME</th><th>TOOL</th><th>OUTCOME</th><th style="text-align:right">DURATION</th></tr></thead>
+          <tbody>
+            <tr><td class="mono">22:31:02</td><td class="mono">read_file</td><td class="ok">succeeded</td><td class="num">41 ms</td></tr>
+            <tr><td class="mono">22:31:04</td><td class="mono">edit_block</td><td class="ok">succeeded</td><td class="num">12 ms</td></tr>
+            <tr><td class="mono">22:31:07</td><td class="mono">start_process</td><td class="ok">succeeded</td><td class="num">2.0 s</td></tr>
+            <tr><td class="mono">22:31:11</td><td class="mono">read_multiple_files</td><td class="bad">rejected</td><td class="num">0 ms</td></tr>
+            <tr><td class="mono">22:31:14</td><td class="mono">write_file</td><td class="bad">failed</td><td class="num">8 ms</td></tr>
+            <tr aria-selected="true"><td class="mono">22:31:19</td><td class="mono">start_process</td><td class="warn">cancelled</td><td class="num">3.1 s</td></tr>
+            <tr><td class="mono">22:31:26</td><td class="mono">list_directory</td><td class="ok">succeeded</td><td class="num">6 ms</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+      <div class="panel">
+        <h2>EVENT DETAIL · REQUEST 15</h2>
+        <div class="body">
+          <div class="kv">
+            <span class="k">tool</span><span class="mono">start_process</span>
+            <span class="k">outcome</span><span class="warn">cancelled</span>
+            <span class="k">request id</span><span class="mono">15</span>
+            <span class="k">session</span><span class="mono">3f2a</span>
+            <span class="k">started</span><span class="mono">22:31:19.004</span>
+            <span class="k">ended</span><span class="mono">22:31:22.117</span>
+            <span class="k">duration</span><span>3.1 s</span>
+            <span class="k">source</span><span class="pill">proxy event</span>
+          </div>
+          <p class="note">Cancelled by the client. Upstream sends no response for a cancelled
+          request; the proxy closes the event locally.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- DIAGNOSTICS -->
+  <section data-panel="diagnostics" hidden>
+    <div class="cards">
+      <div class="card"><b>SERVICE</b><strong>running</strong><small>since 3h 12m</small></div>
+      <div class="card"><b>TUNNEL</b><strong>connected</strong><small>health 127.0.0.1</small></div>
+      <div class="card"><b>MCP INIT</b><strong>ready</strong><small>9 tools listed</small></div>
+      <div class="card warn"><b>PLUGIN VERIFIED</b><strong>never</strong><small>no challenge matched</small></div>
+    </div>
+    <div class="grid">
+      <div class="panel">
+        <h2>INDEPENDENT EVIDENCE</h2>
+        <div class="scroll"><table>
+          <thead><tr><th>CHECK</th><th>RESULT</th><th>EVIDENCE</th></tr></thead>
+          <tbody>
+            <tr><td>service</td><td class="ok">active</td><td class="mono muted">systemd · MainPID 4412</td></tr>
+            <tr><td>tunnel</td><td class="ok">connected</td><td class="mono muted">proxy.started</td></tr>
+            <tr><td>mcp init</td><td class="ok">ready</td><td class="mono muted">tools/list · 9</td></tr>
+            <tr><td>plugin verified</td><td class="warn">never</td><td class="mono muted">no verification.matched</td></tr>
+            <tr><td>cli version</td><td class="ok">v0.0.3</td><td class="mono muted">RDC_SERVICE_VERSION</td></tr>
+            <tr><td>service version</td><td class="ok">v0.0.3</td><td class="mono muted">unit ExecStart</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+      <div class="panel alert">
+        <h2>PLUGIN VERIFICATION</h2>
+        <div class="body">
+          <p style="margin:0 0 8px">A health check is not a tool call. Arm a challenge, then
+          ask the Plugin to read the probe file.</p>
+          <div class="kv">
+            <span class="k">challenge</span><span class="mono">/tmp/rdc-verify-7k2p/probe.txt</span>
+            <span class="k">expires in</span><span class="mono">04:59</span>
+            <span class="k">state</span><span class="warn">armed</span>
+          </div>
+          <div class="legend" style="margin-top:12px"><span><kbd>a</kbd> arm</span><span><kbd>r</kbd> refresh</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer><span>RDC · v0.0.4 design spike</span><span class="right">journal · 7 events · 1 session</span></footer>
+
+<div class="palette" id="palette" role="dialog" aria-modal="true" aria-label="Command palette">
+  <div class="box">
+    <input id="pq" placeholder="> type a command" aria-label="Command">
+    <ul id="pl">
+      <li aria-selected="false"><span>Start service</span><span>rdc start</span></li>
+      <li aria-selected="false"><span>Stop service</span><span>rdc stop</span></li>
+      <li aria-selected="true"><span>Verify Plugin call</span><span>rdc verify --arm</span></li>
+      <li aria-selected="false"><span>Open journal</span><span>rdc log --follow</span></li>
+      <li aria-selected="false"><span>Upgrade</span><span>rdc upgrade</span></li>
+    </ul>
+    <div class="foot">↑↓ move · enter run · esc close</div>
+  </div>
+</div>
+
+<script>
+const tabs = [...document.querySelectorAll('nav button')];
+const panels = [...document.querySelectorAll('[data-panel]')];
+function show(view){
+  tabs.forEach(t => t.setAttribute('aria-selected', String(t.dataset.view === view)));
+  panels.forEach(p => p.hidden = p.dataset.panel !== view);
+}
+tabs.forEach(t => t.addEventListener('click', () => show(t.dataset.view)));
+const pal = document.getElementById('palette');
+const pq = document.getElementById('pq');
+function openPal(){ pal.classList.add('open'); pq.focus(); }
+function closePal(){ pal.classList.remove('open'); }
+pal.addEventListener('click', e => { if (e.target === pal) closePal(); });
+document.addEventListener('keydown', e => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k'){ e.preventDefault(); openPal(); return; }
+  if (e.key === 'Escape') closePal();
+  if (pal.classList.contains('open')) return;
+  if (e.key === '/'){ e.preventDefault(); openPal(); }
+});
+document.querySelectorAll('tbody tr').forEach(r => r.addEventListener('click', () => {
+  const body = r.closest('table').querySelectorAll('tbody tr');
+  body.forEach(x => x.setAttribute('aria-selected','false'));
+  r.setAttribute('aria-selected','true');
+}));
+// Deep links make each view screenshot-able without driving the DOM.
+const want = new URLSearchParams(location.search).get('view');
+if (want) show(want);
+if (new URLSearchParams(location.search).has('palette')) openPal();
+</script>
+</body>
+</html>
