@@ -14,7 +14,7 @@ RDC is a Linux x86-64 command-line interface that runs the official Desktop Comm
 
 ## Features
 
-RDC runs the official Desktop Commander MCP server through OpenAI Secure MCP Tunnel. It manages one local Tunnel profile and a systemd user service. Service logs retain useful non-sensitive messages and redact credential fields.
+RDC runs the official Desktop Commander MCP server through OpenAI Secure MCP Tunnel. It manages one local Tunnel profile and a systemd user service. RDC bounds the size of a single tool call before Desktop Commander validates it. Service logs retain useful non-sensitive messages and redact credential fields.
 
 ## Getting Started
 

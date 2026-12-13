@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "reviewedAt": "2026-12-13",
   "expiresAt": "2027-03-31",
-  "statement": "Advisories disclosed by the repository lockfile. CI audits the exact production closures of both Release artifacts and fails closed on any unlisted advisory, expiry, or malformed result. Reachability is assessed against Desktop Commander's actual exposed remote tool paths. One material advisory is confirmed reachable and remains upstream-blocked; dependency-graph advisories without an affected runtime path are recorded with evidence below. Qualify upstream fixes before expiry.",
+  "statement": "Advisories disclosed by the repository lockfile. CI audits the exact production closures of both Release artifacts and fails closed on any unlisted advisory, expiry, or malformed result. Reachability is assessed against Desktop Commander's actual exposed remote tool paths. One material advisory's exposed path is mitigated by an RDC-side argument guard, while the upstream package remains affected and upstream-blocked; dependency-graph advisories without an affected runtime path are recorded with evidence below. Qualify upstream fixes before expiry.",
   "advisories": [
     {
       "package": "@hono/node-server",
@@ -183,8 +183,8 @@
       "package": "zod",
       "advisory": "GHSA-mrhx-c7xc-m3w5",
       "severity": "high",
-      "status": "reachable-production",
-      "reason": "Confirmed reachable: Desktop Commander 0.3.5 registers a low-level MCP Server, so no SDK schema validation runs before its handlers. The read_multiple_files handler calls ReadMultipleFilesArgsSchema.parse on the caller-supplied paths array, and that schema is an unbounded z.array(z.string()) on vulnerable zod 3.25.76. A message with many invalid elements accumulates one issue per element and can exhaust memory; the MCP stdio reader's 10 MiB per-message cap still admits millions of elements. Desktop Commander 0.3.6 still declares zod ^3.24.1 and keeps the unbounded schema. RDC's separately pinned Zod 4 does not protect the upstream validation path, and RDC does not proxy MCP traffic. Material residual availability risk requiring an upstream fix or explicit Owner acceptance."
+      "status": "upstream-blocked",
+      "reason": "The upstream path was reachable: Desktop Commander 0.3.5 registers a low-level MCP Server, and read_multiple_files calls ReadMultipleFilesArgsSchema.parse on an unbounded z.array(z.string()) in vulnerable zod 3.25.76, so many invalid elements accumulate one issue each. RDC now launches the server through dist/bin/mcp-guard.js, which patches the same Zod 3 module instance and rejects any tool call above a fixed total element budget before validation, so the service path no longer reaches the accumulation. Desktop Commander 0.3.6 still declares zod ^3.24.1 and keeps the unbounded schema; the upstream package remains affected and needs an upstream fix. The guard reports when it cannot identify the upstream Zod build instead of claiming the bound."
     }
   ]
 }
