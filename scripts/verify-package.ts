@@ -23,6 +23,7 @@ const expected = [
   "package/README.md",
   "package/THIRD_PARTY_NOTICES.md",
   "package/bin/rdc",
+  "package/dist/bin/mcp-guard.js",
   "package/dist/bin/rdc.js",
   "package/package.json",
   ...readdirSync(join(root, "patches")).map((name) => `package/patches/${name}`),
