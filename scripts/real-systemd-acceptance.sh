@@ -1,0 +1,184 @@
+#!/usr/bin/env bash
+# Real systemd user-manager acceptance for RDC.
+#
+# The shell CLI is the main path, so every card runs without a PTY: answers are
+# passed as options and the runtime key comes from RDC_API_KEY.
+#
+# Inputs: RDC_MISE_ROOT, RDC_BUN_ROOT, RDC_VERSION_FIXTURE (a 0.0.2 build from
+# scripts/build-version-fixture.ts), RDC_TEST_USER (default rdcacc).
+# Never touches the invoking user's ~/.rdc, configuration or service.
+
+set -euo pipefail
+
+: "${RDC_MISE_ROOT:?}"
+: "${RDC_BUN_ROOT:?}"
+user_name=${RDC_TEST_USER:-rdcacc}
+runtime_dir=/run/user/$(id -u "$user_name")
+home=$(eval echo "~$user_name")
+work="$home/rdc-acceptance"
+unit="$home/.config/systemd/user/remote-commander.service"
+data="$home/.rdc"
+calls="$work/calls"
+tunnel="$work/tunnel-client"
+cli="$RDC_MISE_ROOT/rdc"
+key=synthetic-acceptance-key
+rotated=synthetic-rotated-key
+
+log() { printf '%s\n' "$*"; }
+fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
+
+if [ "$(id -u)" -ne 0 ]; then fail 'run as root'; fi
+su - "$user_name" -c "XDG_RUNTIME_DIR='$runtime_dir' systemctl --user is-system-running" >/dev/null 2>&1 || fail 'user manager unavailable'
+
+# A clean slate inside the disposable user only.
+su - "$user_name" -c "systemctl --user stop remote-commander.service" >/dev/null 2>&1 || true
+su - "$user_name" -c "systemctl --user disable remote-commander.service" >/dev/null 2>&1 || true
+rm -rf "$work" "$data" "$unit" "$home/.config/tunnel-client"
+install -d -o "$user_name" -g "$user_name" -m 0700 "$work" "$data" "$home/.config/systemd/user" "$home/.config/tunnel-client"
+
+cat > "$tunnel" <<'SCRIPT'
+#!/bin/sh
+printf '%s\n' "$*" >> "$RDC_ACCEPTANCE_CALLS"
+case "$1" in
+  --version) printf 'tunnel-client acceptance\n'; exit 0 ;;
+  profiles)
+    if [ -f "$HOME/.config/tunnel-client/existing.yaml" ]; then
+      printf '[{"name":"existing"}]\n'
+    else
+      printf '[]\n'
+    fi
+    exit 0 ;;
+  init)
+    name=""
+    while [ "$#" -gt 0 ]; do
+      if [ "$1" = "--profile" ]; then name=$2; break; fi
+      shift
+    done
+    printf 'fixture: %s\n' "$name" > "$HOME/.config/tunnel-client/$name.yaml"
+    exit 0 ;;
+  doctor) exit 0 ;;
+  run)
+    url_file=""
+    while [ "$#" -gt 0 ]; do
+      if [ "$1" = "--health.url-file" ]; then url_file=$2; fi
+      shift
+    done
+    [ -n "$url_file" ] || exit 9
+    printf 'http://127.0.0.1:18765/?run=%s\n' "$$" > "$url_file"
+    exec sleep 3600 ;;
+  *) exit 9 ;;
+esac
+SCRIPT
+chown "$user_name:$user_name" "$tunnel"; chmod 700 "$tunnel"
+
+as_user() {
+  su - "$user_name" -c "export PATH='$work:/tmp/rdc-acceptance-artifacts/runtime:/usr/bin:/bin' XDG_RUNTIME_DIR='$runtime_dir' HOME='$home' XDG_CONFIG_HOME='$home/.config' RDC_TUNNEL_CLIENT='$tunnel' RDC_ACCEPTANCE_CALLS='$calls'; $*"
+}
+
+# Like as_user, but with no client configured or on PATH, so RDC must install
+# the official Tunnel client itself.
+as_user_without_client() {
+  su - "$user_name" -c "export PATH='/tmp/rdc-acceptance-artifacts/runtime:/usr/bin:/bin' XDG_RUNTIME_DIR='$runtime_dir' HOME='$home' XDG_CONFIG_HOME='$home/.config' XDG_DATA_HOME='$home/.local/share'; $*"
+}
+
+log "== Card 1: artifact versions =="
+as_user "$cli --version" | tee "$work/card1-cli-version"
+as_user "$RDC_BUN_ROOT/node_modules/.bin/rdc --version" | tee "$work/card1-bun-version"
+
+log "== Card 1b: managed Tunnel client download with no client installed =="
+rm -rf "$home/.local/share/rdc"
+set +e
+as_user_without_client "RDC_API_KEY='$key' $cli setup --yes --no-autostart --profile=probe --tunnel-id=tunnel_probe" > "$work/managed.out" 2>&1
+managed_code=$?
+set -e
+grep -q 'Installed OpenAI tunnel-client' "$work/managed.out" || { cat "$work/managed.out"; fail 'managed Tunnel client was not installed'; }
+managed_bin=$(find "$home/.local/share/rdc/tunnel-client/versions" -maxdepth 2 -name tunnel-client -type f | head -1)
+[ -n "$managed_bin" ] && [ -x "$managed_bin" ] || fail 'managed Tunnel client binary is missing'
+managed_version=$("$managed_bin" --version)
+log "managed client installed and started: $managed_version (setup exit $managed_code, doctor needs real credentials)"
+rm -rf "$home/.local/share/rdc" "$data" "$home/.config/tunnel-client"
+install -d -o "$user_name" -g "$user_name" -m 0700 "$home/.config/tunnel-client"
+
+log "== Card 2: first setup from flags and the environment =="
+# A loopback health endpoint stands in for the Tunnel health server; only
+# local readiness is asserted, never an external Plugin call.
+python3 - <<'PY' &
+from http.server import BaseHTTPRequestHandler, HTTPServer
+class H(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200 if self.path == '/readyz' else 404)
+        self.end_headers()
+    def log_message(self, *_args):
+        pass
+HTTPServer(('127.0.0.1', 18765), H).serve_forever()
+PY
+health_pid=$!
+trap 'kill "$health_pid" 2>/dev/null || true' EXIT
+sleep 1
+printf 'fixture: existing\n' > "$home/.config/tunnel-client/existing.yaml"
+chown "$user_name:$user_name" "$home/.config/tunnel-client/existing.yaml"
+
+as_user "RDC_API_KEY='$key' $cli setup --yes --no-autostart" > "$work/setup.out" 2>&1 || { cat "$work/setup.out"; fail 'first setup'; }
+grep -q 'service registered' "$work/setup.out" || { cat "$work/setup.out"; fail 'setup did not register the service'; }
+! grep -q "$key" "$work/setup.out" || fail 'runtime key leaked in setup output'
+as_user "systemctl --user is-active remote-commander.service" | grep -q '^active$' || fail 'service is not active after setup'
+grep -q 'RDC_SERVICE_VERSION="0.0.1"' "$unit" || fail 'unit has no service version'
+grep -q "RDC_TUNNEL_CLIENT=\"$tunnel\"" "$unit" || fail 'unit has no resolved tunnel client'
+! grep -q "$key" "$unit" || fail 'runtime key leaked into the unit'
+log "first setup, unit and service state passed"
+
+log "== Card 3: lifecycle and autostart =="
+for action in stop start restart; do
+  as_user "$cli $action" > "$work/$action.out" 2>&1 || { cat "$work/$action.out"; fail "$action"; }
+done
+as_user "systemctl --user is-active remote-commander.service" | grep -q '^active$' || fail 'service not active after lifecycle'
+as_user "$cli status" > "$work/status.out" 2>&1 || true
+grep -q 'Service version: 0.0.1' "$work/status.out" || fail 'status does not report service version'
+as_user "$cli autostart enable" >/dev/null 2>&1 || fail 'autostart enable'
+as_user "$cli autostart status" > "$work/autostart.out" 2>&1 || fail 'autostart status'
+grep -qi 'enabled' "$work/autostart.out" || fail 'autostart not enabled'
+as_user "$cli autostart disable" >/dev/null 2>&1 || fail 'autostart disable'
+log "stop/start/restart/status/autostart passed"
+
+log "== Card 4: journal read and follow cancellation =="
+as_user "$cli log --no-follow --lines 5" > "$work/log.out" 2>&1 || { cat "$work/log.out"; fail 'journal read'; }
+set +e
+as_user "timeout 3 $cli log --lines 5" > "$work/log-follow.out" 2>&1
+follow_code=$?
+set -e
+[ "$follow_code" = 0 ] || [ "$follow_code" = 124 ] || fail "journal follow exited $follow_code"
+log "journal read and follow cancellation passed"
+
+log "== Card 5: credential handling without a TTY =="
+auth_before=$(sha256sum "$data/auth.json" | cut -d' ' -f1)
+as_user "RDC_API_KEY='$rotated' $cli auth login --yes" > "$work/login.out" 2>&1 || { cat "$work/login.out"; fail 'environment login'; }
+! grep -q "$rotated" "$work/login.out" || fail 'rotated key leaked in login output'
+grep -q "$rotated" "$data/auth.json" || fail 'environment login did not store the key'
+as_user "$cli auth login < /dev/null" > "$work/login-refused.out" 2>&1 && fail 'login without a key or terminal should fail'
+grep -q 'RDC_API_KEY' "$work/login-refused.out" || fail 'login failure does not name RDC_API_KEY'
+grep -q "$rotated" "$data/auth.json" || fail 'failed login replaced the saved key'
+log "environment login and fail-closed no-TTY login passed (saved key changed only on success)"
+
+log "== Card 6: failed-service recovery =="
+as_user "systemctl --user kill -s KILL remote-commander.service" >/dev/null 2>&1 || true
+sleep 1
+as_user "RDC_API_KEY='$rotated' $cli setup --yes --no-autostart" > "$work/recover.out" 2>&1 || { cat "$work/recover.out"; fail 'failed-service setup recovery'; }
+as_user "systemctl --user is-active remote-commander.service" | grep -q '^active$' || fail 'failed service was not repaired'
+log "failed service repaired through setup"
+
+log "== Card 7: version divergence =="
+fixture=${RDC_VERSION_FIXTURE:-/tmp/rdc-acceptance-artifacts/v2}
+[ -f "$fixture/dist/bin/rdc.js" ] || fail "version fixture missing: $fixture"
+as_user "node '$fixture/dist/bin/rdc.js' status" > "$work/divergence.out" 2>&1 || true
+grep -q 'CLI version: 0.0.2' "$work/divergence.out" || { cat "$work/divergence.out"; fail 'CLI version divergence not reported'; }
+grep -q 'Service version: 0.0.1' "$work/divergence.out" || { cat "$work/divergence.out"; fail 'service version divergence not reported'; }
+log "selected CLI 0.0.2 and service 0.0.1 distinguished"
+
+log "== Card 8: uninstall =="
+as_user "$cli uninstall --yes" > "$work/uninstall.out" 2>&1 || { cat "$work/uninstall.out"; fail 'uninstall'; }
+[ ! -f "$unit" ] || fail 'unit was not removed'
+[ ! -f "$data/auth.json" ] || fail 'RDC-owned credential was not removed'
+[ -f "$home/.config/tunnel-client/existing.yaml" ] || fail 'reused Tunnel profile was removed'
+log "uninstall removed RDC-owned state and preserved the reused profile"
+
+echo "ALL REAL-SYSTEMD CARDS PASSED"
