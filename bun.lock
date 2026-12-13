@@ -27,6 +27,9 @@
       },
     },
   },
+  "patchedDependencies": {
+    "rill-compiler@https://github.com/hughzadora/rill-framework/releases/download/v0.5.1/rill-compiler-0.5.1.tgz": "patches/rill-compiler@https%3A%2F%2Fgithub.com%2Fhughzadora%2Frill-framework%2Freleases%2Fdownload%2Fv0.5.1%2Frill-compiler-0.5.1.tgz.patch",
+  },
   "packages": {
     "@alcalzone/ansi-tokenize": ["@alcalzone/ansi-tokenize@0.3.2", "", { "dependencies": { "ansi-styles": "^6.2.1", "is-fullwidth-code-point": "^5.0.0" } }, "sha512-GZdcaU9RV2Gn9SAg1hcsSoQ4nIWZfutPqIvxayUYsOzfBPJioJ+aQIXnMJiGDz+35Gg2pskkPxioYnSblPELEw=="],
 

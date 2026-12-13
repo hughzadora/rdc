@@ -1,4 +1,12 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -15,6 +23,7 @@ const expected = [
   "package/bin/rdc",
   "package/dist/bin/rdc.js",
   "package/package.json",
+  ...readdirSync(join(root, "patches")).map((name) => `package/patches/${name}`),
 ].sort();
 
 function fail(message: string): never {

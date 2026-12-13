@@ -1,5 +1,13 @@
 import { createHash } from "node:crypto";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -84,6 +92,10 @@ function auditChannel(
   mkdirSync(dir, { recursive: true });
   if (channel.manifest !== join(dir, "package.json"))
     cpSync(channel.manifest, join(dir, "package.json"));
+  // A manifest that carries bun patches references them by repository-relative
+  // path; the install fails when the files are missing.
+  const patches = join(root, "patches");
+  if (existsSync(patches)) cpSync(patches, join(dir, "patches"), { recursive: true });
   if (channel.nodeModules && channel.nodeModules !== join(dir, "node_modules"))
     cpSync(channel.nodeModules, join(dir, "node_modules"), { recursive: true });
   // A clean resolution of the production closure: no development lockfile and
