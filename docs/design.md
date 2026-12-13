@@ -68,22 +68,15 @@ restore what a later failure left changed, and report exactly what was
 restored. Recoverable data is kept whenever the compensation is incomplete, and
 a restoration is never claimed without evidence.
 
-The Linux-only build carries no historical receipt or installer compatibility
-layer. Existing tags and release artifacts provide version rollback; removing
-code does not remove a user's stored configuration, credentials, or profiles.
+`rdc upgrade` stages the selected package's CLI through the same setup lifecycle in a private home and configuration directory. Staging never changes the live unit, credential, profile, receipt, autostart state, or health address. Before cutover, RDC snapshots and validates the actual unit, process, version, readiness and manager autostart state. After cutover it verifies the running process path, unit version and a fresh local readiness endpoint before committing the new receipt. On failure it restores the old unit, receipt, autostart and running/stopped state, then verifies the old process and readiness before reporting recovery. Recovery data remains available through `rdc rollback` after a successful upgrade. Historical v0.0.1 receipts that lack newer runtime fields are migrated from their installed systemd `ExecStart`; an unparsable or unowned unit fails closed.
 
 `rdc status` distinguishes the selected CLI version from the version the
 registered service runs. The selected version comes from the CLI binary; the
 service version is read from the loaded unit's environment marker and is
 `null` (unknown) when the unit predates the marker or the manager cannot be
 queried. Starting or stopping a service never rewrites the recorded service
-version. `scripts/upgrade-rdc.sh` runs setup with `RDC_SETUP_STAGED=1` in a private
-home, which writes the new unit and receipt without touching the live service;
-it validates the unit's version and tunnel client, keeps the prior unit and
-receipt, reloads the manager, restarts the service, and only commits the new
-receipt after the live service is locally ready. Rollback
-restores the prior unit, receipt, autostart state, and running state before the
-prior entry point is removed.
+version. Keep the previous package-manager version installed until rollback is
+no longer needed.
 
 ## Tunnel and storage
 
@@ -103,9 +96,13 @@ profile. The key is not encrypted and should stay separate from GitHub
 authentication and OpenAI administrative credentials. The systemd unit is under
 `${XDG_CONFIG_HOME:-~/.config}/systemd/user/`.
 
-RDC renders service and Tunnel events from the journal using fixed messages and
-validated severity levels. Request arguments and results stay in upstream history. A local ready result is separate from a real external Plugin
-invocation. RDC does not modify remote Tunnel or ChatGPT resources.
+RDC renders service and Tunnel logs from the systemd journal with the original
+message, severity, timestamp, and available upstream operation details. It
+preserves non-sensitive request context and output exposed by the upstream
+client while redacting credential-shaped fields. The journal remains local and
+uses systemd's retention policy; detailed operation arguments and results are
+shown only when the upstream actually writes them. Local readiness remains
+separate from a real external Plugin invocation.
 
 ## Development and distribution
 
@@ -120,10 +117,14 @@ fails when the scanner is missing or the scan is incomplete.
 
 The npm package contains `bin`, `dist`, `LICENSE`, `THIRD_PARTY_NOTICES.md`, the
 `README.md`, and `package.json`. Development tools, tests, and documentation do
-not ship. `scripts/verify-package.ts` packs once, verifies the exact packlist, and
-installs the tarball in an isolated Bun consumer with lifecycle scripts disabled.
-`scripts/package-mise.sh` assembles the platform archive from the same built entry
-point and locked production dependencies.
+not ship. `scripts/verify-package.ts` packs the Bun archive once and assembles the mise
+archive once into a clean output directory. It records both artifact SHA-256
+values in `provenance.json`; later checks verify the existing bytes and refuse
+replacement. `scripts/audit.ts` installs the exact Bun tarball in an isolated
+consumer, and audits that resolved consumer tree plus the exact production
+`node_modules` and lockfile shipped in the mise archive without reinstalling
+that archive's dependencies. The workflow uploads these same files and checks
+the provenance and checksum sidecars before publication.
 
 ## Known risks
 

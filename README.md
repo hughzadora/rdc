@@ -14,7 +14,7 @@ RDC is a Linux x86-64 command-line interface that runs the official Desktop Comm
 
 ## Features
 
-RDC runs the official Desktop Commander MCP server through OpenAI Secure MCP Tunnel. It manages one local Tunnel profile and a systemd user service. Request arguments and results are not printed by RDC logs.
+RDC runs the official Desktop Commander MCP server through OpenAI Secure MCP Tunnel. It manages one local Tunnel profile and a systemd user service. Service logs retain useful non-sensitive messages and redact credential fields.
 
 ## Getting Started
 
@@ -32,6 +32,10 @@ mise use -g github:hughzadora/rdc@0.0.1
 
 The shell commands are the main interface: run `rdc --help` to list them. Running `rdc` without arguments opens the optional interactive workspace; type `/` to find commands, use the arrow keys to select one, and press Enter. The workspace keeps a hidden key prompt, while shell commands read the key from `RDC_API_KEY` and take their answers as options.
 
+### Upgrade and rollback
+
+Run `rdc upgrade` to stage this installed CLI version and switch the service only after the new process reports its version and local readiness. Run `rdc rollback` to restore the previous verified service installation. Keep the previous package-manager version installed until the upgrade has been verified; setup credentials, Tunnel profiles and user permissions are preserved.
+
 ### Start and stop RDC
 
 Run `rdc start` to start the registered service, `rdc stop` to stop it, or `rdc restart` to restart it. These commands require successful first-time setup.
@@ -44,7 +48,7 @@ Use the local Tunnel check to verify the client and, after setup, the selected p
 
 ### View service logs
 
-Run `rdc log` to follow the RDC user service journal from any terminal. Times use the local time zone and include its UTC offset. The view shows service and Tunnel events. Use `rdc log --no-follow` to print once or `rdc log --lines 20 --no-follow` to show the last 20 entries.
+Run `rdc log` to follow the RDC user service journal from any terminal. Times use the local time zone and include its UTC offset. The view keeps actual Tunnel and service messages, including available tool-operation details and errors. Credential-shaped fields are redacted; other diagnostic details can include request arguments and outputs supplied by upstream. Use `rdc log --no-follow` to print once or `rdc log --lines 20 --no-follow` to show the last 20 entries. The journal is local systemd retention; RDC does not add remote log retention.
 
 ### Manage the Tunnel key
 

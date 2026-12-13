@@ -1,4 +1,5 @@
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -10,6 +11,7 @@ import {
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { createHash } from "node:crypto";
 
 const root = join(import.meta.dir, "..");
 const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as {
@@ -45,16 +47,25 @@ const ownsDestination = process.env.RDC_RELEASE_DIR === undefined;
 const extract = mkdtempSync(join(tmpdir(), "rdc-consumer-"));
 try {
   mkdirSync(destination, { recursive: true });
-  run(["bun", "pm", "pack", "--destination", destination], root);
   const tarball = join(destination, `${pkg.name}-${pkg.version}.tgz`);
+  const archive = join(destination, `${pkg.name}-${pkg.version}-linux-x64.tar.gz`);
+  const existingTarball = existsSync(tarball);
+  const existingArchive = existsSync(archive);
+  if (existingTarball !== existingArchive)
+    fail("Release output contains only one artifact; refusing a partial provenance set.");
+  if (!existingTarball) run(["bun", "pm", "pack", "--destination", destination], root);
+  const tarballDigest = createHash("sha256").update(readFileSync(tarball)).digest("hex");
   const actual = run(["tar", "-tzf", tarball], root).split("\n").filter(Boolean).sort();
   if (JSON.stringify(actual) !== JSON.stringify(expected)) {
     fail(
       `Unexpected packlist:\n  expected ${expected.join(", ")}\n  actual   ${actual.join(", ")}`,
     );
   }
-  run(["bash", join(root, "scripts", "package-mise.sh"), destination], root);
-  const archive = join(destination, `${pkg.name}-${pkg.version}-linux-x64.tar.gz`);
+  if (!existingArchive) run(["bash", join(root, "scripts", "package-mise.sh"), destination], root);
+  const actualTarballDigest = createHash("sha256").update(readFileSync(tarball)).digest("hex");
+  if (actualTarballDigest !== tarballDigest)
+    fail("Bun consumer verification changed the release tarball bytes.");
+  const actualArchiveDigest = createHash("sha256").update(readFileSync(archive)).digest("hex");
   const miseConsumer = join(extract, "mise-consumer");
   mkdirSync(miseConsumer);
   const unpack = spawnSync("tar", ["-xzf", archive, "--strip-components=1", "-C", miseConsumer], {
@@ -90,6 +101,22 @@ try {
   }
   process.stderr.write(
     `Extracted ${pkg.name}@${pkg.version} verified with Node, Bun, and no runtime.\n`,
+  );
+  if (process.env.RDC_RELEASE_DIR) {
+    const provenance = {
+      version: pkg.version,
+      tarball: { name: `${pkg.name}-${pkg.version}.tgz`, sha256: tarballDigest },
+      archive: { name: `${pkg.name}-${pkg.version}-linux-x64.tar.gz`, sha256: actualArchiveDigest },
+    };
+    const provenancePath = join(destination, "provenance.json");
+    const contents = `${JSON.stringify(provenance, null, 2)}\n`;
+    if (existsSync(provenancePath)) {
+      if (readFileSync(provenancePath, "utf8") !== contents)
+        fail("Existing release provenance does not match the verified artifact bytes.");
+    } else writeFileSync(provenancePath, contents, { flag: "wx", mode: 0o600 });
+  }
+  process.stderr.write(
+    `Release artifacts: tarball sha256 ${tarballDigest}, mise archive sha256 ${actualArchiveDigest}.\n`,
   );
   if (process.env.RDC_SKIP_CONSUMER_INSTALL === "1") {
     process.stderr.write(

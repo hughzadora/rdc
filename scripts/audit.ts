@@ -34,6 +34,8 @@ type Channel = {
   manifest: string;
   /** A read-only directory with installed dependencies, for provenance. */
   nodeModules?: string;
+  /** The lockfile produced with the consumer install. */
+  lockfile?: string;
 };
 
 process.on("uncaughtException", (error) => {
@@ -98,9 +100,9 @@ function auditChannel(
   if (existsSync(patches)) cpSync(patches, join(dir, "patches"), { recursive: true });
   if (channel.nodeModules && channel.nodeModules !== join(dir, "node_modules"))
     cpSync(channel.nodeModules, join(dir, "node_modules"), { recursive: true });
-  // A clean resolution of the production closure: no development lockfile and
-  // no leftover development packages can influence the result.
-  run(["bun", "install", "--ignore-scripts"], dir);
+  if (channel.lockfile && channel.lockfile !== join(dir, "bun.lock"))
+    cpSync(channel.lockfile, join(dir, "bun.lock"));
+  else if (!channel.lockfile) run(["bun", "install", "--ignore-scripts"], dir);
   const audit = Bun.spawnSync(["bun", "audit", "--production", "--json"], {
     cwd: dir,
     stdout: "pipe",
@@ -129,9 +131,9 @@ function auditChannel(
         fail(`${channel.name}: malformed advisory for ${name}.`);
     }
   }
-  const digest = createHash("sha256")
-    .update(readFileSync(join(dir, "bun.lock")))
-    .digest("hex");
+  const lockPath = join(dir, "bun.lock");
+  if (!existsSync(lockPath)) fail(`${channel.name}: audited lockfile is missing.`);
+  const digest = createHash("sha256").update(readFileSync(lockPath)).digest("hex");
   const advisoryCount = Object.values(report).reduce((sum, list) => sum + list.length, 0);
   process.stderr.write(
     `${channel.name}: sha256 ${digest}; ${advisoryCount} production advisories.\n`,
@@ -149,11 +151,27 @@ const { version } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"))
 };
 const npmTarball = join(releaseDir, `rdc-${version}.tgz`);
 const miseArchive = join(releaseDir, `rdc-${version}-linux-x64.tar.gz`);
-for (const artifact of [npmTarball, miseArchive]) {
-  if (!readFileSync(artifact).length) fail(`Release artifact is missing or empty: ${artifact}`);
+const provenancePath = join(releaseDir, "provenance.json");
+if (!existsSync(provenancePath)) fail("Release artifact provenance is missing.");
+const provenance = JSON.parse(readFileSync(provenancePath, "utf8")) as {
+  version?: string;
+  tarball?: { name?: string; sha256?: string };
+  archive?: { name?: string; sha256?: string };
+};
+if (provenance.version !== version)
+  fail("Artifact provenance version does not match package.json.");
+for (const [name, artifact, record] of [
+  [`rdc-${version}.tgz`, npmTarball, provenance.tarball],
+  [`rdc-${version}-linux-x64.tar.gz`, miseArchive, provenance.archive],
+] as const) {
+  if (!existsSync(artifact) || !readFileSync(artifact).length)
+    fail(`Release artifact is missing or empty: ${name}`);
+  const digest = createHash("sha256").update(readFileSync(artifact)).digest("hex");
+  if (record?.name !== name || record.sha256 !== digest)
+    fail(`Release artifact digest does not match the verified build: ${name}`);
 }
-const npmDigest = createHash("sha256").update(readFileSync(npmTarball)).digest("hex");
-const miseDigest = createHash("sha256").update(readFileSync(miseArchive)).digest("hex");
+const npmDigest = provenance.tarball!.sha256!;
+const miseDigest = provenance.archive!.sha256!;
 
 const workspace = mkdtempSync(join(tmpdir(), "rdc-release-audit-"));
 try {
@@ -177,20 +195,25 @@ try {
       miseConsumer,
       `rdc-${version}/app/package.json`,
       `rdc-${version}/app/node_modules`,
+      `rdc-${version}/app/bun.lock`,
     ],
     root,
   );
 
+  const npmLock = join(npmConsumer, "bun.lock");
+  if (!existsSync(npmLock)) fail("Bun consumer lockfile is missing.");
   const channels = [
     {
       name: "npm-consumer",
       manifest: join(npmConsumer, "package.json"),
       nodeModules: join(npmConsumer, "node_modules"),
+      lockfile: npmLock,
     },
     {
       name: "mise-archive",
       manifest: join(miseConsumer, "package.json"),
       nodeModules: join(miseConsumer, "node_modules"),
+      lockfile: join(miseConsumer, "bun.lock"),
     },
   ];
   const seen = new Set<string>();
