@@ -23,6 +23,14 @@ mise run ci
 `mise run ci` is the canonical gate. After changing `rill-compiler.json`, run
 `bun run readme:build` and commit the regenerated README.
 
+## Branches
+
+`main` carries released work. `test` is a permanent integration branch for
+development integration, functional testing, and Owner acceptance. Land changes
+in `test` through a pull request that runs the same gate as `main`. The Owner
+promotes accepted work from `test` to `main`; do not merge into `main`
+directly.
+
 ## Constraints
 
 - Managed services require a working systemd user manager; do not claim other

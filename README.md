@@ -94,7 +94,7 @@ docs/design.md architecture, lifecycle, and privacy contract
 
 ## Contributing
 
-This section is for contributors. Read `docs/design.md` before changing behavior. Report bugs or request features through GitHub issues. Describe the change, its lifecycle or data impact, and the checks you actually ran. Never include credentials, Tunnel profile contents, or unredacted personal paths. Report vulnerabilities privately as described in `.github/SECURITY.md`.
+This section is for contributors. Read `docs/design.md` before changing behavior. Land changes in the `test` branch through a pull request that runs the same gate as `main`; the Owner promotes accepted work from `test` to `main`. Report bugs or request features through GitHub issues. Describe the change, its lifecycle or data impact, and the checks you actually ran. Never include credentials, Tunnel profile contents, or unredacted personal paths. Report vulnerabilities privately as described in `.github/SECURITY.md`.
 
 ## License
 

@@ -3,6 +3,14 @@
 Read [the design contract](../docs/design.md) before changing RDC behavior. The
 target is Linux x86-64 with a systemd user manager for managed services.
 
+## Branches
+
+`main` carries released work. `test` is a permanent integration branch for
+development integration, functional testing, and Owner acceptance. Every change
+lands in `test` first, through a pull request that runs the same quality gate
+as `main`. Accepted work moves from `test` to `main` as a release decision;
+`test` is never deleted.
+
 ```sh
 mise install
 bun install --frozen-lockfile --ignore-scripts
