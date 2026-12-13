@@ -2,7 +2,10 @@ import { z } from "zod";
 
 export const StatusSchema = z.object({
   installed: z.boolean(),
+  /** The version of the selected CLI. */
   version: z.string().nullable(),
+  /** The version the registered service runs; null when it cannot be verified. */
+  serviceVersion: z.string().nullable(),
   profile: z.string().nullable(),
   profileManagedByRdc: z.boolean(),
   service: z.enum(["running", "stopped", "not-installed", "failed", "absent", "unknown"]),
