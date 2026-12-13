@@ -64,7 +64,7 @@ case "$1" in
       shift
     done
     [ -n "$url_file" ] || exit 9
-    printf 'http://127.0.0.1:18765/?run=%s\n' "$$" > "$url_file"
+    printf 'http://127.0.0.1:18765/run/%s\n' "$$" > "$url_file"
     exec sleep 3600 ;;
   *) exit 9 ;;
 esac
@@ -106,7 +106,7 @@ python3 - <<'PY' &
 from http.server import BaseHTTPRequestHandler, HTTPServer
 class H(BaseHTTPRequestHandler):
     def do_GET(self):
-        self.send_response(200 if self.path == '/readyz' else 404)
+        self.send_response(200 if self.path.endswith('/readyz') else 404)
         self.end_headers()
     def log_message(self, *_args):
         pass
@@ -188,6 +188,33 @@ as_user "node '$fixture/dist/bin/rdc.js' status" > "$work/divergence.out" 2>&1 |
 grep -q 'CLI version: 0.0.2' "$work/divergence.out" || { cat "$work/divergence.out"; fail 'CLI version divergence not reported'; }
 grep -q 'Service version: 0.0.1' "$work/divergence.out" || { cat "$work/divergence.out"; fail 'service version divergence not reported'; }
 log "selected CLI 0.0.2 and service 0.0.1 distinguished"
+
+log "== Card 7b: upgrade =="
+upgrade_script=${RDC_UPGRADE_SCRIPT:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/upgrade-rdc.sh}
+as_user "bash '$upgrade_script' '$fixture'" > "$work/upgrade.out" 2>&1 || { cat "$work/upgrade.out"; fail 'upgrade'; }
+grep -q 'Upgraded RDC service from 0.0.1 to 0.0.2' "$work/upgrade.out" || { cat "$work/upgrade.out"; fail 'upgrade did not report 0.0.1 -> 0.0.2'; }
+as_user "systemctl --user is-active remote-commander.service" | grep -q '^active$' || fail 'service not active after upgrade'
+grep -q 'RDC_SERVICE_VERSION="0.0.2"' "$unit" || fail 'upgraded unit does not record 0.0.2'
+as_user "$cli status" > "$work/upgraded-status.out" 2>&1 || true
+grep -q 'Service version: 0.0.2' "$work/upgraded-status.out" || { cat "$work/upgraded-status.out"; fail 'status does not report the upgraded service version'; }
+log "upgrade 0.0.1 -> 0.0.2 kept the service running"
+
+log "== Card 7c: failed upgrade restores the previous service =="
+broken="$work/v3"
+rm -rf "$broken" && mkdir -p "$broken"
+cp -r "$fixture/dist" "$broken/dist"
+python3 - <<PY
+import json
+d = json.load(open("$fixture/package.json")); d['version'] = '0.0.3'
+json.dump(d, open("$broken/package.json", "w"), indent=2)
+PY
+if as_user "bash '$upgrade_script' '$broken'" > "$work/upgrade-failed.out" 2>&1; then
+  cat "$work/upgrade-failed.out"; fail 'broken upgrade unexpectedly succeeded'
+fi
+as_user "systemctl --user is-active remote-commander.service" | grep -q '^active$' || fail 'service not active after failed upgrade'
+grep -q 'RDC_SERVICE_VERSION="0.0.2"' "$unit" || fail 'failed upgrade did not keep the previous unit'
+grep -q 'upgrade failed' "$work/upgrade-failed.out" || { cat "$work/upgrade-failed.out"; fail 'failed upgrade did not report a rollback'; }
+log "failed upgrade rolled back and kept the 0.0.2 service"
 
 log "== Card 8: uninstall =="
 as_user "$cli uninstall --yes" > "$work/uninstall.out" 2>&1 || { cat "$work/uninstall.out"; fail 'uninstall'; }
