@@ -8,6 +8,10 @@ coverage/
 .superpowers/
 *.log
 
+# Design-phase evidence logs are committed on purpose: they are the recorded
+# output of the harness described in the design documents.
+!docs/design/**/evidence/*.log
+
 release/
 release-round2/
 release-round3/

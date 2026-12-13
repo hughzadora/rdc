@@ -9,7 +9,8 @@
         "ignoreTypeImports": true
       },
       "unresolvedImportsDetection": {
-        "enabled": true
+        "enabled": true,
+        "ignoreFiles": ["spikes/**"]
       },
       "moduleBoundaries": [
         {
