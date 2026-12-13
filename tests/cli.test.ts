@@ -325,6 +325,7 @@ describe("CLI contract", () => {
       expect(result.status).toBe(0);
       const args = readFileSync(argsFile, "utf8").trim().split("\n");
       expect(args.slice(0, 4)).toEqual(["doctor", "--profile", "reused", "--mcp.command"]);
+      expect(args[4]).toContain("mcp-guard.js");
       expect(args[4]).toContain("--no-onboarding");
       expect(result.stdout + result.stderr).not.toContain("synthetic-key");
     } finally {

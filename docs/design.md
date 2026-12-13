@@ -96,6 +96,16 @@ profile. The key is not encrypted and should stay separate from GitHub
 authentication and OpenAI administrative credentials. The systemd unit is under
 `${XDG_CONFIG_HOME:-~/.config}/systemd/user/`.
 
+RDC launches Desktop Commander through `dist/bin/mcp-guard.js` instead of the
+upstream entry directly. The guard runs the upstream server in the same process
+and bounds the total array elements and object keys a single tool call may carry
+before Desktop Commander's Zod 3 validation. Zod 3 keeps validating every array
+element after a length check, so an oversized array of invalid elements can
+otherwise accumulate one issue per element; the guard rejects the call first and
+leaves the upstream package unchanged. If the upstream Zod build cannot be
+identified, the guard reports that it is starting the server unguarded instead
+of silently claiming the bound.
+
 RDC renders service and Tunnel logs from the systemd journal with the original
 message, severity, timestamp, and available upstream operation details. It
 preserves non-sensitive request context and output exposed by the upstream
@@ -137,16 +147,17 @@ the provenance and checksum sidecars before publication.
   the exposed ExcelJS path calls v4 only. These findings are recorded with their
   runtime-path evidence in `security/audit-policy.json` and must be requalified
   when the upstream implementation changes.
-- One material advisory is reachable through an exposed Desktop Commander tool.
-  Remote tool schemas use vulnerable Zod 3.25.76 with unbounded caller arrays:
-  `read_multiple_files` calls `ReadMultipleFilesArgsSchema.parse` on
-  `paths: z.array(z.string())`, so a message with millions of invalid elements
-  accumulates one issue per element and can exhaust the service's memory. The
-  MCP stdio reader caps one message at 10 MiB, which still admits that input.
-  Desktop Commander 0.3.6 declares the same `zod ^3.24.1` range and the same
-  unbounded schema, so this requires an upstream fix. RDC does not filter or
-  remove native upstream capabilities, so this remains a release-blocking risk
-  unless the Owner accepts it after reviewing the exact advisory and path.
+- One material advisory's exposed path is mitigated by RDC, but the upstream
+  package remains affected. Remote tool schemas use vulnerable Zod 3.25.76 with
+  unbounded caller arrays: `read_multiple_files` calls
+  `ReadMultipleFilesArgsSchema.parse` on `paths: z.array(z.string())`, so a
+  message with millions of invalid elements accumulates one issue per element
+  and can exhaust the service's memory. The MCP stdio reader caps one message at
+  10 MiB, which still admits that input. The MCP guard rejects tool arguments
+  above a fixed element budget before Zod validation, so the RDC service path no
+  longer reaches the accumulation. Desktop Commander 0.3.6 declares the same
+  `zod ^3.24.1` range and the same unbounded schema, so the upstream advisory
+  remains disclosed and requires an upstream fix for other consumers.
 - The `unzipper` Zip Slip advisory is present in the installed graph through
   ExcelJS but is not reachable through Desktop Commander's tools. Desktop
   Commander reads workbooks with `workbook.xlsx.readFile`, which ExcelJS

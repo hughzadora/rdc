@@ -30,7 +30,7 @@
   ],
   "type": "module",
   "scripts": {
-    "build": "bun build ./src/bin/rdc.ts --target=node --outdir=dist/bin --external ink --external react --external commander --external zod --external @wonderwhy-er/desktop-commander",
+    "build": "bun build ./src/bin/rdc.ts ./src/bin/mcp-guard.ts --target=node --outdir=dist/bin --external ink --external react --external commander --external zod --external @wonderwhy-er/desktop-commander",
     "typecheck": "tsrs -p tsconfig.json --pretty false",
     "lint": "oxlint --deny-warnings src tests",
     "format": "oxfmt .",

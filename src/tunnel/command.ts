@@ -8,5 +8,6 @@ export function mcpServerCommand(): string {
   const server = fileURLToPath(
     import.meta.resolve("@wonderwhy-er/desktop-commander/dist/index.js"),
   );
-  return [process.execPath, server, "--no-onboarding"].map(shellQuote).join(" ");
+  const guard = fileURLToPath(new URL("./mcp-guard.js", import.meta.url));
+  return [process.execPath, guard, server, "--no-onboarding"].map(shellQuote).join(" ");
 }
