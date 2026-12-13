@@ -77,9 +77,11 @@ registered service runs. The selected version comes from the CLI binary; the
 service version is read from the loaded unit's environment marker and is
 `null` (unknown) when the unit predates the marker or the manager cannot be
 queried. Starting or stopping a service never rewrites the recorded service
-version. `scripts/upgrade-rdc.sh` stages the new unit, validates its version
-and tunnel client, keeps the prior unit and receipt, reloads the manager, and
-only commits the new receipt after the service is locally ready. Rollback
+version. `scripts/upgrade-rdc.sh` runs setup with `RDC_SETUP_STAGED=1` in a private
+home, which writes the new unit and receipt without touching the live service;
+it validates the unit's version and tunnel client, keeps the prior unit and
+receipt, reloads the manager, restarts the service, and only commits the new
+receipt after the live service is locally ready. Rollback
 restores the prior unit, receipt, autostart state, and running state before the
 prior entry point is removed.
 

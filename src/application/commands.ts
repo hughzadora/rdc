@@ -97,6 +97,15 @@ function throwIfAborted(): void {
   if (currentSignal()?.aborted) throw new Error("Operation cancelled.");
 }
 
+/**
+ * Upgrade staging writes a unit into a private config directory the live user
+ * manager has not loaded, so setup cannot observe that service's readiness.
+ * The upgrade script verifies readiness after it installs and restarts it.
+ */
+function stagedSetup(): boolean {
+  return process.env.RDC_SETUP_STAGED === "1";
+}
+
 const configHome = process.env.XDG_CONFIG_HOME ?? join(homedir(), ".config");
 const servicePath = join(configHome, "systemd", "user", "remote-commander.service");
 const platformService = createSystemdService({
@@ -658,19 +667,21 @@ async function setup(args: string[] = []): Promise<number> {
   try {
     platformService.write(profile, client.path, version);
     serviceWriteAttempted = true;
-    if ((await platformService.reload(15_000)) !== 0)
-      throw new Error("Could not reload the user service manager.");
-    healthUrlCleared = true;
-    rmSync(healthUrlPath, { force: true });
-    serviceActionAttempted = true;
-    const started = await platformService.action(wasRunning ? "restart" : "start", 15_000);
-    if (started !== 0) throw new Error("The RDC service did not start.");
-    autostartAttempted = true;
-    if ((await platformService.setAutostart(autostart, 15_000)) !== 0)
-      throw new Error("Could not apply RDC autostart state.");
-    if (!(await waitReady(10_000, previousHealthUrl?.toString("utf8")))) {
-      throwIfAborted();
-      throw new Error("RDC service did not become locally ready.");
+    if (!stagedSetup()) {
+      if ((await platformService.reload(15_000)) !== 0)
+        throw new Error("Could not reload the user service manager.");
+      healthUrlCleared = true;
+      rmSync(healthUrlPath, { force: true });
+      serviceActionAttempted = true;
+      const started = await platformService.action(wasRunning ? "restart" : "start", 15_000);
+      if (started !== 0) throw new Error("The RDC service did not start.");
+      autostartAttempted = true;
+      if ((await platformService.setAutostart(autostart, 15_000)) !== 0)
+        throw new Error("Could not apply RDC autostart state.");
+      if (!(await waitReady(10_000, previousHealthUrl?.toString("utf8")))) {
+        throwIfAborted();
+        throw new Error("RDC service did not become locally ready.");
+      }
     }
     throwIfAborted();
     writeInstallation({

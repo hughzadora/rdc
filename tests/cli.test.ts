@@ -40,6 +40,7 @@ function writeSystemctlFixture(dir: string, port: number): string {
   writeFileSync(
     join(tools, "systemctl"),
     `#!/bin/sh
+if [ -n "$RDC_SYSTEMCTL_CALLS" ]; then printf '%s\\n' "$2" >> "$RDC_SYSTEMCTL_CALLS"; fi
 case "$2" in
   is-enabled) printf 'disabled\\n'; exit 1 ;;
   show) printf 'loaded\\n'; exit 0 ;;
@@ -613,6 +614,38 @@ setInterval(() => {}, 1000);
       expect(existsSync(join(dir, ".rdc", "auth.json"))).toBe(false);
     } finally {
       server.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("staged setup writes the unit without touching the live service", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "rdc-cli-setup-staged-"));
+    try {
+      const tunnel = writeTunnelFixture(dir, '[{"name":"existing"}]');
+      const tools = writeSystemctlFixture(dir, 0);
+      const calls = join(dir, "systemctl-calls");
+      const env: NodeJS.ProcessEnv = {
+        ...process.env,
+        HOME: dir,
+        XDG_CONFIG_HOME: join(dir, ".config"),
+        RDC_TUNNEL_CLIENT: tunnel,
+        RDC_API_KEY: "synthetic-setup-key",
+        RDC_SETUP_STAGED: "1",
+        RDC_SYSTEMCTL_CALLS: calls,
+        PATH: `${tools}:${dir}:${process.env.PATH ?? ""}`,
+      };
+      delete env.CONTROL_PLANE_API_KEY;
+      const output = await runCliAsync(["setup", "--yes", "--no-autostart"], env);
+      expect(output.status).toBe(0);
+      expect(existsSync(join(dir, ".config", "systemd", "user", "remote-commander.service"))).toBe(
+        true,
+      );
+      expect(existsSync(join(dir, ".rdc", "installation.json"))).toBe(true);
+      const invoked = readFileSync(calls, "utf8");
+      expect(invoked).toContain("show");
+      expect(invoked).not.toContain("daemon-reload");
+      expect(invoked).not.toContain("start");
+    } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   });

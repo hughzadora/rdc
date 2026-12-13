@@ -54,14 +54,14 @@ if [ -z "$old_version" ]; then
   exit 2
 fi
 
-old_entrypoint=""
-old_runtime=""
-old_line=$(grep -m1 '^ExecStart=' "$current_unit" || true)
-if [ -n "$old_line" ]; then
-  eval "set -- $(printf '%s' "${old_line#ExecStart=}" | sed 's/^"//; s/"$//')"
-  old_runtime=${1:-}
-  old_entrypoint=${2:-}
-fi
+old_entrypoint=$(node -e '
+  const record = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
+  process.stdout.write(typeof record.serviceExecutable === "string" ? record.serviceExecutable : "");
+' "$receipt")
+old_runtime=$(node -e '
+  const record = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
+  process.stdout.write(typeof record.serviceRuntime === "string" ? record.serviceRuntime : "");
+' "$receipt")
 if [ -z "$old_entrypoint" ] || [ ! -f "$old_entrypoint" ]; then
   printf 'current unit points at a missing entrypoint: %s\n' "$old_entrypoint" >&2
   printf 'run rdc setup with a working installation before upgrading.\n' >&2
@@ -109,6 +109,7 @@ trap 'rm -rf "$stage"' EXIT
 
 rm -rf "$backup_root"
 mkdir -p "$backup_root" "$stage/home/.rdc" "$stage/home/.config/systemd/user"
+chmod 700 "$stage/home/.rdc"
 cp -p "$receipt" "$backup_root/receipt.json"
 if [ -f "$current_unit" ]; then
   cp -p "$current_unit" "$backup_root/service"
@@ -129,11 +130,27 @@ printf '%s\n' "$new_version" > "$stage/version"
 if [ -f "$data_root/auth.json" ]; then
   cp -p "$data_root/auth.json" "$stage/home/.rdc/auth.json"
 fi
+if [ -d "${XDG_CONFIG_HOME:-$HOME/.config}/tunnel-client" ]; then
+  cp -a "${XDG_CONFIG_HOME:-$HOME/.config}/tunnel-client" "$stage/home/.config/"
+fi
+tunnel_client=$(node -e '
+  const record = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
+  const path = record.tunnelClient && record.tunnelClient.path;
+  process.stdout.write(typeof path === "string" ? path : "");
+' "$receipt")
+if [ -n "$tunnel_client" ]; then
+  export RDC_TUNNEL_CLIENT="$tunnel_client"
+fi
+autostart_flag=--no-autostart
+if [ "$(node -e 'process.stdout.write(String(JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8")).autostart === true))' "$receipt")" = "true" ]; then
+  autostart_flag=--autostart
+fi
 if ! env HOME="$stage/home" XDG_CONFIG_HOME="$stage/home/.config" \
   XDG_DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}" \
   RDC_HOME="$stage/home/.rdc" \
+  RDC_SETUP_STAGED=1 \
   RDC_PROFILE="$(node -e 'process.stdout.write(JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8")).profile)' "$receipt")" \
-  "$old_runtime" "$new_entrypoint" setup < /dev/null; then
+  "$old_runtime" "$new_entrypoint" setup --yes "$autostart_flag" < /dev/null; then
   rollback "new CLI setup failed"
 fi
 # The private setup may ask for credentials on a TTY. In that case the caller
@@ -141,7 +158,7 @@ fi
 new_unit="$stage/home/.config/systemd/user/remote-commander.service"
 new_receipt="$stage/home/.rdc/installation.json"
 if [ ! -f "$new_unit" ] || [ ! -f "$new_receipt" ]; then
-  printf 'non-interactive setup did not produce a new unit; use an interactive terminal\n' >&2
+  printf 'non-interactive setup did not produce a new unit\n' >&2
   exit 2
 fi
 if ! grep -q "RDC_SERVICE_VERSION=\"$new_version\"" "$new_unit"; then
