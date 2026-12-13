@@ -100,9 +100,23 @@ function auditChannel(
   if (existsSync(patches)) cpSync(patches, join(dir, "patches"), { recursive: true });
   if (channel.nodeModules && channel.nodeModules !== join(dir, "node_modules"))
     cpSync(channel.nodeModules, join(dir, "node_modules"), { recursive: true });
-  if (channel.lockfile && channel.lockfile !== join(dir, "bun.lock"))
-    cpSync(channel.lockfile, join(dir, "bun.lock"));
-  else if (!channel.lockfile) run(["bun", "install", "--ignore-scripts"], dir);
+  if (channel.lockfile && channel.lockfile !== join(dir, "bun.lock")) {
+    const contents = readFileSync(channel.lockfile, "utf8");
+    if (channel.name === "mise-archive") {
+      const lock = Bun.JSONC.parse(contents) as {
+        workspaces?: Record<
+          string,
+          { dependencies?: Record<string, string>; devDependencies?: unknown }
+        >;
+      };
+      const workspace = lock.workspaces?.[""];
+      if (!workspace?.dependencies) fail("mise-archive: production lock importer is missing.");
+      delete workspace.devDependencies;
+      writeFileSync(join(dir, "bun.lock"), `${JSON.stringify(lock)}\n`);
+    } else {
+      writeFileSync(join(dir, "bun.lock"), contents);
+    }
+  } else if (!channel.lockfile) run(["bun", "install", "--ignore-scripts"], dir);
   const audit = Bun.spawnSync(["bun", "audit", "--production", "--json"], {
     cwd: dir,
     stdout: "pipe",
