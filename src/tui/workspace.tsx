@@ -118,6 +118,7 @@ function Workspace({ run }: { run: Runner }): React.ReactElement {
       const code = await run(args, {
         signal: controller.signal,
         onOutput: write,
+        ownsTerminalInput: true,
       });
       setMessage(
         controller.signal.aborted
