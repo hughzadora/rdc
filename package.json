@@ -45,7 +45,7 @@
     "check:quality": "rill-quality rules",
     "check:readme": "rill-compiler check --config rill-compiler.json",
     "readme:build": "rill-compiler build --config rill-compiler.json",
-    "check:deps": "bun scripts/audit.ts",
+    "check:deps": "RDC_RELEASE_DIR=\"$PWD/.rdc-audit-release\" bun scripts/verify-package.ts && RDC_RELEASE_DIR=\"$PWD/.rdc-audit-release\" bun scripts/audit.ts",
     "hooks:install": "lefthook install",
     "hooks:uninstall": "lefthook uninstall",
     "test:version": "bun scripts/build-version-fixture.ts 0.0.2 .test-version-fixture && python3 tests/version_pty.py . .test-version-fixture"

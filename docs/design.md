@@ -117,15 +117,21 @@ point and locked production dependencies.
 
 ## Known risks
 
-- The development lockfile discloses 26 upstream-blocked advisories. This is a
-  disclosed dependency risk, not a clean audit.
-- A fresh consumer of the release candidate resolved Zod 3 through Desktop
-  Commander and the MCP SDK, and unzipper through ExcelJS. Both remain High and
-  unresolved; overrides tested in disposable consumers are not enforced by the
-  package.
-- Desktop Commander 0.3.0 declares an upstream postinstall installation tracker.
+- The development lockfile discloses 26 advisories. CI now audits the exact
+  production closures of both Release artifacts: the isolated Bun consumer and
+  the mise archive each resolve four of them (glob, unzipper, uuid, zod). The
+  other 22 belong to development-only packages or to MCP HTTP transports that
+  RDC never uses; they are recorded for provenance in `security/audit-policy.json`.
+- The four production advisories are reachable in the dependency graph but not
+  through RDC's own call paths: RDC passes no user-controlled glob patterns or
+  archives to Desktop Commander's file tools, and uses a separate Zod 4.6.7
+  instance. They are qualified as `reachable-production`, not accepted or
+  silently allowlisted; reachable material risk requires an upstream fix and
+  an Owner decision.
+- Desktop Commander 0.3.5 declares an upstream postinstall installation tracker.
   RDC builds and the documented Bun installation use lifecycle scripts disabled,
   so the tracker does not run during RDC installation. RDC does not control other
-  consumers' lifecycle policy.
+  consumers' lifecycle policy. RDC logs render fixed service and Tunnel events
+  from validated journal records; request arguments and results are not emitted.
 - Physical Linux acceptance and a real external Plugin call remain separate gates.
   Automated tests use a fake systemd manager and a loopback health endpoint.

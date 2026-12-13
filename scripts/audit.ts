@@ -1,4 +1,6 @@
-import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 type Advisory = {
@@ -8,71 +10,205 @@ type Advisory = {
   status: string;
   reason: string;
 };
-type Policy = { expiresAt: string; advisories: Advisory[] };
-type AuditReport = Record<string, { url: string; severity: string }[]>;
+type Policy = {
+  reviewedAt: string;
+  expiresAt: string;
+  statement: string;
+  advisories: Advisory[];
+};
+type AuditReport = Record<
+  string,
+  { url: string; severity: string; vulnerable_versions?: string }[]
+>;
+type Channel = {
+  name: string;
+  /** The package.json whose production closure is audited. */
+  manifest: string;
+  /** A read-only directory with installed dependencies, for provenance. */
+  nodeModules?: string;
+};
+
+process.on("uncaughtException", (error) => {
+  process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+  process.exitCode = 1;
+});
 
 const root = join(import.meta.dir, "..");
-const policy = JSON.parse(readFileSync(join(root, "security/audit-policy.json"), "utf8")) as Policy;
+const policyPath = join(root, "security", "audit-policy.json");
+const policy = JSON.parse(readFileSync(policyPath, "utf8")) as Policy;
 const today = new Date().toISOString().slice(0, 10);
-if (today > policy.expiresAt) {
-  process.stderr.write(
-    `Dependency audit policy expired on ${policy.expiresAt}; qualify the upstream dependency closure.\n`,
+
+class AuditFailure extends Error {}
+
+function fail(message: string): never {
+  throw new AuditFailure(message);
+}
+
+if (!/^\d{4}-\d{2}-\d{2}$/.test(policy.reviewedAt) || !/^\d{4}-\d{2}-\d{2}$/.test(policy.expiresAt))
+  fail("Dependency audit policy has malformed dates.");
+if (today > policy.expiresAt)
+  fail(
+    `Dependency audit policy expired on ${policy.expiresAt}; qualify the upstream dependency closure.`,
   );
-  process.exit(1);
+if (!Array.isArray(policy.advisories) || policy.advisories.length === 0)
+  fail("Dependency audit policy has no advisory entries.");
+const known = new Map<string, Advisory>();
+for (const entry of policy.advisories) {
+  if (!entry || typeof entry.package !== "string" || typeof entry.advisory !== "string")
+    fail("Dependency audit policy has a malformed advisory entry.");
+  if (!/^GHSA-[a-z0-9-]+$/.test(entry.advisory))
+    fail(`Dependency audit policy has an invalid advisory id: ${entry.advisory}`);
+  if (!["critical", "high", "moderate", "low"].includes(entry.severity))
+    fail(`Dependency audit policy has an invalid severity: ${entry.severity}`);
+  if (entry.status !== "upstream-blocked" && entry.status !== "reachable-production")
+    fail(`Dependency audit policy has an unsupported status: ${entry.status}`);
+  known.set(`${entry.package}:${entry.advisory}`, entry);
 }
-const audit = Bun.spawnSync(["bun", "audit", "--json"], {
-  cwd: root,
-  stdout: "pipe",
-  stderr: "inherit",
-});
-// bun audit exits 1 when it reports advisories; anything else is a failed run.
-if (audit.exitCode !== 0 && audit.exitCode !== 1) {
-  process.stderr.write(`Dependency audit failed with exit code ${audit.exitCode}.\n`);
-  process.exit(1);
+
+function run(argv: string[], cwd: string): string {
+  const result = Bun.spawnSync(argv, { cwd, stdout: "pipe", stderr: "pipe" });
+  if (result.exitCode !== 0)
+    fail(`${argv.join(" ")} failed (${result.exitCode}): ${result.stderr.toString()}`);
+  return result.stdout.toString();
 }
-let report: AuditReport;
-try {
-  report = JSON.parse(audit.stdout.toString()) as AuditReport;
-} catch {
-  process.stderr.write("Dependency audit did not produce a JSON report.\n");
-  process.exit(1);
-}
-if (typeof report !== "object" || report === null || Array.isArray(report)) {
-  process.stderr.write("Dependency audit report is not an advisory map.\n");
-  process.exit(1);
-}
-if (audit.exitCode === 1 && Object.keys(report).length === 0) {
-  process.stderr.write("Dependency audit failed but reported no advisories.\n");
-  process.exit(1);
-}
-const known = new Map(
-  policy.advisories.map((entry) => [`${entry.package}:${entry.advisory}`, entry]),
-);
-const unexpected: string[] = [];
-const seen = new Set<string>();
-for (const [name, advisories] of Object.entries(report)) {
-  for (const advisory of advisories) {
-    const id = advisory.url.split("/").pop() ?? "";
-    const key = `${name}:${id}`;
-    seen.add(key);
-    if (!known.has(key)) unexpected.push(`${name} ${id} (${advisory.severity}) ${advisory.url}`);
+
+function auditChannel(
+  channel: Channel,
+  workspace: string,
+): {
+  report: AuditReport;
+  digest: string;
+  advisoryCount: number;
+} {
+  const dir = join(workspace, channel.name);
+  mkdirSync(dir, { recursive: true });
+  if (channel.manifest !== join(dir, "package.json"))
+    cpSync(channel.manifest, join(dir, "package.json"));
+  if (channel.nodeModules && channel.nodeModules !== join(dir, "node_modules"))
+    cpSync(channel.nodeModules, join(dir, "node_modules"), { recursive: true });
+  // A clean resolution of the production closure: no development lockfile and
+  // no leftover development packages can influence the result.
+  run(["bun", "install", "--ignore-scripts"], dir);
+  const audit = Bun.spawnSync(["bun", "audit", "--production", "--json"], {
+    cwd: dir,
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  if (audit.exitCode !== 0 && audit.exitCode !== 1)
+    fail(`${channel.name}: bun audit failed (${audit.exitCode}): ${audit.stderr.toString()}`);
+  let report: AuditReport;
+  try {
+    report = JSON.parse(audit.stdout.toString()) as AuditReport;
+  } catch {
+    fail(`${channel.name}: bun audit did not produce a JSON report.`);
   }
+  if (typeof report !== "object" || report === null || Array.isArray(report))
+    fail(`${channel.name}: audit report is not an advisory map.`);
+  if (audit.exitCode === 1 && Object.keys(report).length === 0)
+    fail(`${channel.name}: audit failed but reported no advisories.`);
+  for (const [name, advisories] of Object.entries(report)) {
+    if (!Array.isArray(advisories)) fail(`${channel.name}: malformed advisories for ${name}.`);
+    for (const advisory of advisories) {
+      if (
+        typeof advisory.url !== "string" ||
+        !/^GHSA-[a-z0-9-]+$/.test(advisory.url.split("/").pop() ?? "") ||
+        !["critical", "high", "moderate", "low"].includes(advisory.severity)
+      )
+        fail(`${channel.name}: malformed advisory for ${name}.`);
+    }
+  }
+  const digest = createHash("sha256")
+    .update(readFileSync(join(dir, "bun.lock")))
+    .digest("hex");
+  const advisoryCount = Object.values(report).reduce((sum, list) => sum + list.length, 0);
+  process.stderr.write(
+    `${channel.name}: sha256 ${digest}; ${advisoryCount} production advisories.\n`,
+  );
+  return { report, digest, advisoryCount };
 }
-const stale = [...known.keys()].filter((key) => !seen.has(key));
-for (const entry of policy.advisories)
-  process.stderr.write(
-    `upstream-blocked ${entry.severity.padEnd(8)} ${entry.package} ${entry.advisory}\n`,
-  );
-if (unexpected.length > 0) {
-  process.stderr.write(
-    `Unlisted dependency advisories:\n${unexpected.map((line) => `  ${line}`).join("\n")}\n`,
-  );
-  process.exit(1);
-}
-if (stale.length > 0)
-  process.stderr.write(
-    `Policy entries no longer reported (review and remove): ${stale.join(", ")}\n`,
-  );
-process.stderr.write(
-  `${policy.advisories.length} upstream-blocked advisories disclosed; no unlisted advisories; policy valid until ${policy.expiresAt}.\n`,
+
+const releaseDir = process.env.RDC_RELEASE_DIR;
+if (!releaseDir)
+  fail("RDC_RELEASE_DIR must point to a directory built by scripts/verify-package.ts.");
+const npmTarball = join(
+  releaseDir,
+  `rdc-${JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version}.tgz`,
 );
+const miseArchive = join(
+  releaseDir,
+  `rdc-${JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version}-linux-x64.tar.gz`,
+);
+for (const artifact of [npmTarball, miseArchive]) {
+  if (!readFileSync(artifact).length) fail(`Release artifact is missing or empty: ${artifact}`);
+}
+const npmDigest = createHash("sha256").update(readFileSync(npmTarball)).digest("hex");
+const miseDigest = createHash("sha256").update(readFileSync(miseArchive)).digest("hex");
+
+const workspace = mkdtempSync(join(tmpdir(), "rdc-release-audit-"));
+try {
+  const npmConsumer = join(workspace, "npm-consumer");
+  mkdirSync(npmConsumer);
+  writeFileSync(
+    join(npmConsumer, "package.json"),
+    JSON.stringify({ private: true, name: "rdc-audit-consumer", version: "1.0.0" }),
+  );
+  run(["bun", "add", "--ignore-scripts", npmTarball], npmConsumer);
+
+  const miseConsumer = join(workspace, "mise-consumer");
+  mkdirSync(miseConsumer);
+  run(
+    [
+      "tar",
+      "-xzf",
+      miseArchive,
+      "--strip-components=2",
+      "-C",
+      miseConsumer,
+      "rdc-0.0.1/app/package.json",
+      "rdc-0.0.1/app/node_modules",
+    ],
+    root,
+  );
+
+  const channels = [
+    {
+      name: "npm-consumer",
+      manifest: join(npmConsumer, "package.json"),
+      nodeModules: join(npmConsumer, "node_modules"),
+    },
+    {
+      name: "mise-archive",
+      manifest: join(miseConsumer, "package.json"),
+      nodeModules: join(miseConsumer, "node_modules"),
+    },
+  ];
+  const seen = new Set<string>();
+  const unexpected: string[] = [];
+  const digests: string[] = [];
+  for (const channel of channels) {
+    const result = auditChannel(channel, workspace);
+    digests.push(result.digest);
+    for (const [name, advisories] of Object.entries(result.report)) {
+      for (const advisory of advisories) {
+        const id = advisory.url.split("/").pop() ?? "";
+        const key = `${name}:${id}`;
+        seen.add(key);
+        if (!known.has(key))
+          unexpected.push(`${channel.name}: ${name} ${id} (${advisory.severity}) ${advisory.url}`);
+      }
+    }
+  }
+  for (const entry of policy.advisories)
+    process.stderr.write(
+      `upstream-blocked ${entry.severity.padEnd(8)} ${entry.package} ${entry.advisory}\n`,
+    );
+  if (unexpected.length > 0)
+    fail(`Unlisted production advisories:\n${unexpected.map((line) => `  ${line}`).join("\n")}`);
+  process.stderr.write(
+    `Release artifacts: npm sha256 ${npmDigest}, mise sha256 ${miseDigest}.\n` +
+      `Production closures: ${digests.join(", ")}.\n` +
+      `${known.size} policy advisories disclosed; production advisories in both channels are covered; policy valid until ${policy.expiresAt}.\n`,
+  );
+} finally {
+  rmSync(workspace, { recursive: true, force: true });
+}
