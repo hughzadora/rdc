@@ -1,4 +1,4 @@
-import { Command, CommanderError } from "commander";
+import { Command, CommanderError, Option } from "commander";
 import { commandRegistry, runCommand, type RunOptions } from "../application/commands.js";
 import manifest from "../../package.json" with { type: "json" };
 
@@ -61,14 +61,57 @@ export async function runCli(args: string[], options: RunOptions = {}): Promise<
           });
         break;
       case "auth login":
-        command.option("--env <name>", "Read the key from a named environment variable");
+        command
+          .option("--env <name>", "Read the key from a named environment variable")
+          .option("--yes", "Replace the saved key without asking");
         if (!options.onOutput) command.argument("[api-key]");
         command.action(async (...actionArgs: unknown[]) => {
           const [key, flags] = options.onOutput ? [undefined, actionArgs[0]] : actionArgs;
-          const { env } = flags as { env?: string };
+          const { env, yes } = flags as { env?: string; yes?: boolean };
           const value = env ? process.env[env] : (key as string | undefined);
           if (env && !value) throw new Error(`Environment variable ${env} is not set.`);
-          code = await run(value === undefined ? [] : [value]);
+          code = await run([...(value === undefined ? [] : [value]), ...(yes ? ["--yes"] : [])]);
+        });
+        break;
+      case "auth logout":
+        command.option("--yes", "Stop RDC and remove the saved key without asking");
+        command.action(async ({ yes }: { yes?: boolean }) => {
+          code = await run(yes ? ["--yes"] : []);
+        });
+        break;
+      case "setup":
+        command
+          .option("--yes", "Accept the setup confirmations")
+          .option("--profile <name>", "Select or create this Tunnel profile")
+          .option("--tunnel-id <id>", "OpenAI Tunnel ID used when creating a profile")
+          .addOption(new Option("--autostart").default(undefined))
+          .addOption(new Option("--no-autostart").default(undefined))
+          .action(
+            async ({
+              yes,
+              profile,
+              tunnelId,
+              autostart,
+            }: {
+              yes?: boolean;
+              profile?: string;
+              tunnelId?: string;
+              autostart?: boolean;
+            }) => {
+              code = await run([
+                ...(yes ? ["--yes"] : []),
+                ...(profile ? [`--profile=${profile}`] : []),
+                ...(tunnelId ? [`--tunnel-id=${tunnelId}`] : []),
+                ...(autostart === true ? ["--autostart"] : []),
+                ...(autostart === false ? ["--no-autostart"] : []),
+              ]);
+            },
+          );
+        break;
+      case "uninstall":
+        command.option("--yes", "Remove RDC without asking");
+        command.action(async ({ yes }: { yes?: boolean }) => {
+          code = await run(yes ? ["--yes"] : []);
         });
         break;
       default:

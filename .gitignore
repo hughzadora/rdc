@@ -11,3 +11,7 @@ coverage/
 release/
 release-round2/
 release-round3/
+
+.test-version-fixture/
+
+.rdc-audit-release/

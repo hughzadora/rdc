@@ -4,7 +4,6 @@ import { spawn } from "node:child_process";
 import {
   existsSync,
   lstatSync,
-  mkdirSync,
   readFileSync,
   realpathSync,
   renameSync,
@@ -16,8 +15,18 @@ import { join } from "node:path";
 import { mcpServerCommand } from "../tunnel/command.js";
 import { createSystemdService } from "../platform/service.js";
 import { installLinuxTunnelClient } from "../tunnel/installer.js";
+import { resolveTunnelClient, type TunnelClient } from "../tunnel/resolve.js";
 import { StatusSchema, ProfileNameSchema, type Status } from "../contracts/status.js";
 import { readAuth, removeAuth, writeAuth } from "../storage/auth.js";
+import {
+  authPath,
+  dataRoot,
+  healthUrlPath,
+  readInstallation,
+  statePath,
+  writeInstallation,
+  type Installation,
+} from "./installation.js";
 import manifest from "../../package.json" with { type: "json" };
 
 const { version } = manifest;
@@ -43,9 +52,16 @@ export type CommandDefinition = {
   description: string;
   run: (args?: string[]) => Promise<number>;
 };
-export type RunOptions = { signal?: AbortSignal; onOutput?: (chunk: string) => void };
+export type RunOptions = {
+  signal?: AbortSignal;
+  onOutput?: (chunk: string) => void;
+  /** The caller renders the terminal itself and keeps stdin open. */
+  ownsTerminalInput?: boolean;
+};
 const signalContext = new AsyncLocalStorage<AbortSignal | undefined>();
 const outputContext = new AsyncLocalStorage<RunOptions["onOutput"]>();
+const terminalContext = new AsyncLocalStorage<boolean>();
+const nonInteractiveContext = new AsyncLocalStorage<boolean>();
 
 function writeOutput(chunk: string, stream: NodeJS.WriteStream = process.stdout): void {
   const onOutput = outputContext.getStore();
@@ -57,33 +73,62 @@ function currentSignal(): AbortSignal | undefined {
   return signalContext.getStore();
 }
 
+/**
+ * The interactive workspace owns the terminal input; a plain CLI invocation
+ * must leave stdin paused so the process can exit after a prompt.
+ */
+function hostOwnsTerminalInput(): boolean {
+  return terminalContext.getStore() === true;
+}
+
+/**
+ * A shell invocation without a terminal is non-interactive: it must carry its
+ * answers as options and read credentials from the environment. A terminal, or
+ * the optional workspace, may still answer a prompt.
+ */
+function nonInteractive(): boolean {
+  return (
+    nonInteractiveContext.getStore() === true &&
+    !(process.stdin.isTTY === true && process.stdout.isTTY === true)
+  );
+}
+
 function throwIfAborted(): void {
   if (currentSignal()?.aborted) throw new Error("Operation cancelled.");
 }
 
-const dataRoot = join(homedir(), ".rdc");
-const authPath = join(dataRoot, "auth.json");
-const statePath = join(dataRoot, "installation.json");
-const healthUrlPath = join(dataRoot, "health-url");
-const tunnel = process.env.RDC_TUNNEL_CLIENT ?? "tunnel-client";
+/**
+ * Upgrade staging writes a unit into a private config directory the live user
+ * manager has not loaded, so setup cannot observe that service's readiness.
+ * The upgrade script verifies readiness after it installs and restarts it.
+ */
+function stagedSetup(): boolean {
+  return process.env.RDC_SETUP_STAGED === "1";
+}
+
 const configHome = process.env.XDG_CONFIG_HOME ?? join(homedir(), ".config");
 const servicePath = join(configHome, "systemd", "user", "remote-commander.service");
 const platformService = createSystemdService({
   servicePath,
-  executable: process.argv[1] ? realpathSync(process.argv[1]) : "",
-  ...(process.env.RDC_TUNNEL_CLIENT ? { tunnelClient: process.env.RDC_TUNNEL_CLIENT } : {}),
+  executable: entrypoint(),
   run: execute,
 });
 
+/**
+ * The absolute path of the CLI entry point, recorded in the service unit.
+ * A missing or unreadable entry point must not break command import.
+ */
+function entrypoint(): string {
+  const script = process.argv[1];
+  if (!script) return "";
+  try {
+    return realpathSync(script);
+  } catch {
+    return script;
+  }
+}
+
 type RunResult = { code: number; stdout: string };
-type Installation = {
-  product: "rdc";
-  version: string;
-  profile: string;
-  expectedState: "running" | "stopped";
-  ownedProfiles?: string[];
-  autostart?: boolean;
-};
 
 function execute(
   command: string,
@@ -156,45 +201,27 @@ function execute(
   });
 }
 
-function installation(): Installation | null {
-  try {
-    const value: unknown = JSON.parse(readFileSync(statePath, "utf8"));
-    if (
-      typeof value !== "object" ||
-      value === null ||
-      (value as { product?: unknown }).product !== "rdc"
-    )
-      throw new Error(`Unrecognized installation receipt: ${statePath}`);
-    return value as Installation;
-  } catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "ENOENT") return null;
-    throw error;
-  }
-}
-
-function saveInstallation(value: Installation): void {
-  mkdirSync(dataRoot, { recursive: true, mode: 0o700 });
-  const temporary = `${statePath}.${process.pid}.tmp`;
-  writeFileSync(temporary, `${JSON.stringify(value, null, 2)}\n`, { flag: "wx", mode: 0o600 });
-  renameSync(temporary, statePath);
-}
-
-async function confirm(question: string): Promise<boolean> {
+async function confirm(question: string, args: string[] = []): Promise<boolean> {
+  if (args.includes("--yes")) return true;
   if (!process.stdin.isTTY || !process.stdout.isTTY)
-    throw new Error(`Interactive confirmation required: ${question}`);
+    throw new Error(`Non-interactive confirmation required: ${question} Pass --yes.`);
   const readline = createInterface({ input: process.stdin, output: process.stdout });
   return new Promise((resolve, reject) => {
     const wasRaw = process.stdin.isRaw;
-    const abort = (): void => {
+    const restore = (): void => {
       readline.close();
       if (wasRaw) process.stdin.setRawMode?.(true);
+      // readline pauses stdin when it closes; the workspace needs it flowing.
+      if (hostOwnsTerminalInput()) process.stdin.resume();
+    };
+    const abort = (): void => {
+      restore();
       reject(new Error("Operation cancelled."));
     };
     currentSignal()?.addEventListener("abort", abort, { once: true });
     readline.question(`${question} [y/N] `, (answer) => {
       currentSignal()?.removeEventListener("abort", abort);
-      readline.close();
-      if (wasRaw) process.stdin.setRawMode?.(true);
+      restore();
       resolve(/^y(es)?$/i.test(answer.trim()));
     });
   });
@@ -205,24 +232,41 @@ function requireTarget(): void {
     throw new Error("RDC supports Linux x86-64 (linux-x64).");
 }
 
+/**
+ * Read a value without echoing it.
+ *
+ * The prompt is fail-closed: a cancellation never resolves with the partial
+ * input, and the terminal keeps the mode and flow state it had before the
+ * prompt, so the workspace input still works afterwards.
+ */
 async function readHidden(prompt: string): Promise<string> {
   if (!process.stdin.isTTY)
     throw new Error("Use RDC_API_KEY or CONTROL_PLANE_API_KEY in non-interactive mode.");
   process.stderr.write(prompt);
+  const wasRaw = process.stdin.isRaw === true;
   process.stdin.setRawMode?.(true);
   process.stdin.resume();
   return new Promise((resolve, reject) => {
     let value = "";
-    const finish = (): void => {
+    let settled = false;
+    const restore = (): void => {
       currentSignal()?.removeEventListener("abort", abort);
-      process.stdin.setRawMode?.(false);
-      process.stdin.pause();
       process.stdin.off("data", onData);
+      process.stdin.setRawMode?.(wasRaw);
+      if (hostOwnsTerminalInput()) process.stdin.resume();
+      else process.stdin.pause();
       process.stderr.write("\n");
+    };
+    const finish = (): void => {
+      if (settled) return;
+      settled = true;
+      restore();
       resolve(value);
     };
     const abort = (): void => {
-      finish();
+      if (settled) return;
+      settled = true;
+      restore();
       reject(new Error("Operation cancelled."));
     };
     const onData = (chunk: Buffer): void => {
@@ -231,10 +275,22 @@ async function readHidden(prompt: string): Promise<string> {
           abort();
           return;
         }
+        if (character === "\u0004") {
+          if (value.length === 0) {
+            abort();
+            return;
+          }
+          continue;
+        }
         if (character === "\r" || character === "\n") {
           finish();
           return;
         }
+        if (character === "\u007f" || character === "\b") {
+          value = Array.from(value).slice(0, -1).join("");
+          continue;
+        }
+        if (character < " ") continue;
         value += character;
       }
     };
@@ -244,14 +300,15 @@ async function readHidden(prompt: string): Promise<string> {
 }
 
 async function login(args: string[] = []): Promise<number> {
-  const value =
-    args[0] ??
-    process.env.RDC_API_KEY ??
-    process.env.CONTROL_PLANE_API_KEY ??
-    (await readHidden("Tunnel runtime API key: "));
+  const positional = args.find((value) => !value.startsWith("--"));
+  const provided = positional ?? process.env.RDC_API_KEY ?? process.env.CONTROL_PLANE_API_KEY;
+  if (!provided && nonInteractive())
+    throw new Error("Set RDC_API_KEY in the environment before non-interactive login.");
+  const value = provided ?? (await readHidden("Tunnel runtime API key: "));
   throwIfAborted();
   if (!value.trim()) throw new Error("Tunnel runtime API key cannot be empty.");
-  if (readAuth(authPath) && !(await confirm("Replace the saved Tunnel runtime API key?"))) return 0;
+  if (readAuth(authPath) && !(await confirm("Replace the saved Tunnel runtime API key?", args)))
+    return 0;
   writeAuth(authPath, value);
   writeOutput(`Saved Tunnel runtime API key to ${authPath} (0600).\n`);
   return 0;
@@ -315,7 +372,7 @@ async function autostartState(): Promise<Status["autostart"]> {
 
 async function status(args: string[] = []): Promise<number> {
   requireTarget();
-  const record = installation();
+  const record = readInstallation();
   const serviceState = record ? await platformService.currentRuntimeState() : "stopped";
   const normalizedState = serviceState;
   const failed = serviceState === "failed";
@@ -324,9 +381,11 @@ async function status(args: string[] = []): Promise<number> {
     normalizedState === "running"
       ? await Promise.all([healthComponent("control-plane"), healthComponent("mcp")])
       : [null, null];
+  const serviceVersion = record ? await platformService.serviceVersion() : null;
   const result: Status = StatusSchema.parse({
     installed: record !== null,
-    version: record?.version ?? null,
+    version,
+    serviceVersion,
     profile: record?.profile ?? null,
     profileManagedByRdc: record?.ownedProfiles?.includes(record.profile) ?? false,
     service: !record
@@ -349,16 +408,36 @@ async function status(args: string[] = []): Promise<number> {
   writeOutput(
     args.includes("--json")
       ? `${JSON.stringify(result, null, 2)}\n`
-      : `Version: ${result.version ?? "not installed"}\nProfile: ${result.profile ?? "none"}\nProfile owner: ${result.profileManagedByRdc ? "RDC" : "Tunnel client/user"}\nService: ${result.service}\nAutostart: ${result.autostart}\nLocal ready: ${result.ready ? "yes" : "no"}\nTunnel polling: ${result.tunnelPollStatus} (${result.tunnelPoll})\nMCP discovery: ${result.mcpDiscovery}\nTools: ${result.discoveredTools.join(", ") || "not observed"}\nExternal plugin call: not verified\n`,
+      : `CLI version: ${result.version ?? "unknown"}\nService version: ${result.serviceVersion ?? "unknown"}\nProfile: ${result.profile ?? "none"}\nProfile owner: ${result.profileManagedByRdc ? "RDC" : "Tunnel client/user"}\nService: ${result.service}\nAutostart: ${result.autostart}\nLocal ready: ${result.ready ? "yes" : "no"}\nTunnel polling: ${result.tunnelPollStatus} (${result.tunnelPoll})\nMCP discovery: ${result.mcpDiscovery}\nTools: ${result.discoveredTools.join(", ") || "not observed"}\nExternal plugin call: not verified\n`,
   );
   return record !== null && normalizedState === "running" && ready ? 0 : 1;
 }
 
+/**
+ * The tunnel-client executable persisted by a previous setup, if any.
+ */
+function recordedTunnelClient(): string | null {
+  return readInstallation()?.tunnelClient?.path ?? null;
+}
+
+/**
+ * Resolve the tunnel client without installing anything. Returns null when no
+ * client is available; a broken explicit configuration is an error.
+ */
+function tunnelClient(): TunnelClient | null {
+  const resolution = resolveTunnelClient({ recorded: recordedTunnelClient() });
+  if (resolution.status === "invalid") throw new Error(resolution.reason);
+  if (resolution.status === "missing") return null;
+  return { source: resolution.source, path: resolution.path };
+}
+
 async function doctor(): Promise<number> {
   requireTarget();
-  const record = installation();
+  const record = readInstallation();
   const key = readAuth(authPath);
-  const checked = await execute(tunnel, ["--version"]);
+  const client = tunnelClient();
+  if (!client) throw new Error("Official tunnel-client is unavailable.");
+  const checked = await execute(client.path, ["--version"], process.env, false);
   if (checked.code !== 0) throw new Error("Official tunnel-client is unavailable.");
   if (!record || !key) {
     writeOutput("Tunnel client is available; RDC is not yet configured.\n");
@@ -366,7 +445,7 @@ async function doctor(): Promise<number> {
   }
   return (
     await execute(
-      tunnel,
+      client.path,
       ["doctor", "--profile", record.profile, "--mcp.command", mcpServerCommand()],
       {
         ...process.env,
@@ -404,25 +483,43 @@ function profileName(value: unknown): string {
   return parsed.data;
 }
 
-async function ensureTunnelClient(): Promise<string> {
-  const version = await execute(tunnel, ["--version"], process.env, false).catch(() => ({
-    code: 127,
-    stdout: "",
-  }));
-  if (version.code === 0) return tunnel;
-  return installLinuxTunnelClient({ onProgress: (message) => writeOutput(message) });
+/**
+ * Resolve the tunnel client for setup, installing the official client when no
+ * usable client exists. An explicitly configured client is never replaced.
+ */
+async function ensureTunnelClient(): Promise<TunnelClient> {
+  const resolution = resolveTunnelClient({ recorded: recordedTunnelClient() });
+  if (resolution.status === "invalid") throw new Error(resolution.reason);
+  if (resolution.status === "resolved") {
+    const usable = await execute(resolution.path, ["--version"], process.env, false).catch(() => ({
+      code: 127,
+      stdout: "",
+    }));
+    if (usable.code === 0) return { source: resolution.source, path: resolution.path };
+    if (resolution.source === "configured")
+      throw new Error(`The configured tunnel client did not start: ${resolution.path}`);
+  }
+  const installed = await installLinuxTunnelClient({
+    onProgress: (message) => writeOutput(message),
+  });
+  return { source: "managed", path: installed };
 }
 
-async function setup(): Promise<number> {
+async function setup(args: string[] = []): Promise<number> {
   requireTarget();
   if (!readAuth(authPath)) {
-    const key = await readHidden("Tunnel runtime API key: ");
+    const key =
+      process.env.RDC_API_KEY ??
+      process.env.CONTROL_PLANE_API_KEY ??
+      (nonInteractive() ? undefined : await readHidden("Tunnel runtime API key: "));
+    if (!key) throw new Error("Set RDC_API_KEY in the environment before non-interactive setup.");
     throwIfAborted();
     writeAuth(authPath, key);
     writeOutput("Saved Tunnel runtime API key.\n");
   }
   writeOutput("Step 1/3: check official Tunnel client and profiles.\n");
-  const tunnelBinary = await ensureTunnelClient();
+  const client = await ensureTunnelClient();
+  const tunnelBinary = client.path;
   const listed = await execute(tunnelBinary, ["profiles", "list", "--json"], process.env, false);
   if (listed.code !== 0)
     throw new Error(
@@ -435,10 +532,23 @@ async function setup(): Promise<number> {
   let initializedProfile: { path: string; inode: number; contents: Buffer } | undefined;
   let names = raw.map(profileName);
   if (names.length === 0) {
-    const profile = process.env.RDC_PROFILE ?? (await readHidden("New Tunnel profile name: "));
+    const profile =
+      args.find((value) => value.startsWith("--profile="))?.slice("--profile=".length) ??
+      process.env.RDC_PROFILE ??
+      (nonInteractive()
+        ? (() => {
+            throw new Error("Pass --profile=<name> for non-interactive setup.");
+          })()
+        : await readHidden("New Tunnel profile name: "));
     const parsed = ProfileNameSchema.safeParse(profile);
     if (!parsed.success) throw new Error("Tunnel profile name format is invalid.");
-    const tunnelId = await readHidden("Existing OpenAI Tunnel ID: ");
+    const tunnelId =
+      args.find((value) => value.startsWith("--tunnel-id="))?.slice("--tunnel-id=".length) ??
+      (nonInteractive()
+        ? (() => {
+            throw new Error("Pass --tunnel-id=<id> when creating a profile non-interactively.");
+          })()
+        : await readHidden("Existing OpenAI Tunnel ID: "));
     if (!/^tunnel_[A-Za-z0-9_-]+$/.test(tunnelId)) throw new Error("Tunnel ID format is invalid.");
     const profileDirectory =
       process.env.TUNNEL_CLIENT_PROFILE_DIR ?? join(configHome, "tunnel-client");
@@ -470,7 +580,7 @@ async function setup(): Promise<number> {
     };
   }
   const namesList = names;
-  const profile = namesList.length === 1 ? namesList[0]! : await chooseProfile(namesList);
+  const profile = namesList.length === 1 ? namesList[0]! : await chooseProfile(namesList, args);
   let checked: RunResult;
   try {
     checked = await execute(
@@ -493,6 +603,7 @@ async function setup(): Promise<number> {
   try {
     registrationConfirmed = await confirm(
       `Register and start the RDC user service using profile “${profile}”?`,
+      args,
     );
   } catch (error) {
     removeUnchangedProfile(initializedProfile);
@@ -504,7 +615,11 @@ async function setup(): Promise<number> {
   }
   let autostart: boolean;
   try {
-    autostart = await confirm("Start RDC with the user manager?");
+    autostart = args.includes("--autostart")
+      ? true
+      : args.includes("--no-autostart")
+        ? false
+        : await confirm("Start RDC with the user manager?", args);
   } catch (error) {
     removeUnchangedProfile(initializedProfile);
     throw error;
@@ -517,7 +632,7 @@ async function setup(): Promise<number> {
   let previousAutostart: Status["autostart"] = "unknown";
   let previousRunning: boolean | null = null;
   try {
-    prior = installation();
+    prior = readInstallation();
     try {
       const serviceStat = lstatSync(servicePath);
       if (!serviceStat.isFile() || serviceStat.isSymbolicLink())
@@ -550,98 +665,124 @@ async function setup(): Promise<number> {
   let autostartAttempted = false;
   let healthUrlCleared = false;
   try {
-    platformService.write(profile);
+    platformService.write(profile, client.path, version);
     serviceWriteAttempted = true;
-    if ((await platformService.reload(15_000)) !== 0)
-      throw new Error("Could not reload the user service manager.");
-    healthUrlCleared = true;
-    rmSync(healthUrlPath, { force: true });
-    serviceActionAttempted = true;
-    const started = await platformService.action(wasRunning ? "restart" : "start", 15_000);
-    if (started !== 0) throw new Error("The RDC service did not start.");
-    autostartAttempted = true;
-    if ((await platformService.setAutostart(autostart, 15_000)) !== 0)
-      throw new Error("Could not apply RDC autostart state.");
-    if (!(await waitReady(10_000, previousHealthUrl?.toString("utf8")))) {
-      throwIfAborted();
-      throw new Error("RDC service did not become locally ready.");
+    if (!stagedSetup()) {
+      if ((await platformService.reload(15_000)) !== 0)
+        throw new Error("Could not reload the user service manager.");
+      healthUrlCleared = true;
+      rmSync(healthUrlPath, { force: true });
+      serviceActionAttempted = true;
+      const started = await platformService.action(wasRunning ? "restart" : "start", 15_000);
+      if (started !== 0) throw new Error("The RDC service did not start.");
+      autostartAttempted = true;
+      if ((await platformService.setAutostart(autostart, 15_000)) !== 0)
+        throw new Error("Could not apply RDC autostart state.");
+      if (!(await waitReady(10_000, previousHealthUrl?.toString("utf8")))) {
+        throwIfAborted();
+        throw new Error("RDC service did not become locally ready.");
+      }
     }
     throwIfAborted();
-    saveInstallation({
+    writeInstallation({
       product: "rdc",
       version,
+      serviceVersion: version,
+      serviceExecutable: entrypoint(),
+      serviceRuntime: process.execPath,
       profile,
       expectedState: "running",
       ownedProfiles: [
         ...new Set([...(prior?.ownedProfiles ?? []), ...(ownedProfile ? [ownedProfile] : [])]),
       ],
       autostart,
+      tunnelClient: { path: client.path, source: client.source },
     });
   } catch (error) {
-    const rollbackErrors: unknown[] = [];
-    const rollbackSteps: Array<() => Promise<void>> = [
-      async () => {
-        if (!serviceActionAttempted) return;
-        const stopped = await signalContext.run(undefined, () =>
-          platformService.action("stop", 5000),
-        );
-        if (stopped !== 0) throw new Error("Could not stop the attempted service instance.");
+    const { restored, errors } = await compensate([
+      {
+        label: "the stopped service instance",
+        run: async () => {
+          if (!serviceActionAttempted) return false;
+          const stopped = await signalContext.run(undefined, () =>
+            platformService.action("stop", 5000),
+          );
+          if (stopped !== 0) throw new Error("Could not stop the attempted service instance.");
+          return true;
+        },
       },
-      async () => {
-        if (!autostartAttempted) return;
-        const restored = await signalContext.run(undefined, () =>
-          platformService.setAutostart(previousAutostart === "enabled", 5000),
-        );
-        if (restored !== 0) throw new Error("Could not restore previous autostart state.");
+      {
+        label: "the previous autostart state",
+        run: async () => {
+          if (!autostartAttempted) return false;
+          const restored = await signalContext.run(undefined, () =>
+            platformService.setAutostart(previousAutostart === "enabled", 5000),
+          );
+          if (restored !== 0) throw new Error("Could not restore previous autostart state.");
+          return true;
+        },
       },
-      async () => {
-        if (!serviceWriteAttempted) return;
-        if (previousService) {
-          const temporary = `${servicePath}.${process.pid}.rollback.tmp`;
-          writeFileSync(temporary, previousService, { flag: "wx", mode: 0o600 });
-          renameSync(temporary, servicePath);
-        } else rmSync(servicePath, { force: true });
+      {
+        label: "the previous unit definition",
+        run: async () => {
+          if (!serviceWriteAttempted) return false;
+          if (previousService) {
+            const temporary = `${servicePath}.${process.pid}.rollback.tmp`;
+            writeFileSync(temporary, previousService, { flag: "wx", mode: 0o600 });
+            renameSync(temporary, servicePath);
+          } else rmSync(servicePath, { force: true });
+          return true;
+        },
       },
-      async () => {
-        if (!serviceWriteAttempted) return;
-        const restored = await signalContext.run(undefined, () => platformService.reload(5000));
-        if (restored !== 0) throw new Error("Could not restore systemd manager state.");
+      {
+        label: "the systemd manager state",
+        run: async () => {
+          if (!serviceWriteAttempted) return false;
+          const reloaded = await signalContext.run(undefined, () => platformService.reload(5000));
+          if (reloaded !== 0) throw new Error("Could not restore systemd manager state.");
+          return true;
+        },
       },
-      async () => {
-        if (!healthUrlCleared) return;
-        if (wasRunning) rmSync(healthUrlPath, { force: true });
-        else if (previousHealthUrl)
-          writeFileSync(healthUrlPath, previousHealthUrl, { mode: 0o600 });
-        else rmSync(healthUrlPath, { force: true });
+      {
+        label: "the previous health address",
+        run: async () => {
+          if (!healthUrlCleared) return false;
+          if (wasRunning) rmSync(healthUrlPath, { force: true });
+          else if (previousHealthUrl)
+            writeFileSync(healthUrlPath, previousHealthUrl, { mode: 0o600 });
+          else rmSync(healthUrlPath, { force: true });
+          return true;
+        },
       },
-      async () => {
-        if (!serviceActionAttempted || !wasRunning) return;
-        const restored = await signalContext.run(undefined, () =>
-          platformService.action("start", 5000),
-        );
-        if (restored !== 0) throw new Error("Could not restore previous running service state.");
+      {
+        label: "the previous running service state",
+        run: async () => {
+          if (!serviceActionAttempted || !wasRunning) return false;
+          const started = await signalContext.run(undefined, () =>
+            platformService.action("start", 5000),
+          );
+          if (started !== 0) throw new Error("Could not restore previous running service state.");
+          return true;
+        },
       },
-      async () => {
-        if (previousReceipt) writeFileSync(statePath, previousReceipt, { mode: 0o600 });
-        else rmSync(statePath, { force: true });
+      {
+        label: "the previous installation receipt",
+        run: async () => {
+          if (previousReceipt) writeFileSync(statePath, previousReceipt, { mode: 0o600 });
+          else rmSync(statePath, { force: true });
+          return true;
+        },
       },
-    ];
-    for (const step of rollbackSteps) {
-      try {
-        await step();
-      } catch (rollbackError) {
-        rollbackErrors.push(rollbackError);
-      }
-    }
+    ]);
     try {
       removeUnchangedProfile(initializedProfile);
     } catch (rollbackError) {
-      rollbackErrors.push(rollbackError);
+      errors.push(rollbackError);
     }
-    if (rollbackErrors.length > 0)
+    if (errors.length > 0)
       throw new AggregateError(
-        [error, ...rollbackErrors],
-        "Setup failed and rollback was incomplete; inspect RDC service state before retrying.",
+        [error, ...errors],
+        `Setup failed and rollback was incomplete; restored ${restored.join(", ") || "nothing"}. Inspect RDC service state before retrying.`,
       );
     throw error;
   }
@@ -651,38 +792,59 @@ async function setup(): Promise<number> {
   return 0;
 }
 
-async function chooseProfile(names: string[]): Promise<string> {
-  if (!process.stdin.isTTY)
-    throw new Error("Set RDC_PROFILE when more than one Tunnel profile exists.");
-  const chosen = process.env.RDC_PROFILE;
+async function chooseProfile(names: string[], args: string[] = []): Promise<string> {
+  const chosen =
+    args.find((value) => value.startsWith("--profile="))?.slice("--profile=".length) ??
+    process.env.RDC_PROFILE;
   if (chosen && names.includes(chosen)) return chosen;
+  if (!process.stdin.isTTY || nonInteractive())
+    throw new Error(
+      "Set RDC_PROFILE or pass --profile=<name> when more than one Tunnel profile exists.",
+    );
   writeOutput(`Profiles: ${names.join(", ")}\n`);
   const answer = await readHidden("Tunnel profile name: ");
   if (!names.includes(answer)) throw new Error("Selected Tunnel profile does not exist.");
   return answer;
 }
 
-async function stopServiceSafely(): Promise<number> {
-  const running = await platformService.isRunning();
-  if (running === null) return 1;
-  return running ? platformService.action("stop") : 0;
-}
-
 async function setAutostart(enabled: boolean): Promise<number> {
   return platformService.setAutostart(enabled);
 }
 
+type Compensation = { label: string; run: () => Promise<boolean> };
+
+/**
+ * Run bounded compensations in order and report exactly what was restored.
+ * A failed compensation is never reported as a successful restore.
+ */
+async function compensate(
+  steps: Compensation[],
+): Promise<{ restored: string[]; errors: unknown[] }> {
+  const restored: string[] = [];
+  const errors: unknown[] = [];
+  for (const step of steps) {
+    try {
+      if (await step.run()) restored.push(step.label);
+    } catch (error) {
+      errors.push(error);
+    }
+  }
+  return { restored, errors };
+}
+
 async function serviceAction(action: "start" | "stop" | "restart"): Promise<number> {
   requireTarget();
-  const record = installation();
+  const record = readInstallation();
   if (!record) throw new Error("RDC is not set up. Run `rdc setup`.");
   if (action !== "stop") {
     const key = readAuth(authPath);
     if (!key) throw new Error("Tunnel runtime API key is missing; run `rdc auth login`.");
+    const client = tunnelClient();
+    if (!client) throw new Error("Official tunnel-client is unavailable.");
     if (
       (
         await execute(
-          tunnel,
+          client.path,
           ["doctor", "--profile", record.profile, "--mcp.command", mcpServerCommand()],
           {
             ...process.env,
@@ -694,18 +856,20 @@ async function serviceAction(action: "start" | "stop" | "restart"): Promise<numb
       throw new Error("Tunnel profile is not ready.");
   }
   const code = await platformService.action(action);
-  if (code === 0)
-    saveInstallation({
+  if (code === 0) {
+    // Starting or stopping a service changes its state, not the version it
+    // runs. The receipt records what setup registered, not the CLI in use.
+    writeInstallation({
       ...record,
-      version,
       expectedState: action === "stop" ? "stopped" : "running",
     });
+  }
   return code;
 }
 
 async function autostart(action: "enable" | "disable" | "status"): Promise<number> {
   requireTarget();
-  if (!installation()) throw new Error("RDC is not set up. Run `rdc setup`.");
+  if (!readInstallation()) throw new Error("RDC is not set up. Run `rdc setup`.");
   if (action === "status") {
     const state = await platformService.autostartState();
     writeOutput(`Start with user manager: ${state}\n`);
@@ -719,47 +883,153 @@ async function autostart(action: "enable" | "disable" | "status"): Promise<numbe
   return code;
 }
 
-async function uninstall(): Promise<number> {
+async function uninstall(args: string[] = []): Promise<number> {
   requireTarget();
-  if (!installation()) throw new Error("RDC is not set up.");
+  if (!readInstallation()) throw new Error("RDC is not set up.");
   if (
     !(await confirm(
       "Remove the RDC service and RDC-owned data? Reused or unowned Tunnel profiles and upstream configuration/history are preserved.",
+      args,
     ))
   )
     return 0;
-  const stopped = await stopServiceSafely();
-  if (stopped !== 0) throw new Error("Could not stop RDC; no service data was removed.");
-  const disabled = await setAutostart(false);
-  if (disabled !== 0)
-    throw new Error("Could not disable RDC autostart; no service data was removed.");
-  const { rmSync } = await import("node:fs");
+  const priorAutostart = await autostartState();
+  if (priorAutostart === "unknown")
+    throw new Error(
+      "Could not determine the current autostart state; no service data was removed.",
+    );
+  const priorState = await platformService.currentRuntimeState();
+  if (priorState === "unknown")
+    throw new Error("Could not determine the current service state; no service data was removed.");
   const savedService = existsSync(servicePath) ? readFileSync(servicePath) : null;
-  rmSync(servicePath, { force: true });
-  const reloaded = await platformService.reload();
-  if (reloaded !== 0) {
-    if (savedService) writeFileSync(servicePath, savedService);
-    await platformService.reload(5000);
-    throw new Error("Could not reload the user service manager; service state was restored.");
+  let stopped = false;
+  let disabled = false;
+  let unitRemoved = false;
+  try {
+    if (priorState !== "absent") {
+      const code = await platformService.action("stop", 15_000);
+      if (code !== 0) throw new Error("Could not stop RDC; no service data was removed.");
+      stopped = true;
+    }
+    if ((await platformService.setAutostart(false, 15_000)) !== 0)
+      throw new Error("Could not disable RDC autostart; no service data was removed.");
+    disabled = true;
+    rmSync(servicePath, { force: true });
+    unitRemoved = true;
+    if ((await platformService.reload(15_000)) !== 0)
+      throw new Error("Could not reload the user service manager; no service data was removed.");
+    rmSync(dataRoot, { recursive: true, force: true });
+  } catch (error) {
+    const { restored, errors } = await compensate([
+      {
+        label: "the previous unit definition",
+        run: async () => {
+          if (!unitRemoved) return false;
+          if (savedService) {
+            const temporary = `${servicePath}.${process.pid}.rollback.tmp`;
+            writeFileSync(temporary, savedService, { flag: "wx", mode: 0o600 });
+            renameSync(temporary, servicePath);
+          } else rmSync(servicePath, { force: true });
+          if ((await platformService.reload(5000)) !== 0)
+            throw new Error("Could not restore the systemd manager state.");
+          return true;
+        },
+      },
+      {
+        label: "the previous autostart state",
+        run: async () => {
+          if (!disabled) return false;
+          if ((await platformService.setAutostart(priorAutostart === "enabled", 5000)) !== 0)
+            throw new Error("Could not restore the previous autostart state.");
+          return true;
+        },
+      },
+      {
+        label: "the previous running service state",
+        run: async () => {
+          if (!stopped) return false;
+          if ((await platformService.action("start", 5000)) !== 0)
+            throw new Error("Could not restore the previous running service state.");
+          return true;
+        },
+      },
+    ]);
+    if (errors.length > 0)
+      throw new AggregateError(
+        [error, ...errors],
+        `Uninstall failed and its rollback was incomplete; restored ${restored.join(", ") || "nothing"}. Inspect the RDC service state before retrying.`,
+      );
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(
+      restored.length > 0
+        ? `${message} Restored ${restored.join(", ")}.`
+        : `${message} No service data was changed.`,
+    );
   }
-  rmSync(dataRoot, { recursive: true, force: true });
   writeOutput(
     "RDC service and RDC-owned data removed. Tunnel profiles and upstream state were preserved.\n",
   );
   return 0;
 }
 
-async function logout(): Promise<number> {
+async function logout(args: string[] = []): Promise<number> {
   if (!readAuth(authPath)) {
     writeOutput("No Tunnel runtime API key is saved.\n");
     return 0;
   }
-  if (!(await confirm("Stop RDC and remove the saved runtime API key?"))) return 0;
-  const stopped = installation() ? await stopServiceSafely() : 0;
-  if (stopped !== 0) throw new Error("Could not stop RDC; the runtime API key was preserved.");
-  if (installation() && (await setAutostart(false)) !== 0)
-    throw new Error("Could not disable RDC autostart; the runtime API key was preserved.");
-  removeAuth(authPath);
+  if (!(await confirm("Stop RDC and remove the saved runtime API key?", args))) return 0;
+  const installed = readInstallation();
+  const priorAutostart = installed ? await autostartState() : "disabled";
+  const priorState = installed ? await platformService.currentRuntimeState() : "absent";
+  if (installed && (priorState === "unknown" || priorAutostart === "unknown"))
+    throw new Error(
+      "Could not determine the current service state; the runtime API key was preserved.",
+    );
+  let stopped = false;
+  let disabled = false;
+  try {
+    if (installed) {
+      if (priorState !== "absent") {
+        const code = await platformService.action("stop", 15_000);
+        if (code !== 0) throw new Error("Could not stop RDC; the runtime API key was preserved.");
+        stopped = true;
+      }
+      if ((await platformService.setAutostart(false, 15_000)) !== 0)
+        throw new Error("Could not disable RDC autostart; the runtime API key was preserved.");
+      disabled = true;
+    }
+    removeAuth(authPath);
+  } catch (error) {
+    const { restored, errors } = await compensate([
+      {
+        label: "the previous autostart state",
+        run: async () => {
+          if (!disabled) return false;
+          if ((await platformService.setAutostart(priorAutostart === "enabled", 5000)) !== 0)
+            throw new Error("Could not restore the previous autostart state.");
+          return true;
+        },
+      },
+      {
+        label: "the previous running service state",
+        run: async () => {
+          if (!stopped) return false;
+          if ((await platformService.action("start", 5000)) !== 0)
+            throw new Error("Could not restore the previous running service state.");
+          return true;
+        },
+      },
+    ]);
+    const key = existsSync(authPath)
+      ? "The runtime API key was preserved."
+      : "The runtime API key could not be removed.";
+    if (errors.length > 0)
+      throw new AggregateError(
+        [error, ...errors],
+        `Logout failed and its rollback was incomplete; restored ${restored.join(", ") || "nothing"}. ${key}`,
+      );
+    throw error;
+  }
   writeOutput("Runtime API key removed. Tunnel profile and upstream state were preserved.\n");
   return 0;
 }
@@ -845,6 +1115,10 @@ export async function runCommand(
   const command = resolveCommand(input);
   if (!command) throw new Error(`Unknown command: ${input}. Run /help to list commands.`);
   return signalContext.run(options.signal, () =>
-    outputContext.run(options.onOutput, () => command.run(args)),
+    outputContext.run(options.onOutput, () =>
+      terminalContext.run(options.ownsTerminalInput === true, () =>
+        nonInteractiveContext.run(options.ownsTerminalInput !== true, () => command.run(args)),
+      ),
+    ),
   );
 }

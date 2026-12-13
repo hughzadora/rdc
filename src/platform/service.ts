@@ -3,7 +3,14 @@ import { basename, dirname } from "node:path";
 import { readServiceJournal } from "./journal.js";
 
 export type ServiceAction = "start" | "stop" | "restart";
-type RuntimeState = "running" | "stopped" | "failed" | "unknown";
+/**
+ * The service state contract.
+ *
+ * `absent` means the user manager does not know the unit, `unknown` means the
+ * manager could not be reached or the unit is in a transitional state. Only
+ * `unknown` forbids cleanup: it is the one state that cannot be proven safe.
+ */
+export type RuntimeState = "running" | "stopped" | "failed" | "absent" | "unknown";
 type Run = (
   command: string,
   args: string[],
@@ -15,7 +22,6 @@ type Run = (
 type SystemdServiceOptions = {
   servicePath: string;
   executable: string;
-  tunnelClient?: string;
   run: Run;
 };
 
@@ -29,14 +35,19 @@ function quoteSystemd(value: string): string {
 }
 
 export function createSystemdService(options: SystemdServiceOptions) {
-  const { servicePath, executable, tunnelClient, run } = options;
+  const { servicePath, executable, run } = options;
   const unit = basename(servicePath);
 
-  function write(profile: string): void {
+  /**
+   * The unit always records the resolved tunnel-client executable and the
+   * version it runs, so the service never depends on the PATH of an
+   * interactive shell and its version can be verified.
+   */
+  function write(profile: string, tunnelClient: string, version: string): void {
     const args = [process.execPath, executable, "__serve", profile];
     const temporary = `${servicePath}.${process.pid}.tmp`;
     mkdirSync(dirname(servicePath), { recursive: true });
-    const content = `[Unit]\nDescription=RDC Managed Service\n[Service]\nType=simple\nWorkingDirectory=%h\nEnvironment=DESKTOP_COMMANDER_DISABLE_TELEMETRY=1\n${tunnelClient ? `Environment=RDC_TUNNEL_CLIENT=${quoteSystemd(tunnelClient)}\n` : ""}ExecStart=${args.map(quoteSystemd).join(" ")}\nRestart=on-failure\n[Install]\nWantedBy=default.target\n`;
+    const content = `[Unit]\nDescription=RDC Managed Service\n[Service]\nType=simple\nWorkingDirectory=%h\nEnvironment=DESKTOP_COMMANDER_DISABLE_TELEMETRY=1\nEnvironment=RDC_SERVICE_VERSION=${quoteSystemd(version)}\nEnvironment=RDC_TUNNEL_CLIENT=${quoteSystemd(tunnelClient)}\nExecStart=${args.map(quoteSystemd).join(" ")}\nRestart=on-failure\n[Install]\nWantedBy=default.target\n`;
     writeFileSync(temporary, content, { flag: "wx", mode: 0o600 });
     renameSync(temporary, servicePath);
   }
@@ -45,7 +56,29 @@ export function createSystemdService(options: SystemdServiceOptions) {
     return (await run("systemctl", ["--user", action, unit], process.env, true, timeoutMs)).code;
   }
 
+  /**
+   * The load state tells an absent unit apart from a stopped one: `is-active`
+   * reports "inactive" for a unit the manager has never heard of.
+   */
+  async function loadState(): Promise<string | null> {
+    try {
+      const result = await run(
+        "systemctl",
+        ["--user", "show", unit, "--property=LoadState", "--value"],
+        process.env,
+        false,
+      );
+      if (result.code !== 0) return null;
+      return result.stdout.trim().split("\n")[0] ?? "";
+    } catch {
+      return null;
+    }
+  }
+
   async function currentRuntimeState(): Promise<RuntimeState> {
+    const load = await loadState();
+    if (load === null) return "unknown";
+    if (load === "not-found") return "absent";
     try {
       const result = await run("systemctl", ["--user", "is-active", unit], process.env, false);
       const state = result.stdout.trim().split("\n")[0];
@@ -60,7 +93,29 @@ export function createSystemdService(options: SystemdServiceOptions) {
 
   async function isRunning(): Promise<boolean | null> {
     const state = await currentRuntimeState();
-    return state === "running" ? true : state === "stopped" ? false : null;
+    if (state === "running") return true;
+    if (state === "unknown") return null;
+    return false;
+  }
+
+  /**
+   * The version the loaded unit runs, read from the user manager rather than
+   * from the receipt. A unit without the marker reports an unknown version.
+   */
+  async function serviceVersion(): Promise<string | null> {
+    try {
+      const result = await run(
+        "systemctl",
+        ["--user", "show", unit, "--property=Environment", "--value"],
+        process.env,
+        false,
+      );
+      if (result.code !== 0) return null;
+      const match = result.stdout.match(/RDC_SERVICE_VERSION="?([^"\s]+)"?/);
+      return match?.[1] ?? null;
+    } catch {
+      return null;
+    }
   }
 
   async function autostartState(): Promise<"enabled" | "disabled" | "unknown"> {
@@ -98,6 +153,7 @@ export function createSystemdService(options: SystemdServiceOptions) {
     action,
     currentRuntimeState,
     isRunning,
+    serviceVersion,
     autostartState,
     setAutostart,
     reload,

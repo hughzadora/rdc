@@ -20,7 +20,14 @@ The first public source release starts at version 0.0.1. Merging a pull request 
 
 ## Commands and modules
 
-- `rdc` opens the interactive workspace; `rdc --help` lists shell commands.
+- `rdc --help` lists the shell commands, which are the main path and run without
+  a TTY. `rdc` with no arguments opens the optional interactive workspace.
+- Shell commands take their answers as options and read the runtime key from
+  `RDC_API_KEY`; they never require a hidden prompt. `setup --yes` confirms
+  registration and autostart, `--profile=<name>` and `--tunnel-id=<id>` answer
+  profile questions, and `--yes` also enables autostart unless
+  `--no-autostart` declines it. Without `--yes` the shell command asks only
+  when a TTY is available.
 - `setup` keeps a saved runtime key even if a later step fails or is cancelled.
   It reuses a selected Tunnel profile or creates one through the official client,
   checks it, and asks before registering the service.
@@ -28,33 +35,68 @@ The first public source release starts at version 0.0.1. Merging a pull request 
   separately controls future starts; Setup does not change systemd user lingering.
 - `status --json` reports local service state and readiness. `log` follows
   the RDC systemd user service journal and formats timestamps in local time.
-- `auth login|status|logout` manages the runtime key. Prefer the hidden login
-  prompt over a command-line argument. Logout preserves the key when the service
-  state is unknown or stopping fails.
-- `uninstall` confirms, stops the service, disables autostart, and removes its
-  service definition and RDC data. Reused or unowned profiles, upstream
+- `auth login|status|logout` manages the runtime key. Shell login reads
+  `RDC_API_KEY` or `--env <name>` and replaces a saved key only with `--yes`; the
+  workspace keeps the hidden prompt. Logout takes `--yes` and preserves the key
+  when the service state is unknown or stopping fails.
+- The hidden prompt is fail-closed. Cancelling it with Ctrl+C or from the
+  workspace writes no credential, replaces no saved credential, and performs no
+  later setup or service change. The prompt restores the terminal mode and the
+  input flow it found, so the workspace input keeps working afterwards.
+- `uninstall --yes` stops the service, disables autostart, and removes its
+  service definition and RDC data; without `--yes` it asks on a TTY. Reused or unowned profiles, upstream
   configuration, and upstream history are preserved. Remove the CLI itself with
   `mise uninstall github:hughzadora/rdc` when
   installed through mise, or `bun remove --global rdc` when installed through Bun.
 
 `src/platform/service.ts` owns systemd unit generation, user-manager queries,
 and lifecycle actions. Its status probe distinguishes running, stopped, failed,
-and unknown. The unit invokes the runtime and RDC entry point resolved when
+absent, and unknown. A unit the user manager has never loaded is absent, and
+only an unreachable manager is unknown; unknown is the one state that forbids
+cleanup, because it cannot be proven safe. A known failed service is stopped
+and cleaned up like any other stopped service. The unit invokes the runtime and
+RDC entry point resolved when
 Setup runs. Keep that installation available until the service is reconfigured
 with `rdc setup`. On failure, Setup attempts bounded compensations in order, stops
 an attempted instance, restores the old service definition and runtime state,
 and reports incomplete recovery when a compensator fails. A restarted old
 service's newly published health address takes precedence over the snapshot.
 
+Uninstall and logout use the same bounded compensation. They record the prior
+unit definition, autostart state, and runtime state before changing anything,
+restore what a later failure left changed, and report exactly what was
+restored. Recoverable data is kept whenever the compensation is incomplete, and
+a restoration is never claimed without evidence.
+
 The Linux-only build carries no historical receipt or installer compatibility
 layer. Existing tags and release artifacts provide version rollback; removing
 code does not remove a user's stored configuration, credentials, or profiles.
+
+`rdc status` distinguishes the selected CLI version from the version the
+registered service runs. The selected version comes from the CLI binary; the
+service version is read from the loaded unit's environment marker and is
+`null` (unknown) when the unit predates the marker or the manager cannot be
+queried. Starting or stopping a service never rewrites the recorded service
+version. `scripts/upgrade-rdc.sh` runs setup with `RDC_SETUP_STAGED=1` in a private
+home, which writes the new unit and receipt without touching the live service;
+it validates the unit's version and tunnel client, keeps the prior unit and
+receipt, reloads the manager, restarts the service, and only commits the new
+receipt after the live service is locally ready. Rollback
+restores the prior unit, receipt, autostart state, and running state before the
+prior entry point is removed.
 
 ## Tunnel and storage
 
 Setup uses official Tunnel operations for profile listing, initialization, and
 doctor. Linux can download the official x86-64 client and check the archive
-against the upstream checksum manifest. RDC stores the runtime key in
+against the upstream checksum manifest. One resolution contract selects the
+Tunnel client for every entry point: an explicitly configured client, then the
+executable persisted by a previous setup, then an RDC-managed client, then a
+client found on PATH. The resolved executable is always an absolute path, and
+setup records it in the installation receipt and in the systemd unit, so the
+service never depends on the PATH of an interactive shell. A failed download or
+verification leaves the previously selected client in place. RDC stores the
+runtime key in
 `~/.rdc/auth.json` (`0600` under a `0700` directory) and passes it to Tunnel
 doctor and run as `CONTROL_PLANE_API_KEY`, not in the service definition or
 profile. The key is not encrypted and should stay separate from GitHub
@@ -85,15 +127,21 @@ point and locked production dependencies.
 
 ## Known risks
 
-- The development lockfile discloses 26 upstream-blocked advisories. This is a
-  disclosed dependency risk, not a clean audit.
-- A fresh consumer of the release candidate resolved Zod 3 through Desktop
-  Commander and the MCP SDK, and unzipper through ExcelJS. Both remain High and
-  unresolved; overrides tested in disposable consumers are not enforced by the
-  package.
-- Desktop Commander 0.3.0 declares an upstream postinstall installation tracker.
+- The development lockfile discloses 26 advisories. CI now audits the exact
+  production closures of both Release artifacts: the isolated Bun consumer and
+  the mise archive each resolve four of them (glob, unzipper, uuid, zod). The
+  other 22 belong to development-only packages or to MCP HTTP transports that
+  RDC never uses; they are recorded for provenance in `security/audit-policy.json`.
+- The four production advisories are reachable in the dependency graph but not
+  through RDC's own call paths: RDC passes no user-controlled glob patterns or
+  archives to Desktop Commander's file tools, and uses a separate Zod 4.6.7
+  instance. They are qualified as `reachable-production`, not accepted or
+  silently allowlisted; reachable material risk requires an upstream fix and
+  an Owner decision.
+- Desktop Commander 0.3.5 declares an upstream postinstall installation tracker.
   RDC builds and the documented Bun installation use lifecycle scripts disabled,
   so the tracker does not run during RDC installation. RDC does not control other
-  consumers' lifecycle policy.
+  consumers' lifecycle policy. RDC logs render fixed service and Tunnel events
+  from validated journal records; request arguments and results are not emitted.
 - Physical Linux acceptance and a real external Plugin call remain separate gates.
   Automated tests use a fake systemd manager and a loopback health endpoint.

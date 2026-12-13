@@ -117,7 +117,8 @@ with tempfile.TemporaryDirectory(prefix="rdc-workspace-pty-") as home:
         status_start = len(output)
         type_text("/status")
         send(b"\r")
-        wait_for(b"Version: not installed")
+        wait_for(b"CLI version: 0.0.1")
+        wait_for(b"Service version: unknown")
         wait_for(b"/status finished with exit status 1")
         if b"Service: not-installed" not in output[status_start:]:
             raise AssertionError("/status result body was not visible in the TUI")
@@ -155,6 +156,20 @@ with tempfile.TemporaryDirectory(prefix="rdc-workspace-pty-") as home:
         send(b"\r")
         wait_for(b"/help finished with exit status 0")
         wait_for(b"Show service and readiness", start=help_start)
+
+        # A cancelled credential prompt must not write a credential and must
+        # leave the workspace input usable.
+        type_text("/auth login")
+        send(b"\r")
+        wait_for(b"Tunnel runtime API key: ")
+        send(b"\x03")
+        wait_for(b"/auth login cancelled")
+        if os.path.exists(os.path.join(home, ".rdc", "auth.json")):
+            raise AssertionError("a cancelled workspace credential prompt wrote a credential")
+        recover_start = len(output)
+        type_text("/help")
+        send(b"\r")
+        wait_for(b"Show service and readiness", start=recover_start)
 
         type_text("/exit")
         send(b"\r")
