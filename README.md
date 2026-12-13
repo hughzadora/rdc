@@ -48,7 +48,7 @@ Use the local Tunnel check to verify the client and, after setup, the selected p
 
 ### View service logs
 
-Run `rdc log` to follow the RDC user service journal from any terminal. Times use the local time zone and include its UTC offset. The view keeps actual Tunnel and service messages, including available tool-operation details and errors. Credential-shaped fields are redacted; other diagnostic details can include request arguments and outputs supplied by upstream. Use `rdc log --no-follow` to print once or `rdc log --lines 20 --no-follow` to show the last 20 entries. The journal is local systemd retention; RDC does not add remote log retention.
+Run `rdc log` to follow the RDC user service journal from any terminal. Times use the local time zone and include its UTC offset. The view keeps actual Tunnel and service messages, including available tool-operation details and errors. Credential-shaped fields are redacted; other diagnostic details can include request arguments and outputs supplied by upstream. Use `rdc log --no-follow` to print once or `rdc log --lines 20 --no-follow` to show the last 20 entries. The journal is local systemd retention; RDC does not add remote log retention. Desktop Commander tool-call history is available through its native `get_recent_tool_calls` tool in the authorized Plugin client; RDC does not create a second history store.
 
 ### Manage the Tunnel key
 
