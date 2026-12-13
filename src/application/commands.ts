@@ -4,7 +4,6 @@ import { spawn } from "node:child_process";
 import {
   existsSync,
   lstatSync,
-  mkdirSync,
   readFileSync,
   realpathSync,
   renameSync,
@@ -16,8 +15,18 @@ import { join } from "node:path";
 import { mcpServerCommand } from "../tunnel/command.js";
 import { createSystemdService } from "../platform/service.js";
 import { installLinuxTunnelClient } from "../tunnel/installer.js";
+import { resolveTunnelClient, type TunnelClient } from "../tunnel/resolve.js";
 import { StatusSchema, ProfileNameSchema, type Status } from "../contracts/status.js";
 import { readAuth, removeAuth, writeAuth } from "../storage/auth.js";
+import {
+  authPath,
+  dataRoot,
+  healthUrlPath,
+  readInstallation,
+  statePath,
+  writeInstallation,
+  type Installation,
+} from "./installation.js";
 import manifest from "../../package.json" with { type: "json" };
 
 const { version } = manifest;
@@ -61,29 +70,29 @@ function throwIfAborted(): void {
   if (currentSignal()?.aborted) throw new Error("Operation cancelled.");
 }
 
-const dataRoot = join(homedir(), ".rdc");
-const authPath = join(dataRoot, "auth.json");
-const statePath = join(dataRoot, "installation.json");
-const healthUrlPath = join(dataRoot, "health-url");
-const tunnel = process.env.RDC_TUNNEL_CLIENT ?? "tunnel-client";
 const configHome = process.env.XDG_CONFIG_HOME ?? join(homedir(), ".config");
 const servicePath = join(configHome, "systemd", "user", "remote-commander.service");
 const platformService = createSystemdService({
   servicePath,
-  executable: process.argv[1] ? realpathSync(process.argv[1]) : "",
-  ...(process.env.RDC_TUNNEL_CLIENT ? { tunnelClient: process.env.RDC_TUNNEL_CLIENT } : {}),
+  executable: entrypoint(),
   run: execute,
 });
 
+/**
+ * The absolute path of the CLI entry point, recorded in the service unit.
+ * A missing or unreadable entry point must not break command import.
+ */
+function entrypoint(): string {
+  const script = process.argv[1];
+  if (!script) return "";
+  try {
+    return realpathSync(script);
+  } catch {
+    return script;
+  }
+}
+
 type RunResult = { code: number; stdout: string };
-type Installation = {
-  product: "rdc";
-  version: string;
-  profile: string;
-  expectedState: "running" | "stopped";
-  ownedProfiles?: string[];
-  autostart?: boolean;
-};
 
 function execute(
   command: string,
@@ -154,29 +163,6 @@ function execute(
       });
     });
   });
-}
-
-function installation(): Installation | null {
-  try {
-    const value: unknown = JSON.parse(readFileSync(statePath, "utf8"));
-    if (
-      typeof value !== "object" ||
-      value === null ||
-      (value as { product?: unknown }).product !== "rdc"
-    )
-      throw new Error(`Unrecognized installation receipt: ${statePath}`);
-    return value as Installation;
-  } catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "ENOENT") return null;
-    throw error;
-  }
-}
-
-function saveInstallation(value: Installation): void {
-  mkdirSync(dataRoot, { recursive: true, mode: 0o700 });
-  const temporary = `${statePath}.${process.pid}.tmp`;
-  writeFileSync(temporary, `${JSON.stringify(value, null, 2)}\n`, { flag: "wx", mode: 0o600 });
-  renameSync(temporary, statePath);
 }
 
 async function confirm(question: string): Promise<boolean> {
@@ -315,7 +301,7 @@ async function autostartState(): Promise<Status["autostart"]> {
 
 async function status(args: string[] = []): Promise<number> {
   requireTarget();
-  const record = installation();
+  const record = readInstallation();
   const serviceState = record ? await platformService.currentRuntimeState() : "stopped";
   const normalizedState = serviceState;
   const failed = serviceState === "failed";
@@ -354,11 +340,31 @@ async function status(args: string[] = []): Promise<number> {
   return record !== null && normalizedState === "running" && ready ? 0 : 1;
 }
 
+/**
+ * The tunnel-client executable persisted by a previous setup, if any.
+ */
+function recordedTunnelClient(): string | null {
+  return readInstallation()?.tunnelClient?.path ?? null;
+}
+
+/**
+ * Resolve the tunnel client without installing anything. Returns null when no
+ * client is available; a broken explicit configuration is an error.
+ */
+function tunnelClient(): TunnelClient | null {
+  const resolution = resolveTunnelClient({ recorded: recordedTunnelClient() });
+  if (resolution.status === "invalid") throw new Error(resolution.reason);
+  if (resolution.status === "missing") return null;
+  return { source: resolution.source, path: resolution.path };
+}
+
 async function doctor(): Promise<number> {
   requireTarget();
-  const record = installation();
+  const record = readInstallation();
   const key = readAuth(authPath);
-  const checked = await execute(tunnel, ["--version"]);
+  const client = tunnelClient();
+  if (!client) throw new Error("Official tunnel-client is unavailable.");
+  const checked = await execute(client.path, ["--version"], process.env, false);
   if (checked.code !== 0) throw new Error("Official tunnel-client is unavailable.");
   if (!record || !key) {
     writeOutput("Tunnel client is available; RDC is not yet configured.\n");
@@ -366,7 +372,7 @@ async function doctor(): Promise<number> {
   }
   return (
     await execute(
-      tunnel,
+      client.path,
       ["doctor", "--profile", record.profile, "--mcp.command", mcpServerCommand()],
       {
         ...process.env,
@@ -404,13 +410,26 @@ function profileName(value: unknown): string {
   return parsed.data;
 }
 
-async function ensureTunnelClient(): Promise<string> {
-  const version = await execute(tunnel, ["--version"], process.env, false).catch(() => ({
-    code: 127,
-    stdout: "",
-  }));
-  if (version.code === 0) return tunnel;
-  return installLinuxTunnelClient({ onProgress: (message) => writeOutput(message) });
+/**
+ * Resolve the tunnel client for setup, installing the official client when no
+ * usable client exists. An explicitly configured client is never replaced.
+ */
+async function ensureTunnelClient(): Promise<TunnelClient> {
+  const resolution = resolveTunnelClient({ recorded: recordedTunnelClient() });
+  if (resolution.status === "invalid") throw new Error(resolution.reason);
+  if (resolution.status === "resolved") {
+    const usable = await execute(resolution.path, ["--version"], process.env, false).catch(() => ({
+      code: 127,
+      stdout: "",
+    }));
+    if (usable.code === 0) return { source: resolution.source, path: resolution.path };
+    if (resolution.source === "configured")
+      throw new Error(`The configured tunnel client did not start: ${resolution.path}`);
+  }
+  const installed = await installLinuxTunnelClient({
+    onProgress: (message) => writeOutput(message),
+  });
+  return { source: "managed", path: installed };
 }
 
 async function setup(): Promise<number> {
@@ -422,7 +441,8 @@ async function setup(): Promise<number> {
     writeOutput("Saved Tunnel runtime API key.\n");
   }
   writeOutput("Step 1/3: check official Tunnel client and profiles.\n");
-  const tunnelBinary = await ensureTunnelClient();
+  const client = await ensureTunnelClient();
+  const tunnelBinary = client.path;
   const listed = await execute(tunnelBinary, ["profiles", "list", "--json"], process.env, false);
   if (listed.code !== 0)
     throw new Error(
@@ -517,7 +537,7 @@ async function setup(): Promise<number> {
   let previousAutostart: Status["autostart"] = "unknown";
   let previousRunning: boolean | null = null;
   try {
-    prior = installation();
+    prior = readInstallation();
     try {
       const serviceStat = lstatSync(servicePath);
       if (!serviceStat.isFile() || serviceStat.isSymbolicLink())
@@ -550,7 +570,7 @@ async function setup(): Promise<number> {
   let autostartAttempted = false;
   let healthUrlCleared = false;
   try {
-    platformService.write(profile);
+    platformService.write(profile, client.path);
     serviceWriteAttempted = true;
     if ((await platformService.reload(15_000)) !== 0)
       throw new Error("Could not reload the user service manager.");
@@ -567,7 +587,7 @@ async function setup(): Promise<number> {
       throw new Error("RDC service did not become locally ready.");
     }
     throwIfAborted();
-    saveInstallation({
+    writeInstallation({
       product: "rdc",
       version,
       profile,
@@ -576,6 +596,7 @@ async function setup(): Promise<number> {
         ...new Set([...(prior?.ownedProfiles ?? []), ...(ownedProfile ? [ownedProfile] : [])]),
       ],
       autostart,
+      tunnelClient: { path: client.path, source: client.source },
     });
   } catch (error) {
     const rollbackErrors: unknown[] = [];
@@ -674,15 +695,17 @@ async function setAutostart(enabled: boolean): Promise<number> {
 
 async function serviceAction(action: "start" | "stop" | "restart"): Promise<number> {
   requireTarget();
-  const record = installation();
+  const record = readInstallation();
   if (!record) throw new Error("RDC is not set up. Run `rdc setup`.");
   if (action !== "stop") {
     const key = readAuth(authPath);
     if (!key) throw new Error("Tunnel runtime API key is missing; run `rdc auth login`.");
+    const client = tunnelClient();
+    if (!client) throw new Error("Official tunnel-client is unavailable.");
     if (
       (
         await execute(
-          tunnel,
+          client.path,
           ["doctor", "--profile", record.profile, "--mcp.command", mcpServerCommand()],
           {
             ...process.env,
@@ -695,7 +718,7 @@ async function serviceAction(action: "start" | "stop" | "restart"): Promise<numb
   }
   const code = await platformService.action(action);
   if (code === 0)
-    saveInstallation({
+    writeInstallation({
       ...record,
       version,
       expectedState: action === "stop" ? "stopped" : "running",
@@ -705,7 +728,7 @@ async function serviceAction(action: "start" | "stop" | "restart"): Promise<numb
 
 async function autostart(action: "enable" | "disable" | "status"): Promise<number> {
   requireTarget();
-  if (!installation()) throw new Error("RDC is not set up. Run `rdc setup`.");
+  if (!readInstallation()) throw new Error("RDC is not set up. Run `rdc setup`.");
   if (action === "status") {
     const state = await platformService.autostartState();
     writeOutput(`Start with user manager: ${state}\n`);
@@ -721,7 +744,7 @@ async function autostart(action: "enable" | "disable" | "status"): Promise<numbe
 
 async function uninstall(): Promise<number> {
   requireTarget();
-  if (!installation()) throw new Error("RDC is not set up.");
+  if (!readInstallation()) throw new Error("RDC is not set up.");
   if (
     !(await confirm(
       "Remove the RDC service and RDC-owned data? Reused or unowned Tunnel profiles and upstream configuration/history are preserved.",
@@ -755,9 +778,9 @@ async function logout(): Promise<number> {
     return 0;
   }
   if (!(await confirm("Stop RDC and remove the saved runtime API key?"))) return 0;
-  const stopped = installation() ? await stopServiceSafely() : 0;
+  const stopped = readInstallation() ? await stopServiceSafely() : 0;
   if (stopped !== 0) throw new Error("Could not stop RDC; the runtime API key was preserved.");
-  if (installation() && (await setAutostart(false)) !== 0)
+  if (readInstallation() && (await setAutostart(false)) !== 0)
     throw new Error("Could not disable RDC autostart; the runtime API key was preserved.");
   removeAuth(authPath);
   writeOutput("Runtime API key removed. Tunnel profile and upstream state were preserved.\n");

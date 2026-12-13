@@ -1,15 +1,19 @@
 import { spawnSync } from "node:child_process";
-import { homedir } from "node:os";
-import { join } from "node:path";
 import { mcpServerCommand } from "../tunnel/command.js";
+import { resolveTunnelClient } from "../tunnel/resolve.js";
 import { readAuth } from "../storage/auth.js";
+import { authPath, healthUrlPath, readInstallation } from "./installation.js";
 
 export async function serve(profile: string): Promise<number> {
-  const key = readAuth(join(homedir(), ".rdc", "auth.json"));
+  const key = readAuth(authPath);
   if (!key) throw new Error("Tunnel runtime API key is missing.");
-  const binary = process.env.RDC_TUNNEL_CLIENT ?? "tunnel-client";
+  const resolution = resolveTunnelClient({
+    recorded: readInstallation()?.tunnelClient?.path ?? null,
+  });
+  if (resolution.status === "invalid") throw new Error(resolution.reason);
+  if (resolution.status === "missing") throw new Error("Official tunnel-client is unavailable.");
   const result = spawnSync(
-    binary,
+    resolution.path,
     [
       "run",
       "--profile",
@@ -19,7 +23,7 @@ export async function serve(profile: string): Promise<number> {
       "--health.listen-addr",
       "127.0.0.1:0",
       "--health.url-file",
-      join(homedir(), ".rdc", "health-url"),
+      healthUrlPath,
     ],
     { stdio: "inherit", env: { ...process.env, CONTROL_PLANE_API_KEY: key } },
   );
