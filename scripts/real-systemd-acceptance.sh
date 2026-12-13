@@ -5,7 +5,8 @@
 # passed as options and the runtime key comes from RDC_API_KEY.
 #
 # Inputs: RDC_MISE_ROOT, RDC_BUN_ROOT, RDC_VERSION_FIXTURE (a 0.0.2 build from
-# scripts/build-version-fixture.ts), RDC_TEST_USER (default rdcacc).
+# scripts/build-version-fixture.ts), RDC_UPGRADE_SCRIPT (default: this
+# checkout's scripts/upgrade-rdc.sh), RDC_TEST_USER (default rdcacc).
 # Never touches the invoking user's ~/.rdc, configuration or service.
 
 set -euo pipefail
