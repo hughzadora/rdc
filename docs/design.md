@@ -31,6 +31,10 @@ The first public source release starts at version 0.0.1. Merging a pull request 
 - `auth login|status|logout` manages the runtime key. Prefer the hidden login
   prompt over a command-line argument. Logout preserves the key when the service
   state is unknown or stopping fails.
+- The hidden prompt is fail-closed. Cancelling it with Ctrl+C or from the
+  workspace writes no credential, replaces no saved credential, and performs no
+  later setup or service change. The prompt restores the terminal mode and the
+  input flow it found, so the workspace input keeps working afterwards.
 - `uninstall` confirms, stops the service, disables autostart, and removes its
   service definition and RDC data. Reused or unowned profiles, upstream
   configuration, and upstream history are preserved. Remove the CLI itself with

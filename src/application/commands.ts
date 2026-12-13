@@ -52,9 +52,15 @@ export type CommandDefinition = {
   description: string;
   run: (args?: string[]) => Promise<number>;
 };
-export type RunOptions = { signal?: AbortSignal; onOutput?: (chunk: string) => void };
+export type RunOptions = {
+  signal?: AbortSignal;
+  onOutput?: (chunk: string) => void;
+  /** The caller renders the terminal itself and keeps stdin open. */
+  ownsTerminalInput?: boolean;
+};
 const signalContext = new AsyncLocalStorage<AbortSignal | undefined>();
 const outputContext = new AsyncLocalStorage<RunOptions["onOutput"]>();
+const terminalContext = new AsyncLocalStorage<boolean>();
 
 function writeOutput(chunk: string, stream: NodeJS.WriteStream = process.stdout): void {
   const onOutput = outputContext.getStore();
@@ -64,6 +70,14 @@ function writeOutput(chunk: string, stream: NodeJS.WriteStream = process.stdout)
 
 function currentSignal(): AbortSignal | undefined {
   return signalContext.getStore();
+}
+
+/**
+ * The interactive workspace owns the terminal input; a plain CLI invocation
+ * must leave stdin paused so the process can exit after a prompt.
+ */
+function hostOwnsTerminalInput(): boolean {
+  return terminalContext.getStore() === true;
 }
 
 function throwIfAborted(): void {
@@ -171,16 +185,20 @@ async function confirm(question: string): Promise<boolean> {
   const readline = createInterface({ input: process.stdin, output: process.stdout });
   return new Promise((resolve, reject) => {
     const wasRaw = process.stdin.isRaw;
-    const abort = (): void => {
+    const restore = (): void => {
       readline.close();
       if (wasRaw) process.stdin.setRawMode?.(true);
+      // readline pauses stdin when it closes; the workspace needs it flowing.
+      if (hostOwnsTerminalInput()) process.stdin.resume();
+    };
+    const abort = (): void => {
+      restore();
       reject(new Error("Operation cancelled."));
     };
     currentSignal()?.addEventListener("abort", abort, { once: true });
     readline.question(`${question} [y/N] `, (answer) => {
       currentSignal()?.removeEventListener("abort", abort);
-      readline.close();
-      if (wasRaw) process.stdin.setRawMode?.(true);
+      restore();
       resolve(/^y(es)?$/i.test(answer.trim()));
     });
   });
@@ -191,24 +209,41 @@ function requireTarget(): void {
     throw new Error("RDC supports Linux x86-64 (linux-x64).");
 }
 
+/**
+ * Read a value without echoing it.
+ *
+ * The prompt is fail-closed: a cancellation never resolves with the partial
+ * input, and the terminal keeps the mode and flow state it had before the
+ * prompt, so the workspace input still works afterwards.
+ */
 async function readHidden(prompt: string): Promise<string> {
   if (!process.stdin.isTTY)
     throw new Error("Use RDC_API_KEY or CONTROL_PLANE_API_KEY in non-interactive mode.");
   process.stderr.write(prompt);
+  const wasRaw = process.stdin.isRaw === true;
   process.stdin.setRawMode?.(true);
   process.stdin.resume();
   return new Promise((resolve, reject) => {
     let value = "";
-    const finish = (): void => {
+    let settled = false;
+    const restore = (): void => {
       currentSignal()?.removeEventListener("abort", abort);
-      process.stdin.setRawMode?.(false);
-      process.stdin.pause();
       process.stdin.off("data", onData);
+      process.stdin.setRawMode?.(wasRaw);
+      if (hostOwnsTerminalInput()) process.stdin.resume();
+      else process.stdin.pause();
       process.stderr.write("\n");
+    };
+    const finish = (): void => {
+      if (settled) return;
+      settled = true;
+      restore();
       resolve(value);
     };
     const abort = (): void => {
-      finish();
+      if (settled) return;
+      settled = true;
+      restore();
       reject(new Error("Operation cancelled."));
     };
     const onData = (chunk: Buffer): void => {
@@ -217,10 +252,22 @@ async function readHidden(prompt: string): Promise<string> {
           abort();
           return;
         }
+        if (character === "\u0004") {
+          if (value.length === 0) {
+            abort();
+            return;
+          }
+          continue;
+        }
         if (character === "\r" || character === "\n") {
           finish();
           return;
         }
+        if (character === "\u007f" || character === "\b") {
+          value = Array.from(value).slice(0, -1).join("");
+          continue;
+        }
+        if (character < " ") continue;
         value += character;
       }
     };
@@ -1008,6 +1055,8 @@ export async function runCommand(
   const command = resolveCommand(input);
   if (!command) throw new Error(`Unknown command: ${input}. Run /help to list commands.`);
   return signalContext.run(options.signal, () =>
-    outputContext.run(options.onOutput, () => command.run(args)),
+    outputContext.run(options.onOutput, () =>
+      terminalContext.run(options.ownsTerminalInput === true, () => command.run(args)),
+    ),
   );
 }
