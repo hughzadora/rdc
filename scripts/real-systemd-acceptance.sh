@@ -9,7 +9,9 @@
 # checkout's scripts/upgrade-rdc.sh), RDC_TEST_USER (default rdcacc).
 # RDC_RELEASE_VERSION is the candidate installed first (default 0.0.1);
 # RDC_UPGRADE_VERSION is the fixture version upgraded to (default 0.0.2) and
-# must match RDC_VERSION_FIXTURE's package.json.
+# must match RDC_VERSION_FIXTURE's package.json. RDC_ACCEPTANCE_ROOT locates the
+# default fixture path and the runtime directory placed on PATH (default
+# /tmp/rdc-acceptance-artifacts).
 # Never touches the invoking user's ~/.rdc, configuration or service.
 
 set -euo pipefail
