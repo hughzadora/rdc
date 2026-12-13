@@ -77,11 +77,12 @@ describe("platform service adapter", () => {
       },
     });
     try {
-      adapter.write("profile", "/opt/tunnel client");
+      adapter.write("profile", "/opt/tunnel client", "1.2.3");
       const service = readFileSync(servicePath, "utf8");
       expect(service).toContain("\nWorkingDirectory=%h\n");
       expect(service).toContain('"/opt/rdc path/bin/rdc"');
       expect(service).toContain('Environment=RDC_TUNNEL_CLIENT="/opt/tunnel client"');
+      expect(service).toContain('Environment=RDC_SERVICE_VERSION="1.2.3"');
       expect(await adapter.action("start")).toBe(0);
       expect(await adapter.reload()).toBe(0);
       expect(calls.join("\n")).toContain("systemctl --user start rdc.service");

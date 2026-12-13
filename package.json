@@ -35,7 +35,7 @@
     "format": "oxfmt .",
     "format:check": "oxfmt --check .",
     "test": "bun test",
-    "test:pty": "python3 tests/workspace_pty.py . && python3 tests/setup_rollback_pty.py . && python3 tests/tunnel_client_pty.py . && python3 tests/uninstall_rollback_pty.py . && python3 tests/credential_pty.py .",
+    "test:pty": "python3 tests/workspace_pty.py . && python3 tests/setup_rollback_pty.py . && python3 tests/tunnel_client_pty.py . && python3 tests/uninstall_rollback_pty.py . && python3 tests/credential_pty.py . && bun run test:version",
     "ci": "bun run check",
     "check": "bun run format:check && bun run lint && bun run typecheck && bun run build && bun test && bun run test:pty && bun run check:architecture && bun run check:unused && bun run check:quality && bun run check:readme && bun run check:deps && bun run check:package && bun run check:hygiene",
     "check:package": "bun scripts/verify-package.ts",
@@ -47,7 +47,8 @@
     "readme:build": "rill-compiler build --config rill-compiler.json",
     "check:deps": "bun scripts/audit.ts",
     "hooks:install": "lefthook install",
-    "hooks:uninstall": "lefthook uninstall"
+    "hooks:uninstall": "lefthook uninstall",
+    "test:version": "bun scripts/build-version-fixture.ts 0.0.2 .test-version-fixture && python3 tests/version_pty.py . .test-version-fixture"
   },
   "dependencies": {
     "@wonderwhy-er/desktop-commander": "0.3.5",

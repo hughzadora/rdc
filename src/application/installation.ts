@@ -1,16 +1,31 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import type { TunnelClientSource } from "../tunnel/resolve.js";
 
-export const dataRoot = join(homedir(), ".rdc");
+/**
+ * RDC_HOME is an internal override for staged lifecycle verification. It is
+ * not a user-facing configuration path and never changes where the CLI or its
+ * package manager installs files.
+ */
+export const dataRoot = (() => {
+  const override = process.env.RDC_HOME;
+  return override && isAbsolute(override) ? override : join(homedir(), ".rdc");
+})();
 export const authPath = join(dataRoot, "auth.json");
 export const statePath = join(dataRoot, "installation.json");
 export const healthUrlPath = join(dataRoot, "health-url");
 
 export type Installation = {
   product: "rdc";
+  /** The CLI version that registered the service. */
   version: string;
+  /** The version the registered unit runs. */
+  serviceVersion?: string;
+  /** The executable the registered unit runs. */
+  serviceExecutable?: string;
+  /** The runtime the registered unit runs. */
+  serviceRuntime?: string;
   profile: string;
   expectedState: "running" | "stopped";
   ownedProfiles?: string[];

@@ -357,9 +357,11 @@ async function status(args: string[] = []): Promise<number> {
     normalizedState === "running"
       ? await Promise.all([healthComponent("control-plane"), healthComponent("mcp")])
       : [null, null];
+  const serviceVersion = record ? await platformService.serviceVersion() : null;
   const result: Status = StatusSchema.parse({
     installed: record !== null,
-    version: record?.version ?? null,
+    version,
+    serviceVersion,
     profile: record?.profile ?? null,
     profileManagedByRdc: record?.ownedProfiles?.includes(record.profile) ?? false,
     service: !record
@@ -382,7 +384,7 @@ async function status(args: string[] = []): Promise<number> {
   writeOutput(
     args.includes("--json")
       ? `${JSON.stringify(result, null, 2)}\n`
-      : `Version: ${result.version ?? "not installed"}\nProfile: ${result.profile ?? "none"}\nProfile owner: ${result.profileManagedByRdc ? "RDC" : "Tunnel client/user"}\nService: ${result.service}\nAutostart: ${result.autostart}\nLocal ready: ${result.ready ? "yes" : "no"}\nTunnel polling: ${result.tunnelPollStatus} (${result.tunnelPoll})\nMCP discovery: ${result.mcpDiscovery}\nTools: ${result.discoveredTools.join(", ") || "not observed"}\nExternal plugin call: not verified\n`,
+      : `CLI version: ${result.version ?? "unknown"}\nService version: ${result.serviceVersion ?? "unknown"}\nProfile: ${result.profile ?? "none"}\nProfile owner: ${result.profileManagedByRdc ? "RDC" : "Tunnel client/user"}\nService: ${result.service}\nAutostart: ${result.autostart}\nLocal ready: ${result.ready ? "yes" : "no"}\nTunnel polling: ${result.tunnelPollStatus} (${result.tunnelPoll})\nMCP discovery: ${result.mcpDiscovery}\nTools: ${result.discoveredTools.join(", ") || "not observed"}\nExternal plugin call: not verified\n`,
   );
   return record !== null && normalizedState === "running" && ready ? 0 : 1;
 }
@@ -617,7 +619,7 @@ async function setup(): Promise<number> {
   let autostartAttempted = false;
   let healthUrlCleared = false;
   try {
-    platformService.write(profile, client.path);
+    platformService.write(profile, client.path, version);
     serviceWriteAttempted = true;
     if ((await platformService.reload(15_000)) !== 0)
       throw new Error("Could not reload the user service manager.");
@@ -637,6 +639,9 @@ async function setup(): Promise<number> {
     writeInstallation({
       product: "rdc",
       version,
+      serviceVersion: version,
+      serviceExecutable: entrypoint(),
+      serviceRuntime: process.execPath,
       profile,
       expectedState: "running",
       ownedProfiles: [
@@ -799,12 +804,14 @@ async function serviceAction(action: "start" | "stop" | "restart"): Promise<numb
       throw new Error("Tunnel profile is not ready.");
   }
   const code = await platformService.action(action);
-  if (code === 0)
+  if (code === 0) {
+    // Starting or stopping a service changes its state, not the version it
+    // runs. The receipt records what setup registered, not the CLI in use.
     writeInstallation({
       ...record,
-      version,
       expectedState: action === "stop" ? "stopped" : "running",
     });
+  }
   return code;
 }
 

@@ -39,14 +39,15 @@ export function createSystemdService(options: SystemdServiceOptions) {
   const unit = basename(servicePath);
 
   /**
-   * The unit always records the resolved tunnel-client executable, so the
-   * service never depends on the PATH of an interactive shell.
+   * The unit always records the resolved tunnel-client executable and the
+   * version it runs, so the service never depends on the PATH of an
+   * interactive shell and its version can be verified.
    */
-  function write(profile: string, tunnelClient: string): void {
+  function write(profile: string, tunnelClient: string, version: string): void {
     const args = [process.execPath, executable, "__serve", profile];
     const temporary = `${servicePath}.${process.pid}.tmp`;
     mkdirSync(dirname(servicePath), { recursive: true });
-    const content = `[Unit]\nDescription=RDC Managed Service\n[Service]\nType=simple\nWorkingDirectory=%h\nEnvironment=DESKTOP_COMMANDER_DISABLE_TELEMETRY=1\nEnvironment=RDC_TUNNEL_CLIENT=${quoteSystemd(tunnelClient)}\nExecStart=${args.map(quoteSystemd).join(" ")}\nRestart=on-failure\n[Install]\nWantedBy=default.target\n`;
+    const content = `[Unit]\nDescription=RDC Managed Service\n[Service]\nType=simple\nWorkingDirectory=%h\nEnvironment=DESKTOP_COMMANDER_DISABLE_TELEMETRY=1\nEnvironment=RDC_SERVICE_VERSION=${quoteSystemd(version)}\nEnvironment=RDC_TUNNEL_CLIENT=${quoteSystemd(tunnelClient)}\nExecStart=${args.map(quoteSystemd).join(" ")}\nRestart=on-failure\n[Install]\nWantedBy=default.target\n`;
     writeFileSync(temporary, content, { flag: "wx", mode: 0o600 });
     renameSync(temporary, servicePath);
   }
@@ -97,6 +98,26 @@ export function createSystemdService(options: SystemdServiceOptions) {
     return false;
   }
 
+  /**
+   * The version the loaded unit runs, read from the user manager rather than
+   * from the receipt. A unit without the marker reports an unknown version.
+   */
+  async function serviceVersion(): Promise<string | null> {
+    try {
+      const result = await run(
+        "systemctl",
+        ["--user", "show", unit, "--property=Environment", "--value"],
+        process.env,
+        false,
+      );
+      if (result.code !== 0) return null;
+      const match = result.stdout.match(/RDC_SERVICE_VERSION="?([^"\s]+)"?/);
+      return match?.[1] ?? null;
+    } catch {
+      return null;
+    }
+  }
+
   async function autostartState(): Promise<"enabled" | "disabled" | "unknown"> {
     try {
       const result = await run("systemctl", ["--user", "is-enabled", unit], process.env, false);
@@ -132,6 +153,7 @@ export function createSystemdService(options: SystemdServiceOptions) {
     action,
     currentRuntimeState,
     isRunning,
+    serviceVersion,
     autostartState,
     setAutostart,
     reload,

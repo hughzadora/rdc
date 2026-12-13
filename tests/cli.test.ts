@@ -85,7 +85,7 @@ describe("CLI contract", () => {
       };
       expect(value).toMatchObject({
         installed: true,
-        version: "0.2.5",
+        version: "0.0.1",
         profile: "existing-profile",
         service: "failed",
         ready: false,
@@ -195,6 +195,7 @@ describe("CLI contract", () => {
       expect(readFileSync(calls, "utf8").trim().split("\n")).toEqual([
         "show",
         "is-active",
+        "show",
         "is-enabled",
       ]);
     } finally {

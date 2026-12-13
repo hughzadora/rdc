@@ -117,7 +117,8 @@ with tempfile.TemporaryDirectory(prefix="rdc-workspace-pty-") as home:
         status_start = len(output)
         type_text("/status")
         send(b"\r")
-        wait_for(b"Version: not installed")
+        wait_for(b"CLI version: 0.0.1")
+        wait_for(b"Service version: unknown")
         wait_for(b"/status finished with exit status 1")
         if b"Service: not-installed" not in output[status_start:]:
             raise AssertionError("/status result body was not visible in the TUI")

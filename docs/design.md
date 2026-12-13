@@ -64,6 +64,17 @@ The Linux-only build carries no historical receipt or installer compatibility
 layer. Existing tags and release artifacts provide version rollback; removing
 code does not remove a user's stored configuration, credentials, or profiles.
 
+`rdc status` distinguishes the selected CLI version from the version the
+registered service runs. The selected version comes from the CLI binary; the
+service version is read from the loaded unit's environment marker and is
+`null` (unknown) when the unit predates the marker or the manager cannot be
+queried. Starting or stopping a service never rewrites the recorded service
+version. `scripts/upgrade-rdc.sh` stages the new unit, validates its version
+and tunnel client, keeps the prior unit and receipt, reloads the manager, and
+only commits the new receipt after the service is locally ready. Rollback
+restores the prior unit, receipt, autostart state, and running state before the
+prior entry point is removed.
+
 ## Tunnel and storage
 
 Setup uses official Tunnel operations for profile listing, initialization, and
