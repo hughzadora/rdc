@@ -140,6 +140,21 @@ grep -qi 'enabled' "$work/autostart.out" || fail 'autostart not enabled'
 as_user "$cli autostart disable" >/dev/null 2>&1 || fail 'autostart disable'
 log "stop/start/restart/status/autostart passed"
 
+log "== Card 3b: autostart in a new user session =="
+as_user "$cli autostart enable" >/dev/null 2>&1 || fail 'autostart enable'
+loginctl terminate-user "$user_name" >/dev/null 2>&1 || fail 'terminate the user session'
+started=false
+for _ in $(seq 1 30); do
+  if as_user "systemctl --user is-active remote-commander.service" 2>/dev/null | grep -q '^active$'; then
+    started=true
+    break
+  fi
+  sleep 1
+done
+$started || fail 'service did not start in a new user session'
+as_user "systemctl --user is-active remote-commander.service" | grep -q '^active$' || fail 'service not active after new session'
+log "enabled service started with a new user session"
+
 log "== Card 4: journal read and follow cancellation =="
 as_user "$cli log --no-follow --lines 5" > "$work/log.out" 2>&1 || { cat "$work/log.out"; fail 'journal read'; }
 set +e
