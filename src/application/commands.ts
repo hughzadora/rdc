@@ -18,6 +18,7 @@ import { installLinuxTunnelClient } from "../tunnel/installer.js";
 import { resolveTunnelClient, type TunnelClient } from "../tunnel/resolve.js";
 import { StatusSchema, ProfileNameSchema, type Status } from "../contracts/status.js";
 import { readAuth, removeAuth, writeAuth } from "../storage/auth.js";
+import { compensate } from "./compensation.js";
 import {
   authPath,
   dataRoot,
@@ -36,6 +37,8 @@ type CommandName =
   | "status"
   | "doctor"
   | "setup"
+  | "upgrade"
+  | "rollback"
   | "start"
   | "stop"
   | "restart"
@@ -811,27 +814,6 @@ async function setAutostart(enabled: boolean): Promise<number> {
   return platformService.setAutostart(enabled);
 }
 
-type Compensation = { label: string; run: () => Promise<boolean> };
-
-/**
- * Run bounded compensations in order and report exactly what was restored.
- * A failed compensation is never reported as a successful restore.
- */
-async function compensate(
-  steps: Compensation[],
-): Promise<{ restored: string[]; errors: unknown[] }> {
-  const restored: string[] = [];
-  const errors: unknown[] = [];
-  for (const step of steps) {
-    try {
-      if (await step.run()) restored.push(step.label);
-    } catch (error) {
-      errors.push(error);
-    }
-  }
-  return { restored, errors };
-}
-
 async function serviceAction(action: "start" | "stop" | "restart"): Promise<number> {
   requireTarget();
   const record = readInstallation();
@@ -1046,6 +1028,16 @@ const commands: CommandDefinition[] = [
   { name: "status", description: "Show service and readiness", run: status },
   { name: "doctor", description: "Check local dependencies", run: doctor },
   { name: "setup", description: "Configure the local RDC service", run: setup },
+  {
+    name: "upgrade",
+    description: "Upgrade the RDC service to this CLI version",
+    run: async () => (await import("./upgrade.js")).upgrade(),
+  },
+  {
+    name: "rollback",
+    description: "Restore the previous verified RDC service",
+    run: async () => (await import("./upgrade.js")).rollback(),
+  },
   { name: "start", description: "Start the local service", run: () => serviceAction("start") },
   { name: "stop", description: "Stop the local service", run: () => serviceAction("stop") },
   {
