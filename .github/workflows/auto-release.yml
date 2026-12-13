@@ -148,19 +148,24 @@ jobs:
                 file.filename.startsWith('src/') || file.previous_filename?.startsWith('src/'),
               );
               if (!touchesSource) continue;
+              // Release the verified tip of main, not the PR's own merge commit.
+              // A release-triggering src change is often followed by non-src
+              // fixes (tests, scripts, manifests) that the assets must contain;
+              // building the PR tree would drop them and can ship a tree whose
+              // gate never passed. main HEAD is what CI verified most recently.
               const runs = await github.paginate(github.rest.actions.listWorkflowRunsForRepo, {
-                owner, repo, head_sha: sha, per_page: 100,
+                owner, repo, head_sha: mainSha, per_page: 100,
               });
               const successfulRun = runs.find(run => run.name === 'RDC CI' && run.event === 'push' &&
                 run.head_branch === 'main' && run.conclusion === 'success');
               if (!successfulRun) {
-                core.info(`PR #${pr.number} has no successful RDC CI for ${sha}; checking later source commits for an integrated, verified candidate.`);
+                core.info(`main HEAD ${mainSha} has no successful RDC CI; waiting before releasing PR #${pr.number}.`);
                 continue;
               }
               core.setOutput('action', 'prepare');
-              core.setOutput('target_sha', sha);
+              core.setOutput('target_sha', mainSha);
               core.setOutput('ci_run_id', String(successfulRun.id));
-              core.info(`Queued PR #${pr.number} is the earliest source change covered by a successful CI at ${sha}.`);
+              core.info(`Queued PR #${pr.number} is the earliest source change awaiting release; building verified main HEAD ${mainSha}.`);
               return;
             }
             core.setOutput('action', 'none');
