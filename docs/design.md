@@ -54,7 +54,14 @@ code does not remove a user's stored configuration, credentials, or profiles.
 
 Setup uses official Tunnel operations for profile listing, initialization, and
 doctor. Linux can download the official x86-64 client and check the archive
-against the upstream checksum manifest. RDC stores the runtime key in
+against the upstream checksum manifest. One resolution contract selects the
+Tunnel client for every entry point: an explicitly configured client, then the
+executable persisted by a previous setup, then an RDC-managed client, then a
+client found on PATH. The resolved executable is always an absolute path, and
+setup records it in the installation receipt and in the systemd unit, so the
+service never depends on the PATH of an interactive shell. A failed download or
+verification leaves the previously selected client in place. RDC stores the
+runtime key in
 `~/.rdc/auth.json` (`0600` under a `0700` directory) and passes it to Tunnel
 doctor and run as `CONTROL_PLANE_API_KEY`, not in the service definition or
 profile. The key is not encrypted and should stay separate from GitHub

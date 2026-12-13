@@ -54,14 +54,13 @@ describe("platform service adapter", () => {
     const adapter = createSystemdService({
       servicePath,
       executable: "/opt/rdc path/bin/rdc",
-      tunnelClient: "/opt/tunnel client",
       run: async (command, args) => {
         calls.push(`${command} ${args.join(" ")}`);
         return { code: 0, stdout: "" };
       },
     });
     try {
-      adapter.write("profile");
+      adapter.write("profile", "/opt/tunnel client");
       const service = readFileSync(servicePath, "utf8");
       expect(service).toContain("\nWorkingDirectory=%h\n");
       expect(service).toContain('"/opt/rdc path/bin/rdc"');

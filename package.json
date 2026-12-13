@@ -35,7 +35,7 @@
     "format": "oxfmt .",
     "format:check": "oxfmt --check .",
     "test": "bun test",
-    "test:pty": "python3 tests/workspace_pty.py . && python3 tests/setup_rollback_pty.py .",
+    "test:pty": "python3 tests/workspace_pty.py . && python3 tests/setup_rollback_pty.py . && python3 tests/tunnel_client_pty.py .",
     "ci": "bun run check",
     "check": "bun run format:check && bun run lint && bun run typecheck && bun run build && bun test && bun run test:pty && bun run check:architecture && bun run check:unused && bun run check:quality && bun run check:readme && bun run check:deps && bun run check:package && bun run check:hygiene",
     "check:package": "bun scripts/verify-package.ts",

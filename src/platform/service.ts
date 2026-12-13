@@ -15,7 +15,6 @@ type Run = (
 type SystemdServiceOptions = {
   servicePath: string;
   executable: string;
-  tunnelClient?: string;
   run: Run;
 };
 
@@ -29,14 +28,18 @@ function quoteSystemd(value: string): string {
 }
 
 export function createSystemdService(options: SystemdServiceOptions) {
-  const { servicePath, executable, tunnelClient, run } = options;
+  const { servicePath, executable, run } = options;
   const unit = basename(servicePath);
 
-  function write(profile: string): void {
+  /**
+   * The unit always records the resolved tunnel-client executable, so the
+   * service never depends on the PATH of an interactive shell.
+   */
+  function write(profile: string, tunnelClient: string): void {
     const args = [process.execPath, executable, "__serve", profile];
     const temporary = `${servicePath}.${process.pid}.tmp`;
     mkdirSync(dirname(servicePath), { recursive: true });
-    const content = `[Unit]\nDescription=RDC Managed Service\n[Service]\nType=simple\nWorkingDirectory=%h\nEnvironment=DESKTOP_COMMANDER_DISABLE_TELEMETRY=1\n${tunnelClient ? `Environment=RDC_TUNNEL_CLIENT=${quoteSystemd(tunnelClient)}\n` : ""}ExecStart=${args.map(quoteSystemd).join(" ")}\nRestart=on-failure\n[Install]\nWantedBy=default.target\n`;
+    const content = `[Unit]\nDescription=RDC Managed Service\n[Service]\nType=simple\nWorkingDirectory=%h\nEnvironment=DESKTOP_COMMANDER_DISABLE_TELEMETRY=1\nEnvironment=RDC_TUNNEL_CLIENT=${quoteSystemd(tunnelClient)}\nExecStart=${args.map(quoteSystemd).join(" ")}\nRestart=on-failure\n[Install]\nWantedBy=default.target\n`;
     writeFileSync(temporary, content, { flag: "wx", mode: 0o600 });
     renameSync(temporary, servicePath);
   }
