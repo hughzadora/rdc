@@ -4,7 +4,7 @@
 <div align="center">
   <h1>RDC — Remote Commander</h1>
   <p><strong>Self-hosted Desktop Commander over OpenAI Secure MCP Tunnel</strong></p>
-  <p><a href="https://github.com/hughzadora/rdc/releases"><img src="https://img.shields.io/badge/version-0.0.1-blue" alt="Version 0.0.1 from the declared version source" /></a> <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License MIT" /></a> <a href="https://github.com/hughzadora/rdc/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/hughzadora/rdc/release.yml?label=release+workflow" alt="Release workflow status for hughzadora/rdc" /></a> <a href="#getting-started"><img src="https://img.shields.io/badge/OS-Linux-blue" alt="Operating systems: Linux" /></a></p>
+  <p><a href="https://github.com/hughzadora/rdc/releases"><img src="https://img.shields.io/badge/version-0.0.3-blue" alt="Version 0.0.3 from the declared version source" /></a> <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License MIT" /></a> <a href="https://github.com/hughzadora/rdc/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/hughzadora/rdc/release.yml?label=release+workflow" alt="Release workflow status for hughzadora/rdc" /></a> <a href="#getting-started"><img src="https://img.shields.io/badge/OS-Linux-blue" alt="Operating systems: Linux" /></a></p>
   <p><a href="https://github.com/hughzadora/rdc/issues">Report a bug or request a feature</a></p>
 </div>
 
@@ -18,14 +18,14 @@ RDC runs the official Desktop Commander MCP server through OpenAI Secure MCP Tun
 
 ## Getting Started
 
-RDC is available as a Linux x86-64 GitHub Release. Install version 0.0.1 with `mise use -g github:hughzadora/rdc@0.0.1`; managed services require a working systemd user manager. Do not install RDC from a source checkout.
+RDC is available as a Linux x86-64 GitHub Release. Install version 0.0.3 with `mise use -g github:hughzadora/rdc@0.0.3`; managed services require a working systemd user manager. Do not install RDC from a source checkout.
 
 The shell CLI is the main path and runs without a TTY. Export the Tunnel runtime key as `RDC_API_KEY`, then run `rdc setup --yes` to check the Tunnel client, reuse or create a profile, and register the RDC user service. Use `--profile=<name>` and `--tunnel-id=<id>` to answer profile questions. `--yes` also enables autostart unless `--no-autostart` is given. `rdc setup` without `--yes` asks for confirmation when a TTY is available. If the Tunnel client is missing, RDC downloads the official Linux x86-64 client and verifies its checksum.
 
 RDC stores the Tunnel runtime key in `~/.rdc/auth.json` with restrictive permissions. Keep it separate from GitHub authentication and OpenAI administrative credentials. The service runs with your local account's permissions.
 
 ```sh
-mise use -g github:hughzadora/rdc@0.0.1
+mise use -g github:hughzadora/rdc@0.0.3
 ```
 
 ## Usage
