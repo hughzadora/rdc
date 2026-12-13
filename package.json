@@ -17,6 +17,7 @@
   "files": [
     "dist",
     "bin",
+    "patches",
     "THIRD_PARTY_NOTICES.md",
     "LICENSE",
     "README.md"
@@ -73,5 +74,8 @@
   },
   "engines": {
     "node": ">=26.0.0"
+  },
+  "patchedDependencies": {
+    "rill-compiler@https://github.com/hughzadora/rill-framework/releases/download/v0.5.1/rill-compiler-0.5.1.tgz": "patches/rill-compiler@https%3A%2F%2Fgithub.com%2Fhughzadora%2Frill-framework%2Freleases%2Fdownload%2Fv0.5.1%2Frill-compiler-0.5.1.tgz.patch"
   }
 }

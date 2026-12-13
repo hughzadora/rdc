@@ -6,6 +6,11 @@ import { join } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 
 const cli = join(import.meta.dir, "..", "dist", "bin", "rdc.js");
+// The release workflow bumps package.json before it runs the suite, so the
+// expected version must come from the manifest, not a literal.
+const { version } = JSON.parse(
+  readFileSync(join(import.meta.dir, "..", "package.json"), "utf8"),
+) as { version: string };
 
 function writeTunnelFixture(dir: string, profiles: string): string {
   const tunnel = join(dir, "tunnel-client");
@@ -165,7 +170,7 @@ describe("CLI contract", () => {
       };
       expect(value).toMatchObject({
         installed: true,
-        version: "0.0.1",
+        version,
         profile: "existing-profile",
         service: "failed",
         ready: false,
@@ -598,7 +603,7 @@ setInterval(() => {}, 1000);
         "utf8",
       );
       expect(unit).toContain(`RDC_TUNNEL_CLIENT="${tunnel}"`);
-      expect(unit).toContain('RDC_SERVICE_VERSION="0.0.1"');
+      expect(unit).toContain(`RDC_SERVICE_VERSION="${version}"`);
       const receipt = JSON.parse(readFileSync(join(dir, ".rdc", "installation.json"), "utf8")) as {
         autostart: boolean;
         tunnelClient: { path: string };
