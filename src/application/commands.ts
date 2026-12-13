@@ -61,6 +61,7 @@ export type RunOptions = {
 const signalContext = new AsyncLocalStorage<AbortSignal | undefined>();
 const outputContext = new AsyncLocalStorage<RunOptions["onOutput"]>();
 const terminalContext = new AsyncLocalStorage<boolean>();
+const nonInteractiveContext = new AsyncLocalStorage<boolean>();
 
 function writeOutput(chunk: string, stream: NodeJS.WriteStream = process.stdout): void {
   const onOutput = outputContext.getStore();
@@ -78,6 +79,18 @@ function currentSignal(): AbortSignal | undefined {
  */
 function hostOwnsTerminalInput(): boolean {
   return terminalContext.getStore() === true;
+}
+
+/**
+ * A shell invocation without a terminal is non-interactive: it must carry its
+ * answers as options and read credentials from the environment. A terminal, or
+ * the optional workspace, may still answer a prompt.
+ */
+function nonInteractive(): boolean {
+  return (
+    nonInteractiveContext.getStore() === true &&
+    !(process.stdin.isTTY === true && process.stdout.isTTY === true)
+  );
 }
 
 function throwIfAborted(): void {
@@ -179,9 +192,10 @@ function execute(
   });
 }
 
-async function confirm(question: string): Promise<boolean> {
+async function confirm(question: string, args: string[] = []): Promise<boolean> {
+  if (args.includes("--yes")) return true;
   if (!process.stdin.isTTY || !process.stdout.isTTY)
-    throw new Error(`Interactive confirmation required: ${question}`);
+    throw new Error(`Non-interactive confirmation required: ${question} Pass --yes.`);
   const readline = createInterface({ input: process.stdin, output: process.stdout });
   return new Promise((resolve, reject) => {
     const wasRaw = process.stdin.isRaw;
@@ -277,14 +291,15 @@ async function readHidden(prompt: string): Promise<string> {
 }
 
 async function login(args: string[] = []): Promise<number> {
-  const value =
-    args[0] ??
-    process.env.RDC_API_KEY ??
-    process.env.CONTROL_PLANE_API_KEY ??
-    (await readHidden("Tunnel runtime API key: "));
+  const positional = args.find((value) => !value.startsWith("--"));
+  const provided = positional ?? process.env.RDC_API_KEY ?? process.env.CONTROL_PLANE_API_KEY;
+  if (!provided && nonInteractive())
+    throw new Error("Set RDC_API_KEY in the environment before non-interactive login.");
+  const value = provided ?? (await readHidden("Tunnel runtime API key: "));
   throwIfAborted();
   if (!value.trim()) throw new Error("Tunnel runtime API key cannot be empty.");
-  if (readAuth(authPath) && !(await confirm("Replace the saved Tunnel runtime API key?"))) return 0;
+  if (readAuth(authPath) && !(await confirm("Replace the saved Tunnel runtime API key?", args)))
+    return 0;
   writeAuth(authPath, value);
   writeOutput(`Saved Tunnel runtime API key to ${authPath} (0600).\n`);
   return 0;
@@ -481,10 +496,14 @@ async function ensureTunnelClient(): Promise<TunnelClient> {
   return { source: "managed", path: installed };
 }
 
-async function setup(): Promise<number> {
+async function setup(args: string[] = []): Promise<number> {
   requireTarget();
   if (!readAuth(authPath)) {
-    const key = await readHidden("Tunnel runtime API key: ");
+    const key =
+      process.env.RDC_API_KEY ??
+      process.env.CONTROL_PLANE_API_KEY ??
+      (nonInteractive() ? undefined : await readHidden("Tunnel runtime API key: "));
+    if (!key) throw new Error("Set RDC_API_KEY in the environment before non-interactive setup.");
     throwIfAborted();
     writeAuth(authPath, key);
     writeOutput("Saved Tunnel runtime API key.\n");
@@ -504,10 +523,23 @@ async function setup(): Promise<number> {
   let initializedProfile: { path: string; inode: number; contents: Buffer } | undefined;
   let names = raw.map(profileName);
   if (names.length === 0) {
-    const profile = process.env.RDC_PROFILE ?? (await readHidden("New Tunnel profile name: "));
+    const profile =
+      args.find((value) => value.startsWith("--profile="))?.slice("--profile=".length) ??
+      process.env.RDC_PROFILE ??
+      (nonInteractive()
+        ? (() => {
+            throw new Error("Pass --profile=<name> for non-interactive setup.");
+          })()
+        : await readHidden("New Tunnel profile name: "));
     const parsed = ProfileNameSchema.safeParse(profile);
     if (!parsed.success) throw new Error("Tunnel profile name format is invalid.");
-    const tunnelId = await readHidden("Existing OpenAI Tunnel ID: ");
+    const tunnelId =
+      args.find((value) => value.startsWith("--tunnel-id="))?.slice("--tunnel-id=".length) ??
+      (nonInteractive()
+        ? (() => {
+            throw new Error("Pass --tunnel-id=<id> when creating a profile non-interactively.");
+          })()
+        : await readHidden("Existing OpenAI Tunnel ID: "));
     if (!/^tunnel_[A-Za-z0-9_-]+$/.test(tunnelId)) throw new Error("Tunnel ID format is invalid.");
     const profileDirectory =
       process.env.TUNNEL_CLIENT_PROFILE_DIR ?? join(configHome, "tunnel-client");
@@ -539,7 +571,7 @@ async function setup(): Promise<number> {
     };
   }
   const namesList = names;
-  const profile = namesList.length === 1 ? namesList[0]! : await chooseProfile(namesList);
+  const profile = namesList.length === 1 ? namesList[0]! : await chooseProfile(namesList, args);
   let checked: RunResult;
   try {
     checked = await execute(
@@ -562,6 +594,7 @@ async function setup(): Promise<number> {
   try {
     registrationConfirmed = await confirm(
       `Register and start the RDC user service using profile “${profile}”?`,
+      args,
     );
   } catch (error) {
     removeUnchangedProfile(initializedProfile);
@@ -573,7 +606,11 @@ async function setup(): Promise<number> {
   }
   let autostart: boolean;
   try {
-    autostart = await confirm("Start RDC with the user manager?");
+    autostart = args.includes("--autostart")
+      ? true
+      : args.includes("--no-autostart")
+        ? false
+        : await confirm("Start RDC with the user manager?", args);
   } catch (error) {
     removeUnchangedProfile(initializedProfile);
     throw error;
@@ -744,11 +781,15 @@ async function setup(): Promise<number> {
   return 0;
 }
 
-async function chooseProfile(names: string[]): Promise<string> {
-  if (!process.stdin.isTTY)
-    throw new Error("Set RDC_PROFILE when more than one Tunnel profile exists.");
-  const chosen = process.env.RDC_PROFILE;
+async function chooseProfile(names: string[], args: string[] = []): Promise<string> {
+  const chosen =
+    args.find((value) => value.startsWith("--profile="))?.slice("--profile=".length) ??
+    process.env.RDC_PROFILE;
   if (chosen && names.includes(chosen)) return chosen;
+  if (!process.stdin.isTTY || nonInteractive())
+    throw new Error(
+      "Set RDC_PROFILE or pass --profile=<name> when more than one Tunnel profile exists.",
+    );
   writeOutput(`Profiles: ${names.join(", ")}\n`);
   const answer = await readHidden("Tunnel profile name: ");
   if (!names.includes(answer)) throw new Error("Selected Tunnel profile does not exist.");
@@ -831,12 +872,13 @@ async function autostart(action: "enable" | "disable" | "status"): Promise<numbe
   return code;
 }
 
-async function uninstall(): Promise<number> {
+async function uninstall(args: string[] = []): Promise<number> {
   requireTarget();
   if (!readInstallation()) throw new Error("RDC is not set up.");
   if (
     !(await confirm(
       "Remove the RDC service and RDC-owned data? Reused or unowned Tunnel profiles and upstream configuration/history are preserved.",
+      args,
     ))
   )
     return 0;
@@ -919,12 +961,12 @@ async function uninstall(): Promise<number> {
   return 0;
 }
 
-async function logout(): Promise<number> {
+async function logout(args: string[] = []): Promise<number> {
   if (!readAuth(authPath)) {
     writeOutput("No Tunnel runtime API key is saved.\n");
     return 0;
   }
-  if (!(await confirm("Stop RDC and remove the saved runtime API key?"))) return 0;
+  if (!(await confirm("Stop RDC and remove the saved runtime API key?", args))) return 0;
   const installed = readInstallation();
   const priorAutostart = installed ? await autostartState() : "disabled";
   const priorState = installed ? await platformService.currentRuntimeState() : "absent";
@@ -1063,7 +1105,9 @@ export async function runCommand(
   if (!command) throw new Error(`Unknown command: ${input}. Run /help to list commands.`);
   return signalContext.run(options.signal, () =>
     outputContext.run(options.onOutput, () =>
-      terminalContext.run(options.ownsTerminalInput === true, () => command.run(args)),
+      terminalContext.run(options.ownsTerminalInput === true, () =>
+        nonInteractiveContext.run(options.ownsTerminalInput !== true, () => command.run(args)),
+      ),
     ),
   );
 }
