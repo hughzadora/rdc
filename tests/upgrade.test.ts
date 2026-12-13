@@ -132,33 +132,29 @@ function runCli(
 }
 
 describe("distributable upgrade lifecycle", () => {
-  test(
-    "refuses to replace a running service that is not ready",
-    { timeout: 30_000 },
-    async () => {
-      const home = mkdtempSync(join(tmpdir(), "rdc-upgrade-not-ready-"));
-      const { server, url } = await notReadyServer();
-      try {
-        const env = setupFixture(home, url, true);
-        const unitPath = join(home, ".config", "systemd", "user", "remote-commander.service");
-        const receiptPath = join(home, ".rdc", "installation.json");
-        const unitBefore = readFileSync(unitPath);
-        const receiptBefore = readFileSync(receiptPath);
-        const result = await runCli(["upgrade"], env);
-        expect(result.code).toBe(1);
-        expect(result.output).toContain("not ready; refusing to replace it");
-        expect(readFileSync(unitPath)).toEqual(unitBefore);
-        expect(readFileSync(receiptPath)).toEqual(receiptBefore);
-        expect(JSON.parse(readFileSync(join(home, "manager-state.json"), "utf8"))).toMatchObject({
-          active: true,
-          version: "0.0.2",
-        });
-      } finally {
-        server.close();
-        rmSync(home, { recursive: true, force: true });
-      }
-    },
-  );
+  test("refuses to replace a running service that is not ready", { timeout: 30_000 }, async () => {
+    const home = mkdtempSync(join(tmpdir(), "rdc-upgrade-not-ready-"));
+    const { server, url } = await notReadyServer();
+    try {
+      const env = setupFixture(home, url, true);
+      const unitPath = join(home, ".config", "systemd", "user", "remote-commander.service");
+      const receiptPath = join(home, ".rdc", "installation.json");
+      const unitBefore = readFileSync(unitPath);
+      const receiptBefore = readFileSync(receiptPath);
+      const result = await runCli(["upgrade"], env);
+      expect(result.code).toBe(1);
+      expect(result.output).toContain("not ready; refusing to replace it");
+      expect(readFileSync(unitPath)).toEqual(unitBefore);
+      expect(readFileSync(receiptPath)).toEqual(receiptBefore);
+      expect(JSON.parse(readFileSync(join(home, "manager-state.json"), "utf8"))).toMatchObject({
+        active: true,
+        version: "0.0.2",
+      });
+    } finally {
+      server.close();
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
   test(
     "restores a running v0.0.2 service when candidate restart fails",
     { timeout: 30_000 },
