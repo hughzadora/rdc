@@ -5,7 +5,7 @@ export const StatusSchema = z.object({
   version: z.string().nullable(),
   profile: z.string().nullable(),
   profileManagedByRdc: z.boolean(),
-  service: z.enum(["running", "stopped", "not-installed", "failed", "unknown"]),
+  service: z.enum(["running", "stopped", "not-installed", "failed", "absent", "unknown"]),
   autostart: z.enum(["enabled", "disabled", "unknown"]),
   ready: z.boolean(),
   tunnelPoll: z.string(),

@@ -39,12 +39,22 @@ The first public source release starts at version 0.0.1. Merging a pull request 
 
 `src/platform/service.ts` owns systemd unit generation, user-manager queries,
 and lifecycle actions. Its status probe distinguishes running, stopped, failed,
-and unknown. The unit invokes the runtime and RDC entry point resolved when
+absent, and unknown. A unit the user manager has never loaded is absent, and
+only an unreachable manager is unknown; unknown is the one state that forbids
+cleanup, because it cannot be proven safe. A known failed service is stopped
+and cleaned up like any other stopped service. The unit invokes the runtime and
+RDC entry point resolved when
 Setup runs. Keep that installation available until the service is reconfigured
 with `rdc setup`. On failure, Setup attempts bounded compensations in order, stops
 an attempted instance, restores the old service definition and runtime state,
 and reports incomplete recovery when a compensator fails. A restarted old
 service's newly published health address takes precedence over the snapshot.
+
+Uninstall and logout use the same bounded compensation. They record the prior
+unit definition, autostart state, and runtime state before changing anything,
+restore what a later failure left changed, and report exactly what was
+restored. Recoverable data is kept whenever the compensation is incomplete, and
+a restoration is never claimed without evidence.
 
 The Linux-only build carries no historical receipt or installer compatibility
 layer. Existing tags and release artifacts provide version rollback; removing
