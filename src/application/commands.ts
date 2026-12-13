@@ -599,70 +599,90 @@ async function setup(): Promise<number> {
       tunnelClient: { path: client.path, source: client.source },
     });
   } catch (error) {
-    const rollbackErrors: unknown[] = [];
-    const rollbackSteps: Array<() => Promise<void>> = [
-      async () => {
-        if (!serviceActionAttempted) return;
-        const stopped = await signalContext.run(undefined, () =>
-          platformService.action("stop", 5000),
-        );
-        if (stopped !== 0) throw new Error("Could not stop the attempted service instance.");
+    const { restored, errors } = await compensate([
+      {
+        label: "the stopped service instance",
+        run: async () => {
+          if (!serviceActionAttempted) return false;
+          const stopped = await signalContext.run(undefined, () =>
+            platformService.action("stop", 5000),
+          );
+          if (stopped !== 0) throw new Error("Could not stop the attempted service instance.");
+          return true;
+        },
       },
-      async () => {
-        if (!autostartAttempted) return;
-        const restored = await signalContext.run(undefined, () =>
-          platformService.setAutostart(previousAutostart === "enabled", 5000),
-        );
-        if (restored !== 0) throw new Error("Could not restore previous autostart state.");
+      {
+        label: "the previous autostart state",
+        run: async () => {
+          if (!autostartAttempted) return false;
+          const restored = await signalContext.run(undefined, () =>
+            platformService.setAutostart(previousAutostart === "enabled", 5000),
+          );
+          if (restored !== 0) throw new Error("Could not restore previous autostart state.");
+          return true;
+        },
       },
-      async () => {
-        if (!serviceWriteAttempted) return;
-        if (previousService) {
-          const temporary = `${servicePath}.${process.pid}.rollback.tmp`;
-          writeFileSync(temporary, previousService, { flag: "wx", mode: 0o600 });
-          renameSync(temporary, servicePath);
-        } else rmSync(servicePath, { force: true });
+      {
+        label: "the previous unit definition",
+        run: async () => {
+          if (!serviceWriteAttempted) return false;
+          if (previousService) {
+            const temporary = `${servicePath}.${process.pid}.rollback.tmp`;
+            writeFileSync(temporary, previousService, { flag: "wx", mode: 0o600 });
+            renameSync(temporary, servicePath);
+          } else rmSync(servicePath, { force: true });
+          return true;
+        },
       },
-      async () => {
-        if (!serviceWriteAttempted) return;
-        const restored = await signalContext.run(undefined, () => platformService.reload(5000));
-        if (restored !== 0) throw new Error("Could not restore systemd manager state.");
+      {
+        label: "the systemd manager state",
+        run: async () => {
+          if (!serviceWriteAttempted) return false;
+          const reloaded = await signalContext.run(undefined, () => platformService.reload(5000));
+          if (reloaded !== 0) throw new Error("Could not restore systemd manager state.");
+          return true;
+        },
       },
-      async () => {
-        if (!healthUrlCleared) return;
-        if (wasRunning) rmSync(healthUrlPath, { force: true });
-        else if (previousHealthUrl)
-          writeFileSync(healthUrlPath, previousHealthUrl, { mode: 0o600 });
-        else rmSync(healthUrlPath, { force: true });
+      {
+        label: "the previous health address",
+        run: async () => {
+          if (!healthUrlCleared) return false;
+          if (wasRunning) rmSync(healthUrlPath, { force: true });
+          else if (previousHealthUrl)
+            writeFileSync(healthUrlPath, previousHealthUrl, { mode: 0o600 });
+          else rmSync(healthUrlPath, { force: true });
+          return true;
+        },
       },
-      async () => {
-        if (!serviceActionAttempted || !wasRunning) return;
-        const restored = await signalContext.run(undefined, () =>
-          platformService.action("start", 5000),
-        );
-        if (restored !== 0) throw new Error("Could not restore previous running service state.");
+      {
+        label: "the previous running service state",
+        run: async () => {
+          if (!serviceActionAttempted || !wasRunning) return false;
+          const started = await signalContext.run(undefined, () =>
+            platformService.action("start", 5000),
+          );
+          if (started !== 0) throw new Error("Could not restore previous running service state.");
+          return true;
+        },
       },
-      async () => {
-        if (previousReceipt) writeFileSync(statePath, previousReceipt, { mode: 0o600 });
-        else rmSync(statePath, { force: true });
+      {
+        label: "the previous installation receipt",
+        run: async () => {
+          if (previousReceipt) writeFileSync(statePath, previousReceipt, { mode: 0o600 });
+          else rmSync(statePath, { force: true });
+          return true;
+        },
       },
-    ];
-    for (const step of rollbackSteps) {
-      try {
-        await step();
-      } catch (rollbackError) {
-        rollbackErrors.push(rollbackError);
-      }
-    }
+    ]);
     try {
       removeUnchangedProfile(initializedProfile);
     } catch (rollbackError) {
-      rollbackErrors.push(rollbackError);
+      errors.push(rollbackError);
     }
-    if (rollbackErrors.length > 0)
+    if (errors.length > 0)
       throw new AggregateError(
-        [error, ...rollbackErrors],
-        "Setup failed and rollback was incomplete; inspect RDC service state before retrying.",
+        [error, ...errors],
+        `Setup failed and rollback was incomplete; restored ${restored.join(", ") || "nothing"}. Inspect RDC service state before retrying.`,
       );
     throw error;
   }
@@ -683,14 +703,29 @@ async function chooseProfile(names: string[]): Promise<string> {
   return answer;
 }
 
-async function stopServiceSafely(): Promise<number> {
-  const running = await platformService.isRunning();
-  if (running === null) return 1;
-  return running ? platformService.action("stop") : 0;
-}
-
 async function setAutostart(enabled: boolean): Promise<number> {
   return platformService.setAutostart(enabled);
+}
+
+type Compensation = { label: string; run: () => Promise<boolean> };
+
+/**
+ * Run bounded compensations in order and report exactly what was restored.
+ * A failed compensation is never reported as a successful restore.
+ */
+async function compensate(
+  steps: Compensation[],
+): Promise<{ restored: string[]; errors: unknown[] }> {
+  const restored: string[] = [];
+  const errors: unknown[] = [];
+  for (const step of steps) {
+    try {
+      if (await step.run()) restored.push(step.label);
+    } catch (error) {
+      errors.push(error);
+    }
+  }
+  return { restored, errors };
 }
 
 async function serviceAction(action: "start" | "stop" | "restart"): Promise<number> {
@@ -751,21 +786,79 @@ async function uninstall(): Promise<number> {
     ))
   )
     return 0;
-  const stopped = await stopServiceSafely();
-  if (stopped !== 0) throw new Error("Could not stop RDC; no service data was removed.");
-  const disabled = await setAutostart(false);
-  if (disabled !== 0)
-    throw new Error("Could not disable RDC autostart; no service data was removed.");
-  const { rmSync } = await import("node:fs");
+  const priorAutostart = await autostartState();
+  if (priorAutostart === "unknown")
+    throw new Error(
+      "Could not determine the current autostart state; no service data was removed.",
+    );
+  const priorState = await platformService.currentRuntimeState();
+  if (priorState === "unknown")
+    throw new Error("Could not determine the current service state; no service data was removed.");
   const savedService = existsSync(servicePath) ? readFileSync(servicePath) : null;
-  rmSync(servicePath, { force: true });
-  const reloaded = await platformService.reload();
-  if (reloaded !== 0) {
-    if (savedService) writeFileSync(servicePath, savedService);
-    await platformService.reload(5000);
-    throw new Error("Could not reload the user service manager; service state was restored.");
+  let stopped = false;
+  let disabled = false;
+  let unitRemoved = false;
+  try {
+    if (priorState !== "absent") {
+      const code = await platformService.action("stop", 15_000);
+      if (code !== 0) throw new Error("Could not stop RDC; no service data was removed.");
+      stopped = true;
+    }
+    if ((await platformService.setAutostart(false, 15_000)) !== 0)
+      throw new Error("Could not disable RDC autostart; no service data was removed.");
+    disabled = true;
+    rmSync(servicePath, { force: true });
+    unitRemoved = true;
+    if ((await platformService.reload(15_000)) !== 0)
+      throw new Error("Could not reload the user service manager; no service data was removed.");
+    rmSync(dataRoot, { recursive: true, force: true });
+  } catch (error) {
+    const { restored, errors } = await compensate([
+      {
+        label: "the previous unit definition",
+        run: async () => {
+          if (!unitRemoved) return false;
+          if (savedService) {
+            const temporary = `${servicePath}.${process.pid}.rollback.tmp`;
+            writeFileSync(temporary, savedService, { flag: "wx", mode: 0o600 });
+            renameSync(temporary, servicePath);
+          } else rmSync(servicePath, { force: true });
+          if ((await platformService.reload(5000)) !== 0)
+            throw new Error("Could not restore the systemd manager state.");
+          return true;
+        },
+      },
+      {
+        label: "the previous autostart state",
+        run: async () => {
+          if (!disabled) return false;
+          if ((await platformService.setAutostart(priorAutostart === "enabled", 5000)) !== 0)
+            throw new Error("Could not restore the previous autostart state.");
+          return true;
+        },
+      },
+      {
+        label: "the previous running service state",
+        run: async () => {
+          if (!stopped) return false;
+          if ((await platformService.action("start", 5000)) !== 0)
+            throw new Error("Could not restore the previous running service state.");
+          return true;
+        },
+      },
+    ]);
+    if (errors.length > 0)
+      throw new AggregateError(
+        [error, ...errors],
+        `Uninstall failed and its rollback was incomplete; restored ${restored.join(", ") || "nothing"}. Inspect the RDC service state before retrying.`,
+      );
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(
+      restored.length > 0
+        ? `${message} Restored ${restored.join(", ")}.`
+        : `${message} No service data was changed.`,
+    );
   }
-  rmSync(dataRoot, { recursive: true, force: true });
   writeOutput(
     "RDC service and RDC-owned data removed. Tunnel profiles and upstream state were preserved.\n",
   );
@@ -778,11 +871,58 @@ async function logout(): Promise<number> {
     return 0;
   }
   if (!(await confirm("Stop RDC and remove the saved runtime API key?"))) return 0;
-  const stopped = readInstallation() ? await stopServiceSafely() : 0;
-  if (stopped !== 0) throw new Error("Could not stop RDC; the runtime API key was preserved.");
-  if (readInstallation() && (await setAutostart(false)) !== 0)
-    throw new Error("Could not disable RDC autostart; the runtime API key was preserved.");
-  removeAuth(authPath);
+  const installed = readInstallation();
+  const priorAutostart = installed ? await autostartState() : "disabled";
+  const priorState = installed ? await platformService.currentRuntimeState() : "absent";
+  if (installed && (priorState === "unknown" || priorAutostart === "unknown"))
+    throw new Error(
+      "Could not determine the current service state; the runtime API key was preserved.",
+    );
+  let stopped = false;
+  let disabled = false;
+  try {
+    if (installed) {
+      if (priorState !== "absent") {
+        const code = await platformService.action("stop", 15_000);
+        if (code !== 0) throw new Error("Could not stop RDC; the runtime API key was preserved.");
+        stopped = true;
+      }
+      if ((await platformService.setAutostart(false, 15_000)) !== 0)
+        throw new Error("Could not disable RDC autostart; the runtime API key was preserved.");
+      disabled = true;
+    }
+    removeAuth(authPath);
+  } catch (error) {
+    const { restored, errors } = await compensate([
+      {
+        label: "the previous autostart state",
+        run: async () => {
+          if (!disabled) return false;
+          if ((await platformService.setAutostart(priorAutostart === "enabled", 5000)) !== 0)
+            throw new Error("Could not restore the previous autostart state.");
+          return true;
+        },
+      },
+      {
+        label: "the previous running service state",
+        run: async () => {
+          if (!stopped) return false;
+          if ((await platformService.action("start", 5000)) !== 0)
+            throw new Error("Could not restore the previous running service state.");
+          return true;
+        },
+      },
+    ]);
+    const key = existsSync(authPath)
+      ? "The runtime API key was preserved."
+      : "The runtime API key could not be removed.";
+    if (errors.length > 0)
+      throw new AggregateError(
+        [error, ...errors],
+        `Logout failed and its rollback was incomplete; restored ${restored.join(", ") || "nothing"}. ${key}`,
+      );
+    throw error;
+  }
   writeOutput("Runtime API key removed. Tunnel profile and upstream state were preserved.\n");
   return 0;
 }

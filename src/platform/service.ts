@@ -3,7 +3,14 @@ import { basename, dirname } from "node:path";
 import { readServiceJournal } from "./journal.js";
 
 export type ServiceAction = "start" | "stop" | "restart";
-type RuntimeState = "running" | "stopped" | "failed" | "unknown";
+/**
+ * The service state contract.
+ *
+ * `absent` means the user manager does not know the unit, `unknown` means the
+ * manager could not be reached or the unit is in a transitional state. Only
+ * `unknown` forbids cleanup: it is the one state that cannot be proven safe.
+ */
+export type RuntimeState = "running" | "stopped" | "failed" | "absent" | "unknown";
 type Run = (
   command: string,
   args: string[],
@@ -48,7 +55,29 @@ export function createSystemdService(options: SystemdServiceOptions) {
     return (await run("systemctl", ["--user", action, unit], process.env, true, timeoutMs)).code;
   }
 
+  /**
+   * The load state tells an absent unit apart from a stopped one: `is-active`
+   * reports "inactive" for a unit the manager has never heard of.
+   */
+  async function loadState(): Promise<string | null> {
+    try {
+      const result = await run(
+        "systemctl",
+        ["--user", "show", unit, "--property=LoadState", "--value"],
+        process.env,
+        false,
+      );
+      if (result.code !== 0) return null;
+      return result.stdout.trim().split("\n")[0] ?? "";
+    } catch {
+      return null;
+    }
+  }
+
   async function currentRuntimeState(): Promise<RuntimeState> {
+    const load = await loadState();
+    if (load === null) return "unknown";
+    if (load === "not-found") return "absent";
     try {
       const result = await run("systemctl", ["--user", "is-active", unit], process.env, false);
       const state = result.stdout.trim().split("\n")[0];
@@ -63,7 +92,9 @@ export function createSystemdService(options: SystemdServiceOptions) {
 
   async function isRunning(): Promise<boolean | null> {
     const state = await currentRuntimeState();
-    return state === "running" ? true : state === "stopped" ? false : null;
+    if (state === "running") return true;
+    if (state === "unknown") return null;
+    return false;
   }
 
   async function autostartState(): Promise<"enabled" | "disabled" | "unknown"> {

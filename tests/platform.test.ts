@@ -5,8 +5,9 @@ import { join } from "node:path";
 import { createSystemdService } from "../src/platform/service.js";
 
 describe("platform service adapter", () => {
-  test("systemd distinguishes inactive, failed and unavailable states", async () => {
+  test("systemd distinguishes inactive, failed, absent and unavailable states", async () => {
     const dir = mkdtempSync(join(tmpdir(), "rdc-platform-systemd-"));
+    let load = "loaded";
     let output = "inactive\n";
     let failure = false;
     const adapter = createSystemdService({
@@ -14,6 +15,7 @@ describe("platform service adapter", () => {
       executable: "/opt/rdc/bin/rdc",
       run: async (_command, args) => {
         if (failure) throw new Error("manager unavailable");
+        if (args.includes("show")) return { code: 0, stdout: `${load}\n` };
         if (args.includes("is-active"))
           return { code: output === "active\n" ? 0 : 3, stdout: output };
         return { code: 0, stdout: "" };
@@ -24,13 +26,28 @@ describe("platform service adapter", () => {
       expect(await adapter.isRunning()).toBe(false);
       output = "failed\n";
       expect(await adapter.currentRuntimeState()).toBe("failed");
-      expect(await adapter.isRunning()).toBeNull();
+      // A known failed service is not running and can be stopped and cleaned up.
+      expect(await adapter.isRunning()).toBe(false);
+      load = "not-found";
+      expect(await adapter.currentRuntimeState()).toBe("absent");
+      expect(await adapter.isRunning()).toBe(false);
+      load = "loaded";
       failure = true;
       expect(await adapter.currentRuntimeState()).toBe("unknown");
       expect(await adapter.isRunning()).toBeNull();
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  test("treats an unreachable manager as unknown instead of a stopped service", async () => {
+    const adapter = createSystemdService({
+      servicePath: "/tmp/rdc.service",
+      executable: "/opt/rdc/bin/rdc",
+      run: async () => ({ code: 1, stdout: "" }),
+    });
+    expect(await adapter.currentRuntimeState()).toBe("unknown");
+    expect(await adapter.isRunning()).toBeNull();
   });
 
   test("normalizes one manager response without probing twice", async () => {

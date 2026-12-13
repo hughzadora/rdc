@@ -192,7 +192,11 @@ describe("CLI contract", () => {
         discoveredTools: ["read_file"],
       });
       expect(result.status).toBe(0);
-      expect(readFileSync(calls, "utf8").trim().split("\n")).toEqual(["is-active", "is-enabled"]);
+      expect(readFileSync(calls, "utf8").trim().split("\n")).toEqual([
+        "show",
+        "is-active",
+        "is-enabled",
+      ]);
     } finally {
       await new Promise<void>((resolve, reject) =>
         server.close((error) => (error ? reject(error) : resolve())),
