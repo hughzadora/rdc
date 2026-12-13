@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "reviewedAt": "2026-12-12",
+  "reviewedAt": "2026-12-13",
   "expiresAt": "2027-03-31",
-  "statement": "Known advisories in the pinned upstream Desktop Commander/MCP dependency closure. Not accepted risks: the candidate gate fails on any unlisted advisory and on expiry. Qualify an upstream upgrade before expiry.",
+  "statement": "Advisories disclosed by the repository lockfile. CI now audits the exact production closures of both Release artifacts and fails closed on any unlisted advisory, expiry, or malformed result. The four advisories reachable in both production closures are qualified below; the remaining entries appear only in the development closure or in HTTP transports RDC does not use, and are recorded for provenance. Qualify an upstream upgrade before expiry.",
   "advisories": [
     {
       "package": "@hono/node-server",
@@ -85,8 +85,8 @@
       "package": "glob",
       "advisory": "GHSA-c6wh-w8c3-cv3g",
       "severity": "moderate",
-      "status": "upstream-blocked",
-      "reason": "Blocked by @wonderwhy-er/desktop-commander and transitive archiver pins; requires upstream qualification."
+      "status": "reachable-production",
+      "reason": "Reachable in both production closures through Desktop Commander glob. Moderate: an absolute ignore pattern with braces can be bypassed. RDC passes no user-controlled glob patterns; blocked upstream by desktop-commander glob pin."
     },
     {
       "package": "hono",
@@ -162,15 +162,15 @@
       "package": "unzipper",
       "advisory": "GHSA-2756-j7rr-9464",
       "severity": "high",
-      "status": "upstream-blocked",
-      "reason": "Transitive through exceljs in Desktop Commander; blocked by upstream pins."
+      "status": "reachable-production",
+      "reason": "Reachable in both production closures through exceljs/unzipper. High: zip-slip via sibling-prefix path validation bypass. RDC does not feed archives to this path; blocked upstream by exceljs pin."
     },
     {
       "package": "uuid",
       "advisory": "GHSA-w5hq-g745-h8pq",
       "severity": "moderate",
-      "status": "upstream-blocked",
-      "reason": "Transitive through exceljs in Desktop Commander; blocked by upstream pins."
+      "status": "reachable-production",
+      "reason": "Reachable in both production closures through exceljs/uuid. Moderate: buffer bounds check in v3/v5/v6 when a target buffer is provided. RDC does not call these APIs; blocked upstream by exceljs pin."
     },
     {
       "package": "ws",
@@ -183,8 +183,8 @@
       "package": "zod",
       "advisory": "GHSA-mrhx-c7xc-m3w5",
       "severity": "high",
-      "status": "upstream-blocked",
-      "reason": "Desktop Commander pins zod 3.x; RDC direct dependency uses a separate 4.x instance. Blocked by upstream pin."
+      "status": "reachable-production",
+      "reason": "Reachable in both production closures through Desktop Commander zod 3.x. High: memory exhaustion on oversized constrained collections. RDC uses a separate zod 4.6.7 instance and does not pass untrusted collections; blocked upstream by desktop-commander pin."
     }
   ]
 }
