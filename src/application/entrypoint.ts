@@ -51,7 +51,11 @@ export function cliSource(): CliSource {
 export function upgradeHint(source: CliSource): string {
   switch (source) {
     case "mise":
-      return "mise upgrade github:hughzadora/rdc";
+      // `mise upgrade` walks mise's shared release mirror, which lags behind
+      // GitHub and, for this repository, has resolved `@latest` to an older
+      // release than the installed one. Naming the exact version asks for that
+      // release directly and cannot install something older.
+      return "mise use -g github:hughzadora/rdc@<version>";
     case "npm":
       return "bun add --global ./rdc-<version>.tgz from the release page";
     case "standalone":
