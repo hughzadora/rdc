@@ -1417,7 +1417,7 @@
 
     "rfdc": ["rfdc@1.4.1", "", {}, "sha512-q1b3N5QkRUWUl7iyylaaj3kOpIT0N2i9MqIEQXP73GVsN9cw3fdx8X63cEmWhJGi2PPCF23Ijp7ktmd39rawIA=="],
 
-    "rill-compiler": ["rill-compiler@https://github.com/hughzadora/rill-framework/releases/download/v0.5.1/rill-compiler-0.5.1.tgz", { "dependencies": { "ajv": "8.20.0" }, "bin": { "rill-compiler": "./bin/rill-compiler.ts", "rill-quality": "./bin/rill-quality.ts" } }, "sha512-fP78Ha9PuFK2UtJXFKpiJcV1sPRTOlapoWzVeeqWI0SyIkjB+E74Fog+ogCbXTlykOyJLs+TKa5fSHKmGT/Jqg=="],
+    "rill-compiler": ["rill-compiler@https://github.com/hughzadora/rill-framework/releases/download/v0.5.1/rill-compiler-0.5.1.tgz", { "dependencies": { "ajv": "8.20.0" }, "bin": { "rill-compiler": "./bin/rill-compiler.ts", "rill-quality": "./bin/rill-quality.ts" } }, "sha512-7hF+LtffTtwJOIi4ctrNrbyISQU4uZi1nxW+/zcVw3AciW8tQhE8DnhEoCluO2SsThEpYh9m3JQLax7CwGlpZg=="],
 
     "rimraf": ["rimraf@2.7.1", "", { "dependencies": { "glob": "7.2.3" }, "bin": { "rimraf": "./bin.js" } }, "sha512-uWjbaKIK3T1OSVptzX7Nl6PvQ3qAGtKEtVRjRuazjfL3Bx5eI409VZSqgND+4UNnmzLVdPj9FqFJNPqBZFve4w=="],
 
