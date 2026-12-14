@@ -16,7 +16,12 @@ git clone --quiet --no-hardlinks --single-branch -- "$root" "$work/repo"
 cd "$work/repo"
 actionlint
 args=(pull_request -W .github/workflows/ci.yml -j check --secret-file /dev/null --env-file /dev/null --var-file /dev/null)
-if [[ ${RDC_ACT_HOST:-0} == 1 ]]; then
+# 没有可用的 Docker 守护进程时改用本机 runner 执行同一份工作流。
+has_docker() {
+  command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1
+}
+if [[ ${RDC_ACT_HOST:-0} != 1 ]] && ! has_docker; then
+  printf '%s\n' 'Docker is unavailable; running the workflow on the host runner.' >&2
   args+=(-P ubuntu-24.04=-self-hosted)
 fi
 act "${args[@]}"

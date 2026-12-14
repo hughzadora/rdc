@@ -124,9 +124,16 @@ describe("CLI contract", () => {
         encoding: "utf8",
         env: { ...process.env, HOME: dir, XDG_CONFIG_HOME: join(dir, ".config") },
       });
-      const value = JSON.parse(result.stdout) as { installed: boolean; service: string };
+      const value = JSON.parse(result.stdout) as {
+        installed: boolean;
+        service: string;
+        cliSource: string;
+        upgradeHint: string;
+      };
       expect(value.installed).toBe(false);
       expect(value.service).toBe("not-installed");
+      expect(value.cliSource).toBe("source");
+      expect(value.upgradeHint).toContain("bun run build");
       expect(result.status).toBe(1);
     } finally {
       rmSync(dir, { recursive: true, force: true });
