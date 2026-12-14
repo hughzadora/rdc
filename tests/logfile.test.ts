@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { SessionLog } from "../src/ui/logfile.js";
+import { SessionLog } from "../src/core/ui/logfile.js";
 
 describe("session log", () => {
   test("creates its directory 0700 and its file 0600", async () => {

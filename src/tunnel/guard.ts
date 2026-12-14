@@ -1,5 +1,5 @@
-import { SessionLog } from "../ui/logfile.js";
-import { toolTitle } from "../ui/tool-summary.js";
+import { SessionLog } from "../core/ui/logfile.js";
+import { toolTitle } from "../core/ui/tool-summary.js";
 
 /**
  * The total number of array elements and object keys a single tool call may

@@ -1,6 +1,6 @@
-import { Ui } from "../ui/index.js";
-import { extractParams, resultDetail, summarizeToolCall, toolTitle } from "../ui/tool-summary.js";
-import { formatLines, formatDuration } from "../ui/format.js";
+import { Ui } from "../core/ui/index.js";
+import { extractParams, resultDetail, summarizeToolCall, toolTitle } from "../core/ui/tool-summary.js";
+import { formatLines, formatDuration } from "../core/ui/format.js";
 
 /**
  * A scripted preview of the renderer.

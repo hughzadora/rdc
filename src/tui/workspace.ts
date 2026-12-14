@@ -3,7 +3,7 @@ import {
   type CommandDefinition,
   type RunOptions,
 } from "../application/commands.js";
-import { paint, symbols } from "../ui/theme.js";
+import { paint, symbols } from "../core/ui/theme.js";
 import { version } from "../../app-metadata.js";
 
 type Runner = (args: string[], options?: RunOptions) => Promise<number>;

@@ -20,7 +20,7 @@ import {
   type Installation,
 } from "./installation.js";
 import { entrypoint } from "./entrypoint.js";
-import { ui } from "../ui/index.js";
+import { ui } from "../core/ui/index.js";
 import { version } from "../../app-metadata.js";
 
 type CommandName =
