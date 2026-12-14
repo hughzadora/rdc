@@ -47,6 +47,57 @@ describe("service journal", () => {
     expect(line).not.toContain("rdc-mcp:");
   });
 
+  test("renders an MCP tool result and folds the rest of the protocol", () => {
+    const render = journalView();
+    const frameRow = (frame: Record<string, unknown>) => ({
+      timestamp: "2026-12-15 01:31:17+08:00",
+      level: "INFO",
+      message: JSON.stringify(frame),
+      frame,
+    });
+    const result = render(
+      frameRow({
+        direction: "server-to-client",
+        type: "response",
+        method: "tools/call",
+        tool: "start_process",
+        durationMs: 424,
+        ok: true,
+      }),
+    );
+    expect(result).toContain("启动进程 (start_process)");
+    expect(result).toContain("424ms");
+    // The request frame repeats the result frame, so it is not printed again.
+    expect(
+      render(frameRow({ direction: "client-to-server", type: "request", method: "tools/call" })),
+    ).toBe("");
+    expect(
+      render(
+        frameRow({
+          direction: "server-to-client",
+          type: "notification",
+          method: "notifications/message",
+        }),
+      ),
+    ).toBe("");
+    expect(render.finish()).toContain("2 条 MCP 协议帧");
+  });
+
+  test("folds a payload fragment instead of printing base64", () => {
+    const render = journalView();
+    const fragment =
+      "YamZqcO7fjZu3Rs/+SBr76+HpXTs3uXU2dKyqE48717v1vnzhwAfEbK271dvXpVM1NT4ZdU1STEXLfOHb//cfLsGdNPnD7buGF9wW0XN2/bue/gYWdHR0tL89zcvPzSO9ZmmaaGhtRJ5R4OT27dR04bGRmZta5C5e8a9d2crTnAOAzomQk8d3b8k9f36eukaHBtRs3z1641P/rPvzIp89frN+09cThfVRdoqer";
+    expect(render(row(fragment))).toBe("");
+    expect(render.finish()).toContain("1 条框架与启动细节");
+  });
+
+  test("clips a long readable line to one row", () => {
+    const render = journalView();
+    const line = render(row("x".repeat(80) + " " + "word ".repeat(200)));
+    expect(line.length).toBeLessThan(260);
+    expect(line).toContain("...");
+  });
+
   test("keeps only the fields that explain a poll failure", () => {
     const render = journalView();
     const line = render(

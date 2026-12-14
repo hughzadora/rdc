@@ -2,11 +2,28 @@ import { formatDuration, truncate } from "./format.js";
 import { paint, symbols, type Tone } from "./theme.js";
 import { toolTitle } from "./tool-summary.js";
 
+/**
+ * One MCP JSON-RPC frame as the journal recorded it.
+ *
+ * Only routing facts are kept. `params` and `_meta` are dropped before the row
+ * is built: they carry the caller's identity and the tool arguments, and
+ * neither belongs in a log view.
+ */
+type JournalFrame = {
+  direction?: string | undefined;
+  type?: string | undefined;
+  method?: string | undefined;
+  tool?: string | undefined;
+  durationMs?: number | undefined;
+  ok?: boolean | undefined;
+};
+
 export type JournalRow = {
   timestamp: string;
   level: string;
   message: string;
   tunnel?: Record<string, unknown>;
+  frame?: JournalFrame;
 };
 
 /** 逐条渲染，并在输入结束时输出一次折叠摘要。 */
@@ -69,6 +86,20 @@ const FOLDED_PREFIX = /^(?:🌐 WEB UI|🩺 HEALTH URL): /;
 /** Node 崩溃栈：只保留异常首行。 */
 const STACK_FRAME =
   /^\s*(?:at |\^$|throw err;|code: |requireStack|\}|node:internal\/|Node\.js v|await Promise\.)/;
+
+/**
+ * 上游把图片和工具结果写进 journal 时，一条消息可能有几千字符：base64 图片、
+ * 整段文件内容、整块命令输出。默认视图只留一行开头，完整内容在 `-v` 下给出。
+ */
+const PAYLOAD_LIMIT = 160;
+
+/**
+ * 一段没有空白的超长文本。
+ *
+ * systemd 把过长的行切开时，这里拿到的就是一段 base64 图片或结果正文。它没有
+ * 可读内容，截断后也只是一串乱码，所以整条折叠掉。
+ */
+const PAYLOAD_FRAGMENT = /^\S{100,}$/;
 
 /** systemd 的固定文案，换成一句能读懂的话。 */
 const SYSTEMD_TEXT: [RegExp, string, Tone][] = [
@@ -228,6 +259,29 @@ function describeEvent(message: string, detail: Detail): Line {
   }
 }
 
+/**
+ * 把一条 MCP JSON-RPC 帧压成一行。
+ *
+ * 一条工具调用会产生请求帧、结果帧和若干协议通知，其中只有结果帧说明这次调用
+ * 的结局：请求帧与结果帧重复，通知帧是 Desktop Commander 的内部调试输出，握手
+ * 帧每次启动都一样。这些帧在 `rdc log -v` 之外都折叠掉。
+ */
+function describeFrame(frame: JournalFrame): Line {
+  const tool = frame.tool;
+  const title = tool === undefined ? undefined : toolTitle(tool);
+  const label =
+    title === undefined || tool === undefined || title === tool ? tool : `${title} (${tool})`;
+  const elapsed = frame.durationMs === undefined ? "" : `  ${formatDuration(frame.durationMs)}`;
+  return frame.ok === false
+    ? { tone: "failure", text: `${label}  失败${elapsed}` }
+    : { tone: "success", text: `${label ?? "工具调用"}${elapsed}` };
+}
+
+/** 只有工具调用的结果帧独立成行；其余帧都是协议过程。 */
+function isToolResult(frame: JournalFrame): boolean {
+  return frame.type === "response" && frame.method === "tools/call";
+}
+
 function describeText(message: string, level: string): Line | null {
   for (const [label, text, tone] of LIFECYCLE) {
     if (!message.startsWith(label)) continue;
@@ -266,7 +320,7 @@ function describeText(message: string, level: string): Line | null {
 export function journalView(options: JournalViewOptions = {}): JournalView {
   const verbose = options.verbose === true;
   const follow = options.follow === true;
-  const folded = { framework: 0, transport: 0 };
+  const folded = { framework: 0, transport: 0, frames: 0 };
   // 一次崩溃重启会连续产生几十行相同内容，重复的同一句话只保留首条。
   let lastKey = "";
   let repeated = 0;
@@ -279,7 +333,24 @@ export function journalView(options: JournalViewOptions = {}): JournalView {
     return line;
   };
 
-  const body = ({ message, level, tunnel }: JournalRow): Line | null => {
+  const body = ({ message, level, tunnel, frame }: JournalRow): Line | null => {
+    if (frame) {
+      // 结果帧是这次调用的结论；其余帧只是同一次调用的过程。`-v` 把过程也
+      // 展开，但同样只写路由字段，帧里的参数与调用方身份不进入日志视图。
+      if (!verbose && !isToolResult(frame)) {
+        folded.frames += 1;
+        return null;
+      }
+      const line = describeFrame(frame);
+      if (!verbose) return line;
+      const routing = [frame.direction, frame.type, frame.method]
+        .filter((value): value is string => typeof value === "string" && value !== "")
+        .join(" ");
+      return {
+        tone: line.tone,
+        text: routing ? `${line.text}  ${paint(routing, "muted")}` : line.text,
+      };
+    }
     const tool = TOOL_LINE.exec(message);
     if (tool) {
       const [, name, state, elapsed] = tool as unknown as [string, string, string, string];
@@ -319,12 +390,27 @@ export function journalView(options: JournalViewOptions = {}): JournalView {
       folded.framework += 1;
       return null;
     }
+    // 图片和工具结果正文被 systemd 切成没有空白的长段，截断后也读不出内容。
+    if (!verbose && PAYLOAD_FRAGMENT.test(message)) {
+      folded.framework += 1;
+      return null;
+    }
     return describeText(message, level) ?? { tone: severity(level), text: message };
   };
 
+  /**
+   * 上游把图片、文件内容和命令输出写进 journal，一条消息可以有几千字符。
+   * 默认视图保留开头一句，完整内容在 `-v` 下给出。
+   */
+  const clip = (line: Line): Line =>
+    verbose || line.text.length <= PAYLOAD_LIMIT
+      ? line
+      : { tone: line.tone, text: truncate(line.text, PAYLOAD_LIMIT) };
+
   const view = ((row: JournalRow) => {
-    const line = body(row);
-    if (line === null) return "";
+    const described = body(row);
+    if (described === null) return "";
+    const line = clip(described);
     const { timestamp, level } = row;
     const day = timestamp.slice(0, 10);
     // 新的一天重新计数：上一行的重复次数属于前一天。
@@ -370,6 +456,7 @@ export function journalView(options: JournalViewOptions = {}): JournalView {
     const parts: string[] = [];
     if (folded.framework) parts.push(`${folded.framework} 条框架与启动细节`);
     if (folded.transport) parts.push(`${folded.transport} 条命令转发`);
+    if (folded.frames) parts.push(`${folded.frames} 条 MCP 协议帧`);
     if (parts.length === 0) return repeatedLine;
     return `${repeatedLine}${paint(`… 已折叠 ${parts.join("、")}（rdc log -v 显示全部）`, "muted")}\n`;
   };

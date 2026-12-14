@@ -147,13 +147,18 @@ transcript of the journal. Each entry becomes one line describing what
 happened: startup, readiness, control-plane polling failures and recovery,
 service lifecycle, and Desktop Commander tool calls with outcome and elapsed
 time. Dependency-injection chatter, per-command dispatcher forwarding,
-control-plane transport acknowledgements and Node crash stack frames are
-folded away and counted in a closing summary; consecutive identical lines
-collapse to a repeat count. `rdc log -v` prints every entry with its raw
-request identifiers, and piped output keeps the machine-readable form: one
-timestamped line per journal entry. Fields that do not explain the event are
-dropped, so a failure line shows the status, error code and retry delay rather
-than the upstream client's whole payload.
+control-plane transport acknowledgements, Node crash stack frames, MCP
+handshake and notification frames, and payload fragments cut from an image or
+a tool result are folded away and counted in a closing summary; consecutive
+identical lines collapse to a repeat count, and a message long enough to wrap
+is clipped to one row. A tool result recorded as a JSON-RPC frame is shown as
+the same one line the guard writes, so both sources of tool evidence read the
+same. `rdc log -v` prints every entry, and piped output keeps the
+machine-readable form: one timestamped line per journal entry. Fields that do
+not explain the event are dropped, so a failure line shows the status, error
+code and retry delay rather than the upstream client's whole payload, and a
+frame is reduced to its direction, type, method and tool name — the caller's
+identity and the tool arguments stay out of the log view.
 
 RDC renders service and Tunnel logs from the systemd journal with the original
 message, severity, timestamp, and available upstream operation details. It

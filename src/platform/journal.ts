@@ -18,6 +18,20 @@ const TunnelMessage = z.object({
   msg: z.string(),
   cmd_request_id: z.string().optional(),
 });
+/**
+ * An MCP JSON-RPC frame as the Tunnel client logs it.
+ *
+ * Only routing fields are read. `params`, `_meta` and `result` are never copied:
+ * they carry the caller's identity and the tool's arguments and output.
+ */
+const RpcFrame = z.object({
+  direction: z.string().optional(),
+  type: z.string().optional(),
+  method: z.string().optional(),
+  tool: z.string().optional(),
+  durationMs: z.number().optional(),
+  ok: z.boolean().optional(),
+});
 const systemdEvents = new Map([
   ["7d4958e842da4a758f6c1cdc7b36dcc5", "RDC service starting"],
   ["39f53479d3a045ac8e11786248231fbf", "RDC service started"],
@@ -72,11 +86,17 @@ function parseJournalEntry(line: string, clock: Intl.DateTimeFormat): JournalRow
       level,
       message: `${systemdEvent}${message ? ` — ${safeMessage(message)}` : ""}`,
     };
-  if (message) return { timestamp, level, message: safeMessage(message) };
-  const fields = Object.entries(entry)
-    .filter(([key]) => key !== "__REALTIME_TIMESTAMP" && key !== "PRIORITY")
-    .map(([key, value]) => `${key}=${safeMessage(String(value))}`);
-  return { timestamp, level, message: fields.join(" ") || "(empty journal entry)" };
+  if (message) {
+    const frame = RpcFrame.safeParse(parseJson(message));
+    // 帧的 `message` 只保留路由字段：管道输出仍是每行一条的机器可读形式，但
+    // 参数与调用方身份（`params._meta` 里的 subject、session、位置）不进入它。
+    if (frame.success)
+      return { timestamp, level, message: JSON.stringify(frame.data), frame: frame.data };
+    return { timestamp, level, message: safeMessage(message) };
+  }
+  // systemd 记录了一条没有正文的条目（上游进程写空行时会出现）。它没有可读
+  // 内容，也没有值得转述的字段，直接跳过而不是渲染成一行空白。
+  return undefined;
 }
 
 export async function readServiceJournal(
