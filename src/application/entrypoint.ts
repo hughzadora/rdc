@@ -26,9 +26,17 @@ export type CliSource = "mise" | "npm" | "standalone" | "source";
  * The order matters: mise keeps the executable under its own installs tree,
  * the standalone installer uses `~/.local/share/rdc/<version>`, and a package
  * manager copy sits under `node_modules`. Anything else is a checkout build.
+ *
+ * mise can move its data directory with `MISE_DATA_DIR`, and it exports that
+ * variable to every tool it launches, so a relocated install is recognised
+ * from the variable rather than from the default location alone.
  */
-export function classifyCliPath(path: string): CliSource {
+export function classifyCliPath(path: string, miseDataDir = process.env.MISE_DATA_DIR): CliSource {
   if (/(?:^|\/)mise\/(?:installs|shims)\//.test(path)) return "mise";
+  if (miseDataDir) {
+    const base = miseDataDir.replace(/\/+$/, "");
+    if (path.startsWith(`${base}/installs/`) || path.startsWith(`${base}/shims/`)) return "mise";
+  }
   if (path.includes("/node_modules/")) return "npm";
   if (path.includes("/.local/share/rdc/")) return "standalone";
   return "source";

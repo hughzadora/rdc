@@ -38,6 +38,17 @@ describe("install source", () => {
     expect(classifyCliPath(join(import.meta.dir, "..", "src", "bin", "rdc.ts"))).toBe("source");
   });
 
+  test("recognises a relocated mise data directory", () => {
+    const data = join(home, "toolchains", "mise-data");
+    expect(classifyCliPath(`${data}/installs/github-hughzadora-rdc/0.0.103/rdc`, data)).toBe(
+      "mise",
+    );
+    expect(classifyCliPath(`${data}/shims/rdc`, `${data}/`)).toBe("mise");
+    expect(classifyCliPath(`${data}/installs/github-hughzadora-rdc/0.0.103/rdc`, "")).toBe(
+      "source",
+    );
+  });
+
   test("offers an upgrade command for each source", () => {
     expect(upgradeHint("mise")).toBe("mise upgrade github:hughzadora/rdc");
     expect(upgradeHint("npm")).toContain("bun add --global");
