@@ -4,14 +4,21 @@ import { fileURLToPath } from "node:url";
 import { withSignals } from "../platform/process.js";
 import { runCli } from "../cli/entry.js";
 import { startWorkspace } from "../tui/workspace.js";
-import { safeMessage } from "../ui/redact.js";
-import { setUi, Ui } from "../ui/index.js";
+import { safeMessage } from "../core/ui/redact.js";
+import { setUi, Ui } from "../core/ui/index.js";
 import { version } from "../../app-metadata.js";
 
 /** The renderer installed by `main`, available to the failure path. */
 let renderer: Ui | null = null;
 
 export async function main(args: string[] = process.argv.slice(2)): Promise<number> {
+  // Before any state path is read: copy the legacy ~/.rdc into ~/.mcp-cli on
+  // the first launch of a rename-aware binary. Skipped for staged runs and
+  // RDC_HOME overrides; the __mcp guard keeps its own silent startup.
+  if (args[0] !== "__mcp") {
+    const { migrateStateRoot } = await import("../application/migration.js");
+    migrateStateRoot();
+  }
   if (args[0] === "__mcp") {
     const { runMcpGuard } = await import("../tunnel/guard.js");
     await runMcpGuard();

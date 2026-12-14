@@ -3,7 +3,7 @@ import { Readable } from "node:stream";
 import { once } from "node:events";
 import { createInterface } from "node:readline";
 import { z } from "zod";
-import { redactRecord, safeMessage } from "../ui/redact.js";
+import { redactRecord, safeMessage } from "../core/ui/redact.js";
 
 const JournalEntry = z.object({
   __REALTIME_TIMESTAMP: z.string().regex(/^\d{1,16}$/),
