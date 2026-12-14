@@ -5,7 +5,9 @@ Clack's prompts never settle after stdin ends: raw mode cannot be restored, so
 races each prompt against stdin's end, and this test holds it to that.
 
 Three cases, each closing the terminal at a different point in the demo: before
-the first prompt, while the confirmation prompt is open, and after it.
+the first prompt, while the confirmation prompt is open, and after it. A fourth
+closes it before the demo has started, which is what a slow machine looks like
+when the window is already gone by the time the renderer exists.
 """
 
 import fcntl
@@ -72,6 +74,6 @@ def run(close_after: float) -> None:
         raise AssertionError("a demo process outlived its terminal")
 
 
-for delay in (0.2, 1.0, 2.6):
+for delay in (0.0, 0.2, 1.0, 2.6):
     run(delay)
 print("Demo exits after its terminal closes, with no leftover process")
