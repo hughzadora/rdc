@@ -4,7 +4,7 @@
 <div align="center">
   <h1>RDC — Remote Commander</h1>
   <p><strong>Self-hosted Desktop Commander over OpenAI Secure MCP Tunnel</strong></p>
-  <p><a href="https://github.com/hughzadora/rdc/releases"><img src="https://img.shields.io/badge/version-0.0.100-blue" alt="Version 0.0.100 from the declared version source" /></a> <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License MIT" /></a> <a href="https://github.com/hughzadora/rdc/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/hughzadora/rdc/release.yml?label=release+workflow" alt="Release workflow status for hughzadora/rdc" /></a> <a href="#getting-started"><img src="https://img.shields.io/badge/OS-Linux-blue" alt="Operating systems: Linux" /></a></p>
+  <p><a href="https://github.com/hughzadora/rdc/releases"><img src="https://img.shields.io/badge/version-0.0.104-blue" alt="Version 0.0.104 from the declared version source" /></a> <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License MIT" /></a> <a href="https://github.com/hughzadora/rdc/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/hughzadora/rdc/release.yml?label=release+workflow" alt="Release workflow status for hughzadora/rdc" /></a> <a href="#getting-started"><img src="https://img.shields.io/badge/OS-Linux-blue" alt="Operating systems: Linux" /></a></p>
   <p><a href="https://github.com/hughzadora/rdc/issues">Report a bug or request a feature</a></p>
 </div>
 
@@ -20,7 +20,7 @@ RDC runs the official Desktop Commander MCP server through OpenAI Secure MCP Tun
 
 ### Install with mise
 
-mise installs the versioned release archive as a GitHub backend tool. Name an exact released version, such as `mise use -g github:hughzadora/rdc@0.0.103`, because mise's shared release mirror can lag behind the latest GitHub release. A brand-new release can stay hidden for the configured `minimum_release_age` window; pinning the exact version installs it immediately. mise keeps each version in its own directory, and `rdc status` prints the install source and the matching upgrade command.
+mise installs the versioned release archive as a GitHub backend tool. Name an exact released version, such as `mise use -g github:hughzadora/rdc@0.0.104`, because mise's shared release mirror can lag behind the latest GitHub release. A brand-new release can stay hidden for the configured `minimum_release_age` window; pinning the exact version installs it immediately. mise keeps each version in its own directory, and `rdc status` prints the install source and the matching upgrade command.
 
 Install the standalone Linux x86-64 binary from GitHub Releases with the commands below. Use the version shown in the release README. If this checkout shows `VERSION`, replace it with the number from a release that ships the standalone executable. Older launcher archives need their original installation instructions. Put `~/.local/bin` on your PATH. Each version has its own directory so the service can roll back. Managed services require a working systemd user manager. Do not install RDC from a source checkout.
 
@@ -29,7 +29,7 @@ The shell CLI is the main path and runs without a TTY. Export the Tunnel runtime
 RDC stores the Tunnel runtime key in `~/.mcp-cli/auth.json` with restrictive permissions. Keep it separate from GitHub authentication and OpenAI administrative credentials. The service runs with your local account's permissions.
 
 ```sh
-version=VERSION
+version=0.0.104
 archive="rdc-$version-linux-x64.tar.gz"
 url="https://github.com/hughzadora/rdc/releases/download/v$version"
 dest="$HOME/.local/share/rdc/$version"
