@@ -25,7 +25,7 @@ The shell CLI is the main path and runs without a TTY. Export the Tunnel runtime
 RDC stores the Tunnel runtime key in `~/.rdc/auth.json` with restrictive permissions. Keep it separate from GitHub authentication and OpenAI administrative credentials. The service runs with your local account's permissions.
 
 ```sh
-version=VERSION
+version=0.0.100
 archive="rdc-$version-linux-x64.tar.gz"
 url="https://github.com/hughzadora/rdc/releases/download/v$version"
 dest="$HOME/.local/share/rdc/$version"
