@@ -454,7 +454,7 @@ async function status(args: string[] = []): Promise<number> {
     return code;
   }
   writeOutput(
-    `CLI version: ${result.version ?? "unknown"}\nCLI install source: ${result.cliSource}\nUpgrade with: ${result.upgradeHint}\nService version: ${result.serviceVersion ?? "unknown"}\nProfile: ${result.profile ?? "none"}\nProfile owner: ${result.profileManagedByRdc ? "RDC" : "Tunnel client/user"}\nService: ${result.service}\nAutostart: ${result.autostart}\nLocal ready: ${result.ready ? "yes" : "no"}\nTunnel polling: ${result.tunnelPollStatus} (${result.tunnelPoll})\nMCP discovery: ${result.mcpDiscovery}\n${toolsLine}\n${callsLine}\n`,
+    `CLI version: ${result.version ?? "unknown"}\nCLI install source: ${result.cliSource}\nUpgrade with: ${result.upgradeHint}\nService version: ${result.serviceVersion ?? "unknown"}\nProfile: ${result.profile ?? "none"}\nProfile owner: ${result.profileManagedByRdc ? "RDC" : "Tunnel client/user"}\nService: ${result.service}\nAutostart: ${result.autostart}\nLocal ready: ${result.ready ? "yes" : "no"}\nTunnel polling: ${pollState(result, true)}\nMCP channel: ${mcpChannel(result, true)}\n${toolsLine}\n${callsLine}\n`,
   );
   return code;
 }
@@ -478,18 +478,26 @@ function discoveredToolsSummary(result: Status, calls: ToolCallEvidence | null):
  * the state does say is whether a call has initialized the channel yet.
  */
 function mcpChannelSummary(result: Status): string {
+  return mcpChannel(result, false);
+}
+
+/** The MCP channel state; `plain` keeps the label line in English. */
+function mcpChannel(result: Status, plain: boolean): string {
   if (result.discoveredTools.length > 0) {
     const names = result.discoveredTools;
+    if (plain) return `${names.length} tools: ${names.join(", ")}`;
     return `${names.length} 个工具  ${names.slice(0, 6).join(", ")}${names.length > 6 ? " …" : ""}`;
   }
   switch (result.mcpDiscovery) {
     case "initialized":
-      return "已初始化（stdio 通道不列出工具）";
+      return plain
+        ? "initialized (stdio channel lists no tools)"
+        : "已初始化（stdio 通道不列出工具）";
     case "not_observed":
     case "not-observed":
       // The health snapshot starts over with the service, so this says nothing
       // about calls recorded before the current process started.
-      return "本次启动后尚无调用";
+      return plain ? "no call yet since this start" : "本次启动后尚无调用";
     default:
       return result.mcpDiscovery;
   }
@@ -497,19 +505,30 @@ function mcpChannelSummary(result: Status): string {
 
 /** The control-plane poll state in words. */
 function pollSummary(result: Status): string {
+  return pollState(result, false);
+}
+
+/** The same state for the English label lines. */
+function pollState(result: Status, plain: boolean): string {
   const state =
     result.tunnelPoll === "polling"
-      ? "轮询中"
+      ? plain
+        ? "polling"
+        : "轮询中"
       : result.tunnelPoll === "not-observed"
-        ? "未观察"
+        ? plain
+          ? "not observed"
+          : "未观察"
         : result.tunnelPoll;
   const health =
     result.tunnelPollStatus === "ok"
-      ? "正常"
+      ? plain
+        ? "ok"
+        : "正常"
       : result.tunnelPollStatus === "unknown"
         ? ""
         : result.tunnelPollStatus;
-  return health ? `${health}（${state}）` : state;
+  return health ? (plain ? `${health} (${state})` : `${health}（${state}）`) : state;
 }
 
 /** Completed calls RDC recorded, or an explicit absence. */
