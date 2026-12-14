@@ -24,7 +24,7 @@
   },
   "commands": {
     "install": [
-      "version=VERSION",
+      "version=0.0.102",
       "archive=\"rdc-$version-linux-x64.tar.gz\"",
       "url=\"https://github.com/hughzadora/rdc/releases/download/v$version\"",
       "dest=\"$HOME/.local/share/rdc/$version\"",
