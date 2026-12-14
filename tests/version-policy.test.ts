@@ -68,6 +68,11 @@ describe("release version allocation", () => {
     expect(allocate([tag("v0.0.4-rc1"), tag("v00.0.1"), tag("v0.0.03"), tag("not-a-tag")])).toBe(
       "0.0.100",
     );
+    // Above the 99 floor, a malformed tag would otherwise move the release
+    // line: a loosened regex would number the next release from it.
+    expect(allocate([tag("v0.0.100"), tag("v0.0.150-rc1")])).toBe("0.0.101");
+    expect(allocate([tag("v0.0.100"), tag("v0.0.0100")])).toBe("0.0.101");
+    expect(allocate([tag("v0.0.100"), tag("v0.0.0150")])).toBe("0.0.101");
   });
 
   test("repeated allocation is stable and never moves minor or major", () => {
