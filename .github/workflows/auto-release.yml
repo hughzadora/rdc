@@ -221,17 +221,16 @@ jobs:
               core.info(`Reusing ${prior.tag} for a repeated queue run.`);
               return;
             }
-            const parseTag = name => /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(name);
-            const versions = tags.map(tag => parseTag(tag.name)).filter(Boolean).map(match => match.slice(1));
-            versions.sort((a, b) => {
-              for (let index = 0; index < 3; index++) {
-                if (a[index].length !== b[index].length) return a[index].length - b[index].length;
-                if (a[index] !== b[index]) return a[index] < b[index] ? -1 : 1;
-              }
-              return 0;
-            });
-            const [major, minor, patch] = versions.at(-1) ?? ['0', '0', '0'];
-            const version = `${major}.${minor}.${(BigInt(patch) + 1n).toString()}`;
+            // Release units follow SemVer from 0.0.100: allocation walks the
+            // v0.0.N tag line only, takes the highest published patch with a
+            // floor of 99, and adds one. New packages start at 0.0.100; the
+            // minor and major versions never move during development. The
+            // package.json manifest is not a released version and does not
+            // participate in allocation.
+            const parseTag = name => /^v0\.0\.(0|[1-9]\d*)$/.exec(name);
+            const patches = tags.map(tag => parseTag(tag.name)?.[1]).filter(Boolean).map(BigInt);
+            const highest = patches.reduce((left, right) => (right > left ? right : left), 99n);
+            const version = `0.0.${(highest + 1n).toString()}`;
             const tag = `v${version}`;
             const installCommand = `version=${version}`;
             const installPattern = /version=(?:VERSION|\d+\.\d+\.\d+)/g;

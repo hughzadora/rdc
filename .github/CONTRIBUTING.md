@@ -11,6 +11,12 @@ lands in `test` first, through a pull request that runs the same quality gate
 as `main`. Accepted work moves from `test` to `main` as a release decision;
 `test` is never deleted.
 
+## Versions
+
+Each release unit follows SemVer from `0.0.100`: new packages start there and
+development increments the patch digit (0.0.100, 0.0.101, ...), never minor or
+major during development.
+
 ```sh
 uv run --locked just setup
 uv run --locked just hooks-install
