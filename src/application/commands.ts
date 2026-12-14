@@ -23,7 +23,9 @@ import {
 import { entrypoint, cliSource, upgradeHint } from "./entrypoint.js";
 import { ui } from "../core/ui/index.js";
 import { journalView } from "../core/ui/journal.js";
+import { formatDuration } from "../core/ui/format.js";
 import { paint, symbols } from "../core/ui/theme.js";
+import { toolTitle } from "../core/ui/tool-summary.js";
 import { version } from "../../app-metadata.js";
 
 type CommandName =
@@ -383,8 +385,9 @@ async function status(args: string[] = []): Promise<number> {
   // The stdio channel skips the startup `tools/list` probe, so an empty list is
   // "not probed", not "no tools". Completed calls RDC itself recorded are the
   // stronger evidence and answer the question the list was standing in for.
-  const toolsLine = discoveredToolsSummary(result);
+  const toolsLine = discoveredToolsSummary(result, observedCalls);
   const callsLine = observedCallsSummary(observedCalls);
+  const channel = mcpChannelSummary(result);
   if (hostOwnsTerminalInput() && ui().mode === "pretty") {
     const mark = result.ready
       ? paint(symbols.success, "success")
@@ -397,9 +400,7 @@ async function status(args: string[] = []): Promise<number> {
     writeOutput(
       `   Profile: ${result.profile ?? "none"}   ·   Profile owner: ${result.profileManagedByRdc ? "RDC" : "Tunnel client/user"}\n`,
     );
-    writeOutput(
-      `   Tunnel polling: ${result.tunnelPollStatus} (${result.tunnelPoll})   ·   MCP discovery: ${result.mcpDiscovery}\n`,
-    );
+    writeOutput(`   Tunnel polling: ${pollSummary(result)}   ·   MCP channel: ${channel}\n`);
     writeOutput(`   ${toolsLine}\n   ${callsLine}\n`);
     if (!ready) writeOutput(`   ${paint(hint.replaceAll("rdc ", "/"), "accent")}\n`);
     return code;
@@ -430,12 +431,11 @@ async function status(args: string[] = []): Promise<number> {
           ? "未选择"
           : `${result.profile}（${result.profileManagedByRdc ? "RDC 管理" : "Tunnel 客户端/用户"}）`,
       },
-      { label: "轮询状态", value: `${result.tunnelPollStatus}（${result.tunnelPoll}）` },
-      { label: "MCP 发现", value: result.mcpDiscovery },
-      { label: "工具清单", value: toolsLine.replace(/^Tools: /, "") },
+      { label: "轮询状态", value: pollSummary(result) },
+      { label: "MCP 通道", value: channel },
       {
         label: "已观察调用",
-        value: callsLine.replace(/^Calls: /, ""),
+        value: observedCallsText(observedCalls),
         ...(observedCalls ? { tone: "success" as const } : {}),
       },
     ]);
@@ -460,13 +460,56 @@ async function status(args: string[] = []): Promise<number> {
 }
 
 /** The tool list the Tunnel reported, or why it is empty. */
-function discoveredToolsSummary(result: Status): string {
+function discoveredToolsSummary(result: Status, calls: ToolCallEvidence | null): string {
   if (result.discoveredTools.length > 0) return `Tools: ${result.discoveredTools.join(", ")}`;
-  // The Tunnel skips its startup probe for a stdio channel, so an empty list
-  // says nothing about whether the server exposes tools.
-  return result.mcpDiscovery === "initialized"
+  // A stdio channel skips its startup `tools/list` probe, so the Tunnel's health
+  // snapshot keeps an empty list. Recorded calls prove the tools exist, and an
+  // initialized channel proves the probe was skipped; "not observed" would
+  // claim otherwise in both cases.
+  return result.mcpDiscovery === "initialized" || calls !== null
     ? "Tools: not listed (stdio channel skips the startup probe)"
     : "Tools: not observed";
+}
+
+/**
+ * The MCP channel in words, without the Tunnel's own state names.
+ *
+ * A stdio channel never lists its tools, so "no tools" would be wrong; what
+ * the state does say is whether a call has initialized the channel yet.
+ */
+function mcpChannelSummary(result: Status): string {
+  if (result.discoveredTools.length > 0) {
+    const names = result.discoveredTools;
+    return `${names.length} 个工具  ${names.slice(0, 6).join(", ")}${names.length > 6 ? " …" : ""}`;
+  }
+  switch (result.mcpDiscovery) {
+    case "initialized":
+      return "已初始化（stdio 通道不列出工具）";
+    case "not_observed":
+    case "not-observed":
+      // The health snapshot starts over with the service, so this says nothing
+      // about calls recorded before the current process started.
+      return "本次启动后尚无调用";
+    default:
+      return result.mcpDiscovery;
+  }
+}
+
+/** The control-plane poll state in words. */
+function pollSummary(result: Status): string {
+  const state =
+    result.tunnelPoll === "polling"
+      ? "轮询中"
+      : result.tunnelPoll === "not-observed"
+        ? "未观察"
+        : result.tunnelPoll;
+  const health =
+    result.tunnelPollStatus === "ok"
+      ? "正常"
+      : result.tunnelPollStatus === "unknown"
+        ? ""
+        : result.tunnelPollStatus;
+  return health ? `${health}（${state}）` : state;
 }
 
 /** Completed calls RDC recorded, or an explicit absence. */
@@ -475,6 +518,15 @@ function observedCallsSummary(calls: ToolCallEvidence | null): string {
   const { name, ok, elapsedMs, at } = calls.last;
   const more = calls.total > 1 ? ` of ${calls.total}` : "";
   return `Calls: last ${name} ${ok ? "ok" : "failed"} ${elapsedMs}ms at ${at}${more}`;
+}
+
+/** The same evidence for a reader of the Chinese terminal view. */
+function observedCallsText(calls: ToolCallEvidence | null): string {
+  if (!calls?.last) return "尚无记录";
+  const { name, ok, elapsedMs, at } = calls.last;
+  const outcome = ok ? "成功" : "失败";
+  const total = calls.total > 1 ? `  累计 ${calls.total} 次` : "";
+  return `最近 ${toolTitle(name)} (${name}) ${outcome} ${formatDuration(elapsedMs)} · ${at}${total}`;
 }
 
 /**
