@@ -1,6 +1,6 @@
 import { Command, CommanderError, Option } from "commander";
 import { commandRegistry, runCommand, type RunOptions } from "../application/commands.js";
-import { ui } from "../ui/index.js";
+import { ui } from "../core/ui/index.js";
 import { version } from "../../app-metadata.js";
 
 export async function runCli(args: string[], options: RunOptions = {}): Promise<number> {

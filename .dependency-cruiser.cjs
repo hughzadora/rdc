@@ -40,7 +40,7 @@ module.exports = {
     {
       severity: "error",
       name: "ui-is-a-leaf",
-      from: { path: "^src/ui" },
+      from: { path: "^src/core/ui" },
       to: { path: "^src/(application|platform|storage|tunnel|contracts|tui|cli|bin)" },
     },
     {

@@ -49,7 +49,7 @@ esac
 
 
 def build_home(root, tools):
-    data = os.path.join(root, ".rdc")
+    data = os.path.join(root, ".mcp-cli")
     os.makedirs(data, 0o700)
     with open(os.path.join(data, "auth.json"), "w", encoding="utf-8") as auth:
         json.dump({"version": 1, "controlPlaneApiKey": "synthetic-uninstall-key"}, auth)

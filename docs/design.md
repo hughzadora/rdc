@@ -140,9 +140,24 @@ uses systemd's retention policy; detailed operation arguments and results are
 shown only when the upstream actually writes them. For Desktop Commander tool
 history, use its native `get_recent_tool_calls` tool in the authorized Plugin
 client; RDC stores tool names, outcomes and elapsed times in private daily
-session logs under `~/.rdc/logs`, retaining five files. Tool parameters,
-responses and file paths stay out of these files. Local readiness remains
+session logs under `~/.mcp-cli/logs`, retaining five files. Tool parameters,
+responses and file paths stay out of these files. The MCP guard mirrors the
+same metadata set — one `rdc-mcp: tool=<name> ok|failed elapsed=<n>ms` line per
+completed call on stderr, which the service unit's journal defaults collect;
+tool names are grammar-checked before printing. Local readiness remains
 separate from a real external Plugin invocation.
+
+The state root is `~/.mcp-cli`. A binary that understands the new root copies
+`auth.json`, `installation.json`, `health-url` and the daily session logs from
+the legacy `~/.rdc` on first launch — per-file exclusive copies, forced to the
+0600/0700 contract, never renaming or removing the legacy root, because the
+rolled-back binary that `upgrade-backup` exists for only understands `~/.rdc`.
+Staged lifecycle verification (`RDC_HOME`, `RDC_SETUP_STAGED`) skips the
+migration. RDC's filesystem layer stays on the Node sync APIs: Bun 1.4.5 has
+no synchronous file API, ignores the mode option on `Bun.write`, and offers no
+`mkdir`/`rename`/`realpath` equivalents, so every permission-checked or
+atomic-write site (wx flag plus rename, `O_NOFOLLOW` appends, `COPYFILE_EXCL`)
+keeps its Node implementation.
 
 ## Development and distribution
 

@@ -38,13 +38,13 @@ esac
             '  is-active) if [ "$RDC_TEST_MODE" = "reloadfail" ] || [ "$RDC_TEST_MODE" = "recover" ]; then printf "active\\n"; exit 0; fi; printf "inactive\\n"; exit 3 ;;\n'
             '  is-enabled) printf "disabled\\n"; exit 1 ;;\n'
             '  daemon-reload) if [ "$RDC_TEST_MODE" = "reloadfail" ]; then touch "$HOME/reload-entered"; exit 1; fi; exit 0 ;;\n'
-            '  restart) if [ "$RDC_TEST_MODE" = "recover" ]; then printf "%s\\n" "$RDC_TEST_RECOVERY_URL" > "$HOME/.rdc/health-url"; exit 1; fi; exit 1 ;;\n'
-            '  start) if [ "$RDC_TEST_MODE" = "cancel" ]; then touch "$HOME/start-entered"; sleep 30; exit 0; fi; if [ "$RDC_TEST_MODE" = "timeout" ]; then touch "$HOME/start-entered"; trap \'exit 0\' TERM; sleep 20; exit 0; fi; if [ "$RDC_TEST_MODE" = "compfail" ]; then exit 1; fi; if [ "$RDC_TEST_MODE" = "stale" ]; then printf "%s\\n" "$RDC_TEST_STALE_URL" > "$HOME/.rdc/health-url"; exit 0; fi; if [ "$RDC_TEST_MODE" = "recover" ]; then printf "%s\\n" "$RDC_TEST_RECOVERY_URL" > "$HOME/.rdc/health-url"; exit 0; fi; if [ -e "$HOME/.rdc/health-url" ]; then echo stale-health-visible >> "$RDC_TEST_SYSTEMCTL_CALLS"; fi; exit 1 ;;\n'
+            '  restart) if [ "$RDC_TEST_MODE" = "recover" ]; then printf "%s\\n" "$RDC_TEST_RECOVERY_URL" > "$HOME/.mcp-cli/health-url"; exit 1; fi; exit 1 ;;\n'
+            '  start) if [ "$RDC_TEST_MODE" = "cancel" ]; then touch "$HOME/start-entered"; sleep 30; exit 0; fi; if [ "$RDC_TEST_MODE" = "timeout" ]; then touch "$HOME/start-entered"; trap \'exit 0\' TERM; sleep 20; exit 0; fi; if [ "$RDC_TEST_MODE" = "compfail" ]; then exit 1; fi; if [ "$RDC_TEST_MODE" = "stale" ]; then printf "%s\\n" "$RDC_TEST_STALE_URL" > "$HOME/.mcp-cli/health-url"; exit 0; fi; if [ "$RDC_TEST_MODE" = "recover" ]; then printf "%s\\n" "$RDC_TEST_RECOVERY_URL" > "$HOME/.mcp-cli/health-url"; exit 0; fi; if [ -e "$HOME/.mcp-cli/health-url" ]; then echo stale-health-visible >> "$RDC_TEST_SYSTEMCTL_CALLS"; fi; exit 1 ;;\n'
             '  stop) if [ "$RDC_TEST_MODE" = "compfail" ]; then exit 1; fi; exit 0 ;;\n'
             '  *) exit 0 ;;\nesac\n'
         )
     os.chmod(systemctl, 0o700)
-    data_root = os.path.join(home, ".rdc")
+    data_root = os.path.join(home, ".mcp-cli")
     os.mkdir(data_root, 0o700)
     with open(os.path.join(data_root, "auth.json"), "w", encoding="utf-8") as auth:
         json.dump({"version": 1, "controlPlaneApiKey": "synthetic-setup-key"}, auth)
@@ -104,7 +104,7 @@ esac
         drain(0)
         if process.returncode == 0:
             raise AssertionError("setup unexpectedly succeeded despite the injected start failure")
-        auth_path = os.path.join(home, ".rdc", "auth.json")
+        auth_path = os.path.join(home, ".mcp-cli", "auth.json")
         if not os.path.isfile(auth_path):
             raise AssertionError("setup rollback removed the saved auth file")
         if Path(auth_path).read_bytes() != auth_before_setup:
@@ -113,7 +113,7 @@ esac
         if "synthetic-setup-key" not in auth_text:
             raise AssertionError("setup rollback did not preserve the runtime key")
         service_path = os.path.join(home, ".config", "systemd", "user", "remote-commander.service")
-        receipt_path = os.path.join(home, ".rdc", "installation.json")
+        receipt_path = os.path.join(home, ".mcp-cli", "installation.json")
         if os.path.exists(service_path) or os.path.exists(receipt_path):
             raise AssertionError("setup rollback left a new service file or receipt")
         lines = Path(calls).read_text(encoding="utf-8").splitlines()
@@ -377,7 +377,7 @@ esac
             unrelated = os.path.join(profiles, "unrelated.yaml")
             with open(unrelated, "wb") as stream:
                 stream.write(b"fixture: unrelated\n")
-            data = os.path.join(profile_home, ".rdc")
+            data = os.path.join(profile_home, ".mcp-cli")
             os.mkdir(data, 0o700)
             auth = os.path.join(data, "auth.json")
             with open(auth, "wb") as stream:

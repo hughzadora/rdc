@@ -23,7 +23,10 @@ const KEEP_SESSIONS = 5;
 
 function logsDirectory(): string {
   const override = process.env.RDC_HOME;
-  return join(override && override.startsWith("/") ? override : join(homedir(), ".rdc"), "logs");
+  return join(
+    override && override.startsWith("/") ? override : join(homedir(), ".mcp-cli"),
+    "logs",
+  );
 }
 
 function stamp(date: Date): string {

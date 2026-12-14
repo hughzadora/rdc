@@ -1,13 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { formatDuration, truncate } from "../src/ui/format.js";
-import { redactMessage, redactRecord, safeMessage } from "../src/ui/redact.js";
+import { formatDuration, truncate } from "../src/core/ui/format.js";
+import { redactMessage, redactRecord, safeMessage } from "../src/core/ui/redact.js";
 import {
   extractParams,
   resultDetail,
   summarizeToolCall,
   toolTitle,
-} from "../src/ui/tool-summary.js";
-import { symbols } from "../src/ui/theme.js";
+} from "../src/core/ui/tool-summary.js";
+import { symbols } from "../src/core/ui/theme.js";
 
 describe("duration formatting", () => {
   test("uses one unit and never a bare number", () => {

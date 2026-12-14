@@ -91,14 +91,14 @@ def scenario(label, managed):
                 '  is-active) printf "inactive\\n"; exit 3 ;;\n'
                 '  is-enabled) printf "disabled\\n"; exit 1 ;;\n'
                 '  daemon-reload) exit 0 ;;\n'
-                '  start) printf "%s\\n" "$RDC_TEST_HEALTH_URL" > "$HOME/.rdc/health-url"; exit 0 ;;\n'
+                '  start) printf "%s\\n" "$RDC_TEST_HEALTH_URL" > "$HOME/.mcp-cli/health-url"; exit 0 ;;\n'
                 '  stop) exit 0 ;;\n'
                 '  *) exit 0 ;;\n'
                 'esac\n'
             )
         os.chmod(systemctl, 0o700)
 
-        data_root = os.path.join(home, ".rdc")
+        data_root = os.path.join(home, ".mcp-cli")
         os.mkdir(data_root, 0o700)
         with open(os.path.join(data_root, "auth.json"), "w", encoding="utf-8") as auth:
             json.dump({"version": 1, "controlPlaneApiKey": "synthetic-tunnel-key"}, auth)
