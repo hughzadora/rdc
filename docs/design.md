@@ -142,6 +142,19 @@ entries by local date and UTC offset and show tool outcomes and duration.
 Piped journal output retains one timestamp per entry. `status --json` remains
 machine-readable with or without a terminal.
 
+The terminal journal view is written for a person reading it, not a
+transcript of the journal. Each entry becomes one line describing what
+happened: startup, readiness, control-plane polling failures and recovery,
+service lifecycle, and Desktop Commander tool calls with outcome and elapsed
+time. Dependency-injection chatter, per-command dispatcher forwarding,
+control-plane transport acknowledgements and Node crash stack frames are
+folded away and counted in a closing summary; consecutive identical lines
+collapse to a repeat count. `rdc log -v` prints every entry with its raw
+request identifiers, and `rdc log --json` / piped output keep the
+machine-readable form. Fields that do not explain the event are dropped, so a
+failure line shows the status, error code and retry delay rather than the
+upstream client's whole payload.
+
 RDC renders service and Tunnel logs from the systemd journal with the original
 message, severity, timestamp, and available upstream operation details. It
 preserves non-sensitive request context and output exposed by the upstream

@@ -9,6 +9,7 @@ import { installLinuxTunnelClient } from "../tunnel/installer.js";
 import { resolveTunnelClient, type TunnelClient } from "../tunnel/resolve.js";
 import { APP_SCHEMA, type Status } from "../contracts/status.js";
 import { readAuth, removeAuth, writeAuth } from "../storage/auth.js";
+import { readToolCallEvidence, type ToolCallEvidence } from "../storage/session-calls.js";
 import { compensate } from "./compensation.js";
 import {
   authPath,
@@ -347,6 +348,7 @@ async function status(args: string[] = []): Promise<number> {
       : [null, null];
   const serviceVersion = record ? await platformService.serviceVersion() : null;
   const source = cliSource();
+  const observedCalls = readToolCallEvidence(dataRoot());
   const result: Status = APP_SCHEMA.status.parse({
     installed: record !== null,
     version,
@@ -366,6 +368,7 @@ async function status(args: string[] = []): Promise<number> {
     tunnelPollStatus: typeof controlPlane?.status === "string" ? controlPlane.status : "unknown",
     mcpDiscovery: typeof mcp?.state === "string" ? mcp.state : "not-observed",
     discoveredTools: mcp?.details?.tools_list?.tool_names ?? [],
+    observedToolCalls: observedCalls,
   });
   const code = record !== null && normalizedState === "running" && ready ? 0 : 1;
   if (args.includes("--json")) {
@@ -377,6 +380,11 @@ async function status(args: string[] = []): Promise<number> {
     : result.service === "stopped"
       ? "运行 rdc start 启动服务"
       : "运行 rdc doctor 检查配置，或用 rdc log 查看日志";
+  // The stdio channel skips the startup `tools/list` probe, so an empty list is
+  // "not probed", not "no tools". Completed calls RDC itself recorded are the
+  // stronger evidence and answer the question the list was standing in for.
+  const toolsLine = discoveredToolsSummary(result);
+  const callsLine = observedCallsSummary(observedCalls);
   if (hostOwnsTerminalInput() && ui().mode === "pretty") {
     const mark = result.ready
       ? paint(symbols.success, "success")
@@ -392,9 +400,7 @@ async function status(args: string[] = []): Promise<number> {
     writeOutput(
       `   Tunnel polling: ${result.tunnelPollStatus} (${result.tunnelPoll})   ·   MCP discovery: ${result.mcpDiscovery}\n`,
     );
-    writeOutput(
-      `   Tools: ${result.discoveredTools.join(", ") || "not observed"}\n   External plugin call: not verified\n`,
-    );
+    writeOutput(`   ${toolsLine}\n   ${callsLine}\n`);
     if (!ready) writeOutput(`   ${paint(hint.replaceAll("rdc ", "/"), "accent")}\n`);
     return code;
   }
@@ -426,12 +432,11 @@ async function status(args: string[] = []): Promise<number> {
       },
       { label: "轮询状态", value: `${result.tunnelPollStatus}（${result.tunnelPoll}）` },
       { label: "MCP 发现", value: result.mcpDiscovery },
+      { label: "工具清单", value: toolsLine.replace(/^Tools: /, "") },
       {
-        label: "发现工具",
-        value:
-          result.discoveredTools.length === 0
-            ? "not observed"
-            : `${result.discoveredTools.length} 个：${result.discoveredTools.slice(0, 6).join("、")}${result.discoveredTools.length > 6 ? " …" : ""}`,
+        label: "已观察调用",
+        value: callsLine.replace(/^Calls: /, ""),
+        ...(observedCalls ? { tone: "success" as const } : {}),
       },
     ]);
     ui().section("CLI");
@@ -439,14 +444,37 @@ async function status(args: string[] = []): Promise<number> {
       { label: "安装来源", value: result.cliSource },
       { label: "升级方式", value: result.upgradeHint, tone: "muted" },
     ]);
-    ui().log("外部 Plugin 调用未验证——本地就绪不等于远端已调用", { tone: "muted" });
+    ui().log(
+      observedCalls
+        ? "已完成调用来自本机 RDC 记录的 Tunnel 通道，未包含调用方身份"
+        : "外部 Plugin 调用未验证——本地就绪不等于远端已调用",
+      { tone: "muted" },
+    );
     ui().outro(result.ready ? "本地服务正常" : hint, stateTone);
     return code;
   }
   writeOutput(
-    `CLI version: ${result.version ?? "unknown"}\nCLI install source: ${result.cliSource}\nUpgrade with: ${result.upgradeHint}\nService version: ${result.serviceVersion ?? "unknown"}\nProfile: ${result.profile ?? "none"}\nProfile owner: ${result.profileManagedByRdc ? "RDC" : "Tunnel client/user"}\nService: ${result.service}\nAutostart: ${result.autostart}\nLocal ready: ${result.ready ? "yes" : "no"}\nTunnel polling: ${result.tunnelPollStatus} (${result.tunnelPoll})\nMCP discovery: ${result.mcpDiscovery}\nTools: ${result.discoveredTools.join(", ") || "not observed"}\nExternal plugin call: not verified\n`,
+    `CLI version: ${result.version ?? "unknown"}\nCLI install source: ${result.cliSource}\nUpgrade with: ${result.upgradeHint}\nService version: ${result.serviceVersion ?? "unknown"}\nProfile: ${result.profile ?? "none"}\nProfile owner: ${result.profileManagedByRdc ? "RDC" : "Tunnel client/user"}\nService: ${result.service}\nAutostart: ${result.autostart}\nLocal ready: ${result.ready ? "yes" : "no"}\nTunnel polling: ${result.tunnelPollStatus} (${result.tunnelPoll})\nMCP discovery: ${result.mcpDiscovery}\n${toolsLine}\n${callsLine}\n`,
   );
   return code;
+}
+
+/** The tool list the Tunnel reported, or why it is empty. */
+function discoveredToolsSummary(result: Status): string {
+  if (result.discoveredTools.length > 0) return `Tools: ${result.discoveredTools.join(", ")}`;
+  // The Tunnel skips its startup probe for a stdio channel, so an empty list
+  // says nothing about whether the server exposes tools.
+  return result.mcpDiscovery === "initialized"
+    ? "Tools: not listed (stdio channel skips the startup probe)"
+    : "Tools: not observed";
+}
+
+/** Completed calls RDC recorded, or an explicit absence. */
+function observedCallsSummary(calls: ToolCallEvidence | null): string {
+  if (!calls?.last) return "Calls: none recorded yet";
+  const { name, ok, elapsedMs, at } = calls.last;
+  const more = calls.total > 1 ? ` of ${calls.total}` : "";
+  return `Calls: last ${name} ${ok ? "ok" : "failed"} ${elapsedMs}ms at ${at}${more}`;
 }
 
 /**
@@ -1163,20 +1191,32 @@ const commands: CommandDefinition[] = [
         throw new Error("Log line count must be an integer from 0 to 10000.");
       const follow = !args.includes("--no-follow");
       const pretty = standalonePretty() || (hostOwnsTerminalInput() && ui().mode === "pretty");
-      if (pretty) {
-        const hint = follow ? "实时跟随 · Ctrl+C 停止" : "单次查看";
-        writeOutput(
-          `${paint(symbols.action, "accent")}  RDC 服务日志  ${paint(`最近 ${requested} 条 · ${hint}`, "muted")}\n`,
+      if (!pretty)
+        return platformService.log(
+          requested,
+          follow,
+          currentSignal(),
+          outputContext.getStore(),
+          undefined,
         );
+      const hint = follow ? "实时跟随 · Ctrl+C 停止" : "单次查看";
+      writeOutput(
+        `${paint(symbols.action, "accent")}  RDC 服务日志  ${paint(`最近 ${requested} 条 · ${hint} · -v 显示原始条目`, "muted")}\n`,
+      );
+      await ui().flushLog();
+      const view = journalView({ verbose: ui().verbose, follow });
+      try {
+        return await platformService.log(
+          requested,
+          follow,
+          currentSignal(),
+          outputContext.getStore(),
+          view,
+        );
+      } finally {
+        writeOutput(view.finish());
         await ui().flushLog();
       }
-      return platformService.log(
-        requested,
-        follow,
-        currentSignal(),
-        outputContext.getStore(),
-        pretty ? journalView() : undefined,
-      );
     },
   },
   { name: "uninstall", description: "Remove RDC-owned service and data", run: uninstall },

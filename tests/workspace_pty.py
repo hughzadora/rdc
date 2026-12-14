@@ -141,7 +141,7 @@ with tempfile.TemporaryDirectory(prefix="rdc-workspace-pty-") as home:
 
         type_text("/log --no-follow --lines 20")
         send(b"\r")
-        wait_for(b"RDC service started")
+        wait_for("服务已启动".encode())
         wait_for(b"/log finished with exit status 0")
         wait_for("RDC 服务日志".encode())
         with open(journal_args_file, encoding="utf-8") as args_source:
@@ -157,7 +157,7 @@ with tempfile.TemporaryDirectory(prefix="rdc-workspace-pty-") as home:
         type_text("/log --lines 20")
         follow_start = len(output)
         send(b"\r")
-        wait_for(b"RDC service started", start=follow_start)
+        wait_for("服务已启动".encode(), start=follow_start)
         with open(journal_args_file, encoding="utf-8") as args_source:
             if "--follow" not in args_source.read().split():
                 raise AssertionError("TUI did not enable journal follow")
