@@ -169,7 +169,7 @@ with tempfile.TemporaryDirectory(prefix="rdc-workspace-pty-") as home:
         wait_for(b"Tunnel runtime API key: ")
         send(b"\x03")
         wait_for(b"/auth login cancelled")
-        if os.path.exists(os.path.join(home, ".rdc", "auth.json")):
+        if os.path.exists(os.path.join(home, ".mcp-cli", "auth.json")):
             raise AssertionError("a cancelled workspace credential prompt wrote a credential")
         recover_start = len(output)
         type_text("/help")

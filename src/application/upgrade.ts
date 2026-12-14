@@ -19,8 +19,8 @@ import { version } from "../../app-metadata.js";
 const unitName = "remote-commander.service";
 const configHome = process.env.XDG_CONFIG_HOME ?? join(homedir(), ".config");
 const unitPath = join(configHome, "systemd", "user", unitName);
-const backupRoot = join(dataRoot, "upgrade-backup");
-const pendingBackup = join(dataRoot, `upgrade-backup-${process.pid}`);
+const backupRoot = join(dataRoot(), "upgrade-backup");
+const pendingBackup = join(dataRoot(), `upgrade-backup-${process.pid}`);
 
 type Snapshot = {
   receipt: Buffer;
@@ -339,7 +339,7 @@ export async function upgrade(): Promise<number> {
     throw new Error("RDC supports Linux x86-64 only.");
   const old = await currentSnapshot();
   if (old.serviceVersion === version) throw new Error(`The RDC service already runs ${version}.`);
-  const stage = mkdtempSync(join(dataRoot, "upgrade-stage-"));
+  const stage = mkdtempSync(join(dataRoot(), "upgrade-stage-"));
   let cutoverStarted = false;
   try {
     const staged = stageCurrentCli(old, stage);
@@ -351,7 +351,7 @@ export async function upgrade(): Promise<number> {
     await waitForNewService(old.health);
     writeAtomic(statePath, staged.receipt);
     writeFileSync(join(pendingBackup, "committed"), `${version}\n`, { mode: 0o600 });
-    const priorBackup = join(dataRoot, `upgrade-backup-prior-${process.pid}`);
+    const priorBackup = join(dataRoot(), `upgrade-backup-prior-${process.pid}`);
     if (existsSync(backupRoot)) renameSync(backupRoot, priorBackup);
     try {
       renameSync(pendingBackup, backupRoot);

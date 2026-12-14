@@ -140,7 +140,7 @@ describe("MCP tool-argument guard", () => {
           expect(readFileSync(file, "utf8")).toBe("alpha\nBETA\ngamma\n");
           await Bun.sleep(500);
           expect(mcp.stderr()).not.toContain("Loading ");
-          const [log] = new Bun.Glob(".rdc/logs/session-*.log").scanSync({ cwd: home });
+          const [log] = new Bun.Glob(".mcp-cli/logs/session-*.log").scanSync({ cwd: home });
           const debug = await Bun.file(join(home, log!)).text();
           expect(debug).toContain("tools/result edit_block ok");
           expect(debug).toContain("tools/result read_multiple_files failed");

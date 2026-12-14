@@ -89,7 +89,7 @@ def session(home, arguments, script):
 
 
 def write_existing(home):
-    data = os.path.join(home, ".rdc")
+    data = os.path.join(home, ".mcp-cli")
     os.makedirs(data, 0o700)
     path = os.path.join(data, "auth.json")
     with open(path, "w", encoding="utf-8") as auth:
@@ -108,7 +108,7 @@ with tempfile.TemporaryDirectory(prefix="rdc-credential-cancel-") as home:
     code, output = session(home, ["auth", "login"], [(b"Tunnel runtime API key: ", b"\x03")])
     if code == 0:
         raise AssertionError("a cancelled credential prompt reported success")
-    auth_path = os.path.join(home, ".rdc", "auth.json")
+    auth_path = os.path.join(home, ".mcp-cli", "auth.json")
     if os.path.exists(auth_path):
         raise AssertionError("a cancelled credential prompt wrote a credential")
     if "synthetic" in output:
@@ -141,7 +141,7 @@ with tempfile.TemporaryDirectory(prefix="rdc-credential-empty-") as home:
     code, output = session(home, ["auth", "login"], [(b"Tunnel runtime API key: ", b"\r")])
     if code == 0:
         raise AssertionError("an empty credential prompt reported success")
-    auth_path = os.path.join(home, ".rdc", "auth.json")
+    auth_path = os.path.join(home, ".mcp-cli", "auth.json")
     if os.path.exists(auth_path):
         raise AssertionError("an empty credential prompt wrote a credential")
     print("Empty credential input was rejected without writing a credential")

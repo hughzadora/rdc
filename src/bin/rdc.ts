@@ -12,6 +12,13 @@ import { version } from "../../app-metadata.js";
 let renderer: Ui | null = null;
 
 export async function main(args: string[] = process.argv.slice(2)): Promise<number> {
+  // Before any state path is read: copy the legacy ~/.rdc into ~/.mcp-cli on
+  // the first launch of a rename-aware binary. Skipped for staged runs and
+  // RDC_HOME overrides; the __mcp guard keeps its own silent startup.
+  if (args[0] !== "__mcp") {
+    const { migrateStateRoot } = await import("../application/migration.js");
+    migrateStateRoot();
+  }
   if (args[0] === "__mcp") {
     const { runMcpGuard } = await import("../tunnel/guard.js");
     await runMcpGuard();

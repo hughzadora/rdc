@@ -8,11 +8,11 @@ describe("session log", () => {
   test("creates its directory 0700 and its file 0600", async () => {
     const home = mkdtempSync(join(tmpdir(), "rdc-log-mode-"));
     try {
-      const log = new SessionLog(join(home, ".rdc", "logs"));
+      const log = new SessionLog(join(home, ".mcp-cli", "logs"));
       log.append("DEBUG", "probe");
       await log.flush();
-      expect(statSync(join(home, ".rdc")).mode & 0o777).toBe(0o700);
-      expect(statSync(join(home, ".rdc", "logs")).mode & 0o777).toBe(0o700);
+      expect(statSync(join(home, ".mcp-cli")).mode & 0o777).toBe(0o700);
+      expect(statSync(join(home, ".mcp-cli", "logs")).mode & 0o777).toBe(0o700);
       expect(statSync(log.path).mode & 0o777).toBe(0o600);
     } finally {
       rmSync(home, { recursive: true, force: true });

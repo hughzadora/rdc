@@ -852,7 +852,7 @@ async function uninstall(args: string[] = []): Promise<number> {
     unitRemoved = true;
     if ((await platformService.reload(15_000)) !== 0)
       throw new Error("Could not reload the user service manager; no service data was removed.");
-    rmSync(dataRoot, { recursive: true, force: true });
+    rmSync(dataRoot(), { recursive: true, force: true });
   } catch (error) {
     const { restored, errors } = await compensate([
       {

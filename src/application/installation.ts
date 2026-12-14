@@ -7,14 +7,18 @@ import type { TunnelClientSource } from "../tunnel/resolve.js";
  * RDC_HOME is an internal override for staged lifecycle verification. It is
  * not a user-facing configuration path and never changes where the CLI or its
  * package manager installs files.
+ *
+ * The state root is resolved per call, not at import: the migration hook runs
+ * before anything reads these paths, and staged verification must observe the
+ * override exactly.
  */
-export const dataRoot = (() => {
+export function dataRoot(): string {
   const override = process.env.RDC_HOME;
-  return override && isAbsolute(override) ? override : join(homedir(), ".rdc");
-})();
-export const authPath = join(dataRoot, "auth.json");
-export const statePath = join(dataRoot, "installation.json");
-export const healthUrlPath = join(dataRoot, "health-url");
+  return override && isAbsolute(override) ? override : join(homedir(), ".mcp-cli");
+}
+export const authPath = join(dataRoot(), "auth.json");
+export const statePath = join(dataRoot(), "installation.json");
+export const healthUrlPath = join(dataRoot(), "health-url");
 
 export type Installation = {
   product: "rdc";
@@ -51,7 +55,7 @@ export function readInstallation(path: string = statePath): Installation | null 
 }
 
 export function writeInstallation(value: Installation, path: string = statePath): void {
-  mkdirSync(dataRoot, { recursive: true, mode: 0o700 });
+  mkdirSync(dataRoot(), { recursive: true, mode: 0o700 });
   const temporary = `${path}.${process.pid}.tmp`;
   writeFileSync(temporary, `${JSON.stringify(value, null, 2)}\n`, { flag: "wx", mode: 0o600 });
   renameSync(temporary, path);
