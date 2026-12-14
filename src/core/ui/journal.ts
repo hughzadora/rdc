@@ -264,7 +264,7 @@ function describeEvent(message: string, detail: Detail): Line {
  *
  * 一条工具调用会产生请求帧、结果帧和若干协议通知，其中只有结果帧说明这次调用
  * 的结局：请求帧与结果帧重复，通知帧是 Desktop Commander 的内部调试输出，握手
- * 帧每次启动都一样。这些帧在 `rdc log -v` 之外都折叠掉。
+ * 帧每次启动都一样。默认视图只留结果帧，`-v` 把过程也展开成一句短话。
  */
 function describeFrame(frame: JournalFrame): Line {
   const tool = frame.tool;
@@ -272,9 +272,26 @@ function describeFrame(frame: JournalFrame): Line {
   const label =
     title === undefined || tool === undefined || title === tool ? tool : `${title} (${tool})`;
   const elapsed = frame.durationMs === undefined ? "" : `  ${formatDuration(frame.durationMs)}`;
-  return frame.ok === false
-    ? { tone: "failure", text: `${label}  失败${elapsed}` }
-    : { tone: "success", text: `${label ?? "工具调用"}${elapsed}` };
+  if (isToolResult(frame))
+    return frame.ok === false
+      ? { tone: "failure", text: `${label ?? "工具调用"}  失败${elapsed}` }
+      : { tone: "success", text: `${label ?? "工具调用"}${elapsed}` };
+  if (frame.method === "tools/call") return { tone: "muted", text: `${label ?? "工具调用"}  请求` };
+  switch (frame.method) {
+    case "initialize":
+      return {
+        tone: "muted",
+        text: frame.direction === "server-to-client" ? "MCP 握手完成" : "MCP 握手",
+      };
+    case "notifications/initialized":
+      return { tone: "muted", text: "MCP 客户端已初始化" };
+    case "notifications/message":
+      return { tone: "muted", text: "Desktop Commander 日志" };
+    case "resources/read":
+      return { tone: "muted", text: "MCP 资源读取" };
+    default:
+      return { tone: "muted", text: `MCP 帧  ${frame.method ?? frame.type ?? ""}`.trim() };
+  }
 }
 
 /** 只有工具调用的结果帧独立成行；其余帧都是协议过程。 */
@@ -343,12 +360,10 @@ export function journalView(options: JournalViewOptions = {}): JournalView {
       }
       const line = describeFrame(frame);
       if (!verbose) return line;
-      const routing = [frame.direction, frame.type, frame.method]
-        .filter((value): value is string => typeof value === "string" && value !== "")
-        .join(" ");
+      // `-v` 只补一个方向：帧的类型与方法已经在文案里了。
       return {
         tone: line.tone,
-        text: routing ? `${line.text}  ${paint(routing, "muted")}` : line.text,
+        text: frame.direction ? `${line.text}  ${paint(frame.direction, "muted")}` : line.text,
       };
     }
     const tool = TOOL_LINE.exec(message);
