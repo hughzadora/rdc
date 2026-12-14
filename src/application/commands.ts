@@ -1276,15 +1276,38 @@ const commands: CommandDefinition[] = [
       );
       await ui().flushLog();
       const view = journalView({ verbose: ui().verbose, follow });
+      // The workspace owns stdin and cancels commands itself. A standalone
+      // terminal has no such owner: its end signal is how a closed window is
+      // detected, so pause the idle stream again on the way out.
+      let endFollow: (() => void) | undefined;
+      let followSignal = currentSignal();
+      if (follow && process.stdin.isTTY && !hostOwnsTerminalInput()) {
+        const controller = new AbortController();
+        const original = followSignal;
+        const forward = () => controller.abort();
+        original?.addEventListener("abort", forward, { once: true });
+        followSignal = controller.signal;
+        const end = () => controller.abort();
+        process.stdin.once("end", end);
+        process.stdin.once("close", end);
+        endFollow = () => {
+          process.stdin.off("end", end);
+          process.stdin.off("close", end);
+          original?.removeEventListener("abort", forward);
+          process.stdin.pause();
+        };
+        process.stdin.resume();
+      }
       try {
         return await platformService.log(
           requested,
           follow,
-          currentSignal(),
+          followSignal,
           outputContext.getStore(),
           view,
         );
       } finally {
+        endFollow?.();
         writeOutput(view.finish());
         await ui().flushLog();
       }
