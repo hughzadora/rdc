@@ -146,6 +146,19 @@ describe("MCP tool-argument guard", () => {
           expect(debug).toContain("tools/result read_multiple_files failed");
           expect(debug).not.toContain(file);
           expect(debug).not.toContain("BETA");
+
+          // stderr carries one metadata-only summary line per completed call;
+          // paths, arguments and response bodies stay out of the journal stream.
+          const stderr = mcp.stderr();
+          expect(stderr).toContain("rdc-mcp: tool=edit_block ok elapsed=");
+          expect(stderr).toContain("rdc-mcp: tool=read_multiple_files failed elapsed=");
+          expect(stderr).not.toContain(file);
+          expect(stderr).not.toContain("BETA");
+          expect(stderr).not.toContain("old_string");
+          for (const line of stderr.split("\n")) {
+            if (!line.startsWith("rdc-mcp:")) continue;
+            expect(line).toMatch(/^rdc-mcp: tool=[A-Za-z0-9_-]{1,64} (ok|failed) elapsed=\d+ms$/);
+          }
         } finally {
           await mcp.stop();
           rmSync(home, { recursive: true, force: true });

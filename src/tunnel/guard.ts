@@ -9,6 +9,15 @@ import { toolTitle } from "../core/ui/tool-summary.js";
  */
 export const MAX_TOOL_ARGUMENT_ELEMENTS = 10_000;
 
+/**
+ * A tool name is client-controlled input. stderr lands in journald, and the
+ * journal redaction keeps newlines, so an unvalidated name could forge
+ * journal lines. Only grammar-clean names are written.
+ */
+function printableToolName(name: string): string {
+  return /^[A-Za-z0-9_-]{1,64}$/.test(name) ? name : "unknown-tool";
+}
+
 export function withinToolArgumentBudget(value: unknown): boolean {
   let elements = 0;
   const pending: unknown[] = [value];
@@ -45,6 +54,8 @@ function installBudget(schema: object): void {
 }
 
 // SDK 会保留连接前的 onmessage 回调。仅按请求 ID 关联结果，不复制参数和响应正文。
+// stderr 摘要只含元数据（工具名、结果、耗时），与 design.md 的日志契约一致；
+// 参数、路径与响应正文永远不会写到 stderr 或会话日志。
 async function observeTools(): Promise<void> {
   const { server } = await import("@wonderwhy-er/desktop-commander/dist/server.js");
   const connect = server.connect.bind(server);
@@ -69,9 +80,10 @@ async function observeTools(): Promise<void> {
         if (call) {
           calls.delete(message.id);
           const ok = "result" in message && !message.result.isError;
-          log.append(
-            "DEBUG",
-            `tools/result ${call.name} ${ok ? "ok" : "failed"} ${Math.round(performance.now() - call.start)}ms`,
+          const elapsed = Math.round(performance.now() - call.start);
+          log.append("DEBUG", `tools/result ${call.name} ${ok ? "ok" : "failed"} ${elapsed}ms`);
+          process.stderr.write(
+            `rdc-mcp: tool=${printableToolName(call.name)} ${ok ? "ok" : "failed"} elapsed=${elapsed}ms\n`,
           );
         }
       }
