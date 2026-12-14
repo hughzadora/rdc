@@ -1,10 +1,11 @@
-import { spawnSync } from "node:child_process";
+import { APP_SCHEMA } from "../contracts/status.js";
+import { entrypoint } from "./entrypoint.js";
 import {
   cpSync,
   existsSync,
   mkdirSync,
+  mkdtempSync,
   readFileSync,
-  realpathSync,
   renameSync,
   rmSync,
   writeFileSync,
@@ -13,14 +14,13 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { authPath, dataRoot, healthUrlPath, readInstallation, statePath } from "./installation.js";
 import { compensate } from "./compensation.js";
-import manifest from "../../package.json" with { type: "json" };
+import { version } from "../../app-metadata.js";
 
 const unitName = "remote-commander.service";
 const configHome = process.env.XDG_CONFIG_HOME ?? join(homedir(), ".config");
 const unitPath = join(configHome, "systemd", "user", unitName);
 const backupRoot = join(dataRoot, "upgrade-backup");
 const pendingBackup = join(dataRoot, `upgrade-backup-${process.pid}`);
-const version = manifest.version;
 
 type Snapshot = {
   receipt: Buffer;
@@ -39,9 +39,12 @@ function run(
   args: string[],
   env = process.env,
 ): { code: number; stdout: string; stderr: string } {
-  const result = spawnSync(command, args, { encoding: "utf8", env });
-  if (result.error) throw result.error;
-  return { code: result.status ?? 1, stdout: result.stdout, stderr: result.stderr };
+  const result = Bun.spawnSync([command, ...args], { env });
+  return {
+    code: result.exitCode,
+    stdout: result.stdout.toString(),
+    stderr: result.stderr.toString(),
+  };
 }
 
 function systemctl(...args: string[]): { code: number; stdout: string } {
@@ -97,6 +100,17 @@ function processMatches(pid: string, executable: string): boolean {
   }
 }
 
+/**
+ * The executable a unit runs.
+ *
+ * A script install runs the runtime and the script separately, so the script
+ * is the second word. A standalone install is the binary itself, so the first
+ * word is the executable and the second is the internal subcommand.
+ */
+function unitExecutable(command: readonly string[]): string {
+  return command[1] === "__serve" ? command[0]! : command[1]!;
+}
+
 async function isReady(contents: Buffer | string | null): Promise<boolean> {
   if (!contents) return false;
   try {
@@ -104,7 +118,10 @@ async function isReady(contents: Buffer | string | null): Promise<boolean> {
     if (url.protocol !== "http:" || !["127.0.0.1", "[::1]", "::1"].includes(url.hostname))
       return false;
     return (
-      await fetch(new URL("/readyz", url), { redirect: "error", signal: AbortSignal.timeout(800) })
+      await fetch(new URL(APP_SCHEMA.paths.ready, url), {
+        redirect: "error",
+        signal: AbortSignal.timeout(800),
+      })
     ).ok;
   } catch {
     return false;
@@ -129,7 +146,7 @@ async function currentSnapshot(): Promise<Snapshot> {
   const command = parseExecStart(text);
   if (!command) throw new Error("Cannot safely parse the installed RDC service command.");
   const state = runtimeState();
-  const executable = receipt.serviceExecutable ?? command[1]!;
+  const executable = receipt.serviceExecutable ?? unitExecutable(command);
   const health = existsSync(healthUrlPath) ? readFileSync(healthUrlPath) : null;
   if (state.running && !processMatches(state.pid, executable))
     throw new Error("The running process does not match the installed RDC service executable.");
@@ -166,8 +183,7 @@ function saveRecovery(snapshot: Snapshot, destination: string): void {
   );
 }
 
-function stageCurrentCli(old: Snapshot): { root: string; unit: Buffer; receipt: Buffer } {
-  const stage = join(dataRoot, `upgrade-stage-${process.pid}`);
+function stageCurrentCli(old: Snapshot, stage: string): { unit: Buffer; receipt: Buffer } {
   mkdirSync(join(stage, "home", ".rdc"), { recursive: true, mode: 0o700 });
   mkdirSync(join(stage, "home", ".config", "systemd", "user"), { recursive: true, mode: 0o700 });
   const stageHome = join(stage, "home");
@@ -175,9 +191,8 @@ function stageCurrentCli(old: Snapshot): { root: string; unit: Buffer; receipt: 
   writeFileSync(join(stageHome, ".rdc", "installation.json"), old.receipt, { mode: 0o600 });
   const oldReceipt = JSON.parse(old.receipt.toString("utf8")) as Record<string, unknown>;
   const profileDir = join(configHome, "tunnel-client");
-  const profile = oldReceipt.profile;
-  if (typeof profile !== "string")
-    throw new Error("The installation receipt has no Tunnel profile.");
+  const profile = APP_SCHEMA.profileName.safeParse(oldReceipt.profile).data;
+  if (!profile) throw new Error("The installation receipt has no Tunnel profile.");
   const profilePath = join(profileDir, `${profile}.yaml`);
   if (existsSync(profilePath)) {
     mkdirSync(join(stageHome, ".config", "tunnel-client"), { recursive: true, mode: 0o700 });
@@ -196,7 +211,12 @@ function stageCurrentCli(old: Snapshot): { root: string; unit: Buffer; receipt: 
   };
   const setup = run(
     process.execPath,
-    [entrypoint(), "setup", "--yes", old.autostart ? "--autostart" : "--no-autostart"],
+    [
+      ...(entrypoint() === process.execPath ? [] : [entrypoint()]),
+      "setup",
+      "--yes",
+      old.autostart ? "--autostart" : "--no-autostart",
+    ],
     env,
   );
   if (setup.code !== 0)
@@ -207,13 +227,7 @@ function stageCurrentCli(old: Snapshot): { root: string; unit: Buffer; receipt: 
   const nextReceipt = join(stageHome, ".rdc", "installation.json");
   if (!existsSync(nextUnit) || !existsSync(nextReceipt))
     throw new Error("Staging did not produce a service and receipt.");
-  return { root: stage, unit: readFileSync(nextUnit), receipt: readFileSync(nextReceipt) };
-}
-
-function entrypoint(): string {
-  const script = process.argv[1];
-  if (!script) throw new Error("Could not resolve the RDC entry point.");
-  return realpathSync(script);
+  return { unit: readFileSync(nextUnit), receipt: readFileSync(nextReceipt) };
 }
 
 async function waitForNewService(previousHealth: Buffer | null): Promise<void> {
@@ -221,11 +235,11 @@ async function waitForNewService(previousHealth: Buffer | null): Promise<void> {
   const deadline = Date.now() + 15_000;
   while (Date.now() < deadline) {
     const state = runtimeState();
-    const version = serviceVersion();
+    const runningVersion = serviceVersion();
     const health = existsSync(healthUrlPath) ? readFileSync(healthUrlPath) : null;
     if (
       state.running &&
-      version === manifest.version &&
+      runningVersion === version &&
       processMatches(state.pid, entrypoint()) &&
       health?.toString().trim() !== oldUrl?.trim() &&
       (await isReady(health))
@@ -293,7 +307,7 @@ async function restore(snapshot: Snapshot, reason: string, operation = "Upgrade"
         if (
           state.running &&
           exec &&
-          processMatches(state.pid, exec[1]!) &&
+          processMatches(state.pid, unitExecutable(exec)) &&
           serviceVersion() === snapshot.serviceVersion &&
           (await isReady(currentHealth))
         ) {
@@ -325,11 +339,11 @@ export async function upgrade(): Promise<number> {
     throw new Error("RDC supports Linux x86-64 only.");
   const old = await currentSnapshot();
   if (old.serviceVersion === version) throw new Error(`The RDC service already runs ${version}.`);
-  let staged: { root: string; unit: Buffer; receipt: Buffer } | undefined;
+  const stage = mkdtempSync(join(dataRoot, "upgrade-stage-"));
   let cutoverStarted = false;
   try {
+    const staged = stageCurrentCli(old, stage);
     saveRecovery(old, pendingBackup);
-    staged = stageCurrentCli(old);
     cutoverStarted = true;
     writeAtomic(unitPath, staged.unit);
     requireSuccess(["daemon-reload"], systemctl("daemon-reload"));
@@ -354,7 +368,7 @@ export async function upgrade(): Promise<number> {
     if (!cutoverStarted) throw error;
     return await restore(old, error instanceof Error ? error.message : String(error));
   } finally {
-    if (staged) rmSync(staged.root, { recursive: true, force: true });
+    rmSync(stage, { recursive: true, force: true });
   }
 }
 
@@ -407,7 +421,7 @@ export async function rollback(): Promise<number> {
         if (
           runtime.running &&
           exec &&
-          processMatches(runtime.pid, exec[1]!) &&
+          processMatches(runtime.pid, unitExecutable(exec)) &&
           serviceVersion() === expectedVersion &&
           (await isReady(health))
         ) {

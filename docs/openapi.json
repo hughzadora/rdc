@@ -1,0 +1,170 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "RDC local contracts",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/health/control-plane": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Observed Tunnel component state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TunnelHealth"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health/mcp": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Observed Tunnel component state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TunnelHealth"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/readyz": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Local Tunnel ready"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "TunnelHealth": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "details": {
+            "type": "object",
+            "properties": {
+              "tools_list": {
+                "type": "object",
+                "properties": {
+                  "tool_names": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      "Status": {
+        "type": "object",
+        "properties": {
+          "installed": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "serviceVersion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "profile": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "profileManagedByRdc": {
+            "type": "boolean"
+          },
+          "service": {
+            "type": "string",
+            "enum": [
+              "running",
+              "stopped",
+              "not-installed",
+              "failed",
+              "absent",
+              "unknown"
+            ]
+          },
+          "autostart": {
+            "type": "string",
+            "enum": [
+              "enabled",
+              "disabled",
+              "unknown"
+            ]
+          },
+          "ready": {
+            "type": "boolean"
+          },
+          "tunnelPoll": {
+            "type": "string"
+          },
+          "tunnelPollStatus": {
+            "type": "string"
+          },
+          "mcpDiscovery": {
+            "type": "string"
+          },
+          "discoveredTools": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "installed",
+          "version",
+          "serviceVersion",
+          "profile",
+          "profileManagedByRdc",
+          "service",
+          "autostart",
+          "ready",
+          "tunnelPoll",
+          "tunnelPollStatus",
+          "mcpDiscovery",
+          "discoveredTools"
+        ],
+        "additionalProperties": false,
+        "description": "rdc status --json"
+      },
+      "ProfileName": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+      }
+    }
+  }
+}

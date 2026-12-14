@@ -1,6 +1,6 @@
 {
   "name": "rdc",
-  "version": "0.0.1",
+  "version": "0.0.100",
   "description": "Self-hosted Desktop Commander over OpenAI Secure MCP Tunnel",
   "homepage": "https://github.com/hughzadora/rdc#readme",
   "bugs": {
@@ -15,7 +15,7 @@
     "rdc": "bin/rdc"
   },
   "files": [
-    "dist",
+    "dist/bin",
     "bin",
     "patches",
     "THIRD_PARTY_NOTICES.md",
@@ -30,51 +30,58 @@
   ],
   "type": "module",
   "scripts": {
-    "build": "bun build ./src/bin/rdc.ts ./src/bin/mcp-guard.ts --target=node --outdir=dist/bin --external ink --external react --external commander --external zod --external @wonderwhy-er/desktop-commander",
-    "typecheck": "tsrs -p tsconfig.json --pretty false",
-    "lint": "oxlint --deny-warnings src tests",
-    "format": "oxfmt .",
-    "format:check": "oxfmt --check .",
+    "build": "bun --bun run tsdown",
+    "compile": "bun scripts/compile.ts",
+    "demo": "bun ./src/bin/rdc.ts --demo",
+    "typecheck": "bun --bun run tsrs -p tsconfig.json --pretty false",
+    "lint": "bun --bun run oxlint --deny-warnings src tests scripts *.ts",
+    "format": "bun --bun run oxfmt .",
+    "format:check": "bun --bun run oxfmt --check .",
     "test": "bun test",
-    "test:pty": "python3 tests/workspace_pty.py . && python3 tests/setup_rollback_pty.py . && python3 tests/tunnel_client_pty.py . && python3 tests/uninstall_rollback_pty.py . && python3 tests/credential_pty.py . && bun run test:version",
-    "ci": "bun run check",
-    "check": "bun run format:check && bun run lint && bun run typecheck && bun run build && bun test && bun run test:pty && bun run check:architecture && bun run check:unused && bun run check:quality && bun run check:readme && bun run check:package && bun run check:deps && bun run check:hygiene",
-    "check:package": "RDC_RELEASE_DIR=\"${RDC_RELEASE_DIR:-$PWD/.rdc-audit-release}\" bun scripts/verify-package.ts",
-    "check:hygiene": "typos && actionlint && gitleaks dir . --no-banner --redact",
-    "check:architecture": "rev-dep config run",
-    "check:unused": "knip",
+    "test:pty": "uv run --locked just pty",
+    "ci": "uv run --locked just ci",
+    "check": "uv run --locked just check",
+    "check:package": "bun scripts/verify-package.ts",
+    "check:architecture": "bun --bun run depcruise src tests scripts *.ts --config .dependency-cruiser.cjs --output-type err",
+    "check:unused": "bun --bun run knip",
     "check:quality": "rill-quality rules",
     "check:readme": "rill-compiler check --config rill-compiler.json",
     "readme:build": "rill-compiler build --config rill-compiler.json",
-    "check:deps": "RDC_RELEASE_DIR=\"${RDC_RELEASE_DIR:-$PWD/.rdc-audit-release}\" bun scripts/verify-package.ts && RDC_RELEASE_DIR=\"${RDC_RELEASE_DIR:-$PWD/.rdc-audit-release}\" bun scripts/audit.ts",
-    "hooks:install": "lefthook install",
-    "hooks:uninstall": "lefthook uninstall",
-    "test:version": "bun scripts/build-version-fixture.ts 0.0.2 .test-version-fixture && python3 tests/version_pty.py . .test-version-fixture"
+    "check:deps": "uv run --locked just consumer",
+    "hooks:install": "bun --bun run lefthook install",
+    "hooks:uninstall": "bun --bun run lefthook uninstall",
+    "test:version": "bun scripts/build-version-fixture.ts 0.0.2 .test-version-fixture && uv run --locked python tests/version_pty.py . .test-version-fixture",
+    "check:static": "bunx --bun --no-install turbo run typecheck lint check:architecture",
+    "check:api": "bun scripts/api.ts check",
+    "sync:api": "bun scripts/api.ts sync"
   },
   "dependencies": {
+    "@clack/prompts": "1.8.1",
     "@wonderwhy-er/desktop-commander": "0.3.5",
     "commander": "15.1.0",
-    "ink": "8.0.0",
-    "react": "19.3.1",
+    "picocolors": "1.1.1",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@commitlint/cli": "21.3.0",
     "@commitlint/config-conventional": "21.3.0",
     "@types/bun": "1.4.5",
-    "@types/node": "26.6.12",
-    "@types/react": "19.3.3",
+    "dependency-cruiser": "18.9.1",
     "knip": "6.55.0",
     "lefthook": "2.3.2",
     "oxfmt": "0.82.0",
     "oxlint": "1.97.0",
-    "rev-dep": "3.4.0",
     "rill-compiler": "https://github.com/hughzadora/rill-framework/releases/download/v0.5.1/rill-compiler-0.5.1.tgz",
-    "tsrs": "7.1.0-rc.2"
+    "tsdown": "0.23.10",
+    "tsrs": "7.1.0-rc.2",
+    "turbo": "2.11.14",
+    "typescript": "5.9.3",
+    "zod-openapi": "6.0.3"
   },
   "engines": {
-    "node": ">=26.0.0"
+    "bun": ">=1.4.0"
   },
+  "packageManager": "bun@1.4.5",
   "patchedDependencies": {
     "rill-compiler@https://github.com/hughzadora/rill-framework/releases/download/v0.5.1/rill-compiler-0.5.1.tgz": "patches/rill-compiler@https%3A%2F%2Fgithub.com%2Fhughzadora%2Frill-framework%2Freleases%2Fdownload%2Fv0.5.1%2Frill-compiler-0.5.1.tgz.patch"
   }

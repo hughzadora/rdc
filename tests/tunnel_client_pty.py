@@ -23,9 +23,9 @@ import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 cwd = sys.argv[1]
-node = shutil.which("node")
-if node is None:
-    raise AssertionError("node is required to run the RDC CLI")
+bun = shutil.which("bun")
+if bun is None:
+    raise AssertionError("bun is required to run the RDC CLI")
 
 
 class ReadyHandler(BaseHTTPRequestHandler):
@@ -104,7 +104,7 @@ def scenario(label, managed):
             json.dump({"version": 1, "controlPlaneApiKey": "synthetic-tunnel-key"}, auth)
         os.chmod(os.path.join(data_root, "auth.json"), 0o600)
 
-        search_path = f"{tools}:{os.path.dirname(node)}:/usr/bin:/bin"
+        search_path = f"{tools}:{os.path.dirname(bun)}:/usr/bin:/bin"
         if not managed and not shutil.which("tunnel-client", path=search_path):
             raise AssertionError("the user-installed client is not reachable on PATH")
         if managed and shutil.which("tunnel-client", path=search_path):
@@ -129,7 +129,7 @@ def scenario(label, managed):
         def run(arguments, answers=(), timeout=20):
             master, slave = pty.openpty()
             process = subprocess.Popen(
-                [node, "dist/bin/rdc.js", *arguments],
+                [bun, "dist/bin/rdc.js", *arguments],
                 cwd=cwd,
                 env=env,
                 stdin=slave,

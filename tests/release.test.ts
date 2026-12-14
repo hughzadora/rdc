@@ -8,7 +8,7 @@ const pkg = JSON.parse(readFileSync(join(import.meta.dir, "..", "package.json"),
   license: string;
   bin: Record<string, string>;
   files: string[];
-  engines: { node: string };
+  engines: { bun: string };
   os: string[];
   cpu: string[];
   dependencies: Record<string, string>;
@@ -20,12 +20,12 @@ describe("release metadata", () => {
     expect(pkg.version).toMatch(/^\d+\.\d+\.\d+$/);
     expect(pkg.license).toBe("MIT");
     expect(pkg.bin.rdc).toBe("bin/rdc");
-    expect(pkg.engines.node).toBe(">=26.0.0");
+    expect(pkg.engines.bun).toBe(">=1.4.0");
   });
 
   test("ships only the built CLI, notices, license and bun patches", () => {
     expect(pkg.files).toEqual([
-      "dist",
+      "dist/bin",
       "bin",
       "patches",
       "THIRD_PARTY_NOTICES.md",

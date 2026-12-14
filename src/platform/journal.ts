@@ -1,7 +1,9 @@
-import { spawn } from "node:child_process";
+import { supervise } from "./process.js";
+import { Readable } from "node:stream";
 import { once } from "node:events";
 import { createInterface } from "node:readline";
 import { z } from "zod";
+import { redactRecord, safeMessage } from "../ui/redact.js";
 
 const JournalEntry = z.object({
   __REALTIME_TIMESTAMP: z.string().regex(/^\d{1,16}$/),
@@ -25,23 +27,6 @@ const systemdEvents = new Map([
 ]);
 const tunnelLevels = new Set(["TRACE", "DEBUG", "INFO", "WARN", "ERROR"]);
 const journalLevels = ["EMERG", "ALERT", "CRIT", "ERROR", "WARN", "NOTICE", "INFO", "DEBUG"];
-const secretPatterns = [
-  /(CONTROL_PLANE_API_KEY\s*[=:]\s*)[^\s,}"']+/gi,
-  /(authorization\s*[:=]\s*bearer\s+)[^\s,}"']+/gi,
-  /(bearer\s+)[A-Za-z0-9._~+-]+=*/gi,
-  /((?:api[_-]?key|token|secret|password)\s*[=:]\s*)[^\s,}"']+/gi,
-];
-
-function safeMessage(value: string): string {
-  let message = value;
-  for (const pattern of secretPatterns) message = message.replace(pattern, "$1[REDACTED]");
-  return Array.from(message, (character) => {
-    const code = character.codePointAt(0) ?? 0;
-    return (code < 0x20 && code !== 0x09 && code !== 0x0a && code !== 0x0d) || code === 0x7f
-      ? "�"
-      : character;
-  }).join("");
-}
 
 function parseJson(value: string): unknown {
   try {
@@ -52,17 +37,7 @@ function parseJson(value: string): unknown {
 }
 
 function cleanRecord(value: unknown): unknown {
-  if (typeof value === "string") return safeMessage(value);
-  if (Array.isArray(value)) return value.map(cleanRecord);
-  if (typeof value !== "object" || value === null) return value;
-  return Object.fromEntries(
-    Object.entries(value).map(([key, item]) => [
-      key,
-      /(?:api[_-]?key|authorization|credential|password|secret|token)/i.test(key)
-        ? "[REDACTED]"
-        : cleanRecord(item),
-    ]),
-  );
+  return redactRecord(value);
 }
 
 function formatJournalEntry(line: string, clock: Intl.DateTimeFormat): string | undefined {
@@ -116,9 +91,11 @@ export async function readServiceJournal(
     hourCycle: "h23",
     timeZoneName: "longOffset",
   });
-  const child = spawn(
-    "journalctl",
+  const executable = Bun.which("journalctl");
+  if (!executable) throw new Error("Could not start journalctl to read RDC service logs.");
+  const child = Bun.spawn(
     [
+      executable,
       "--user",
       "--unit",
       unit,
@@ -128,21 +105,10 @@ export async function readServiceJournal(
       `--lines=${lines}`,
       ...(follow ? ["--follow"] : []),
     ],
-    { stdio: ["ignore", "pipe", "ignore"] },
+    { detached: true, stdin: "ignore", stdout: "pipe", stderr: "ignore" },
   );
-  let failedToSpawn = false;
-  child.on("error", () => {
-    failedToSpawn = true;
-  });
-  const closed = new Promise<number | null>((resolve) => child.once("close", resolve));
-  const reader = createInterface({ input: child.stdout, crlfDelay: Infinity });
-  let killTimer: ReturnType<typeof setTimeout> | undefined;
-  const abort = (): void => {
-    child.kill("SIGTERM");
-    killTimer = setTimeout(() => child.kill("SIGKILL"), 1000);
-    killTimer.unref();
-  };
-  signal?.addEventListener("abort", abort, { once: true });
+  const task = supervise(child, signal);
+  const reader = createInterface({ input: Readable.from(child.stdout), crlfDelay: Infinity });
   try {
     let showedEntry = false;
     for await (const line of reader) {
@@ -153,9 +119,8 @@ export async function readServiceJournal(
       if (onOutput) onOutput(entry);
       else if (!process.stdout.write(entry)) await once(process.stdout, "drain", { signal });
     }
-    const code = await closed;
+    const code = await child.exited;
     if (signal?.aborted) return 130;
-    if (failedToSpawn) throw new Error("Could not start journalctl to read RDC service logs.");
     if (code !== 0)
       throw new Error(`Could not read RDC service logs (journalctl exit ${code ?? "unknown"}).`);
     if (!showedEntry && lines > 0) {
@@ -166,12 +131,10 @@ export async function readServiceJournal(
     return 0;
   } catch (error) {
     if (signal?.aborted) return 130;
-    child.kill("SIGTERM");
+    task.stop();
     throw error;
   } finally {
     reader.close();
-    await closed;
-    clearTimeout(killTimer);
-    signal?.removeEventListener("abort", abort);
+    await task.finish();
   }
 }

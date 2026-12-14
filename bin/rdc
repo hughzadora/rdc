@@ -4,22 +4,10 @@ set -euo pipefail
 launcher=$(readlink -f -- "${BASH_SOURCE[0]}")
 base=$(dirname -- "$launcher")
 app_root="$base/.."
-if [[ -f "$base/app/package.json" ]]; then
-  app_root="$base/app"
-fi
 
-if command -v node >/dev/null 2>&1 && node -e '
-  const minimum = require(process.argv[1]).engines.node.match(/^>=(\d+)\.(\d+)\.(\d+)$/);
-  const current = process.versions.node.split(".").map(Number);
-  const required = minimum?.slice(1).map(Number);
-  const firstDifference = required?.findIndex((part, index) => part !== current[index]);
-  process.exit(required && (firstDifference === -1 || current[firstDifference] > required[firstDifference]) ? 0 : 1);
-' "$app_root/package.json" >/dev/null 2>&1; then
-  exec node "$app_root/dist/bin/rdc.js" "$@"
-fi
 if command -v bun >/dev/null 2>&1; then
   exec bun "$app_root/dist/bin/rdc.js" "$@"
 fi
-printf '%s\n' 'RDC requires a compatible Node.js runtime (see package.json engines.node) or Bun.' \
-  'Install one with mise use -g node@lts or mise use -g bun@latest, then open a new terminal.' >&2
+printf '%s\n' 'RDC requires Bun.' \
+  'Install it from https://bun.sh, then open a new terminal.' >&2
 exit 127

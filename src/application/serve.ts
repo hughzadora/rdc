@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { supervise, withSignals } from "../platform/process.js";
 import { mcpServerCommand } from "../tunnel/command.js";
 import { resolveTunnelClient } from "../tunnel/resolve.js";
 import { readAuth } from "../storage/auth.js";
@@ -12,21 +12,27 @@ export async function serve(profile: string): Promise<number> {
   });
   if (resolution.status === "invalid") throw new Error(resolution.reason);
   if (resolution.status === "missing") throw new Error("Official tunnel-client is unavailable.");
-  const result = spawnSync(
-    resolution.path,
-    [
-      "run",
-      "--profile",
-      profile,
-      "--mcp.command",
-      mcpServerCommand(),
-      "--health.listen-addr",
-      "127.0.0.1:0",
-      "--health.url-file",
-      healthUrlPath,
-    ],
-    { stdio: "inherit", env: { ...process.env, CONTROL_PLANE_API_KEY: key } },
-  );
-  if (result.error) throw result.error;
-  return result.status ?? 1;
+  return withSignals(async (signal) => {
+    const child = Bun.spawn(
+      [
+        resolution.path,
+        "run",
+        "--profile",
+        profile,
+        "--mcp.command",
+        mcpServerCommand(),
+        "--health.listen-addr",
+        "127.0.0.1:0",
+        "--health.url-file",
+        healthUrlPath,
+      ],
+      {
+        detached: true,
+        stdio: ["ignore", "inherit", "inherit"],
+        env: { ...process.env, CONTROL_PLANE_API_KEY: key },
+      },
+    );
+    const code = await supervise(child, signal).finish();
+    return signal.aborted ? 0 : code;
+  });
 }

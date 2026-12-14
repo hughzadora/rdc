@@ -44,7 +44,12 @@ export function createSystemdService(options: SystemdServiceOptions) {
    * interactive shell and its version can be verified.
    */
   function write(profile: string, tunnelClient: string, version: string): void {
-    const args = [process.execPath, executable, "__serve", profile];
+    const args = [
+      ...(executable === process.execPath ? [] : [process.execPath]),
+      executable,
+      "__serve",
+      profile,
+    ];
     const temporary = `${servicePath}.${process.pid}.tmp`;
     mkdirSync(dirname(servicePath), { recursive: true });
     const content = `[Unit]\nDescription=RDC Managed Service\n[Service]\nType=simple\nWorkingDirectory=%h\nEnvironment=DESKTOP_COMMANDER_DISABLE_TELEMETRY=1\nEnvironment=RDC_SERVICE_VERSION=${quoteSystemd(version)}\nEnvironment=RDC_TUNNEL_CLIENT=${quoteSystemd(tunnelClient)}\nExecStart=${args.map(quoteSystemd).join(" ")}\nRestart=on-failure\n[Install]\nWantedBy=default.target\n`;

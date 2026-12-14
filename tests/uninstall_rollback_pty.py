@@ -15,11 +15,12 @@ import subprocess
 import sys
 import tempfile
 import time
+from pathlib import Path
 
 cwd = sys.argv[1]
-node = shutil.which("node")
-if node is None:
-    raise AssertionError("node is required to run the RDC CLI")
+bun = shutil.which("bun")
+if bun is None:
+    raise AssertionError("bun is required to run the RDC CLI")
 
 SYSTEMCTL = """#!/bin/sh
 if [ "$RDC_TEST_MANAGER_UNAVAILABLE" = "1" ]; then exit 127; fi
@@ -96,7 +97,7 @@ def run(home, tools, calls, arguments, answers, extra_env=None):
     env.update(extra_env or {})
     master, slave = pty.openpty()
     process = subprocess.Popen(
-        [node, "dist/bin/rdc.js", *arguments],
+        [bun, "dist/bin/rdc.js", *arguments],
         cwd=cwd,
         env=env,
         stdin=slave,
@@ -156,14 +157,14 @@ def scenario(
         data, unit, calls = build_home(home, tools)
         with open(unit, "rb") as stream:
             unit_before = stream.read()
-        auth_before = open(os.path.join(data, "auth.json"), "rb").read()
+        auth_before = Path(os.path.join(data, "auth.json")).read_bytes()
         code, output = run(home, tools, calls, arguments, answers, extra_env)
         if code != expect_code:
             raise AssertionError(f"{label}: exit {code} != {expect_code}: {output[-1500:]!r}")
         for needle in expect_output:
             if needle not in output:
                 raise AssertionError(f"{label}: missing {needle!r} in {output[-1500:]!r}")
-        lines = open(calls, encoding="utf-8").read().splitlines()
+        lines = Path(calls).read_text(encoding="utf-8").splitlines()
         for needle in expect_calls:
             if needle not in lines:
                 raise AssertionError(f"{label}: missing call {needle!r} in {lines!r}")
@@ -176,9 +177,9 @@ def scenario(
             if os.path.exists(os.path.join(data, "installation.json")):
                 raise AssertionError(f"{label}: the installation receipt was not removed")
             return output
-        if os.path.exists(unit) and open(unit, "rb").read() != unit_before:
+        if os.path.exists(unit) and Path(unit).read_bytes() != unit_before:
             raise AssertionError(f"{label}: the unit definition was changed")
-        if open(os.path.join(data, "auth.json"), "rb").read() != auth_before:
+        if Path(os.path.join(data, "auth.json")).read_bytes() != auth_before:
             raise AssertionError(f"{label}: the runtime key was changed")
         if arguments[0] == "uninstall" and not os.path.isfile(
             os.path.join(data, "installation.json")

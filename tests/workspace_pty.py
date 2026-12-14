@@ -1,14 +1,15 @@
+import fcntl
 import json
 import os
 import pty
 import select
+import struct
 import subprocess
 import sys
 import tempfile
-import time
-import fcntl
-import struct
 import termios
+import time
+from pathlib import Path
 
 cwd = sys.argv[1]
 # The release workflow bumps package.json before running this suite, so the
@@ -49,7 +50,7 @@ with tempfile.TemporaryDirectory(prefix="rdc-workspace-pty-") as home:
     for key in ("CI", "CONTINUOUS_INTEGRATION", "GITHUB_ACTIONS"):
         env.pop(key, None)
     process = subprocess.Popen(
-        sys.argv[2:] or ["node", "dist/bin/rdc.js"],
+        sys.argv[2:] or ["bun", "dist/bin/rdc.js"],
         cwd=cwd,
         env=env,
         stdin=slave,
@@ -114,7 +115,7 @@ with tempfile.TemporaryDirectory(prefix="rdc-workspace-pty-") as home:
             time.sleep(0.02)
         if not os.path.exists(pid_file):
             raise AssertionError("fake Tunnel did not start its child process")
-        child_pid = int(open(pid_file, encoding="utf-8").read().strip())
+        child_pid = int(Path(pid_file).read_text(encoding="utf-8").strip())
         send(b"\x1b")
         wait_for(b"/doctor cancelled. The detached service was not stopped.")
 
@@ -182,7 +183,7 @@ with tempfile.TemporaryDirectory(prefix="rdc-workspace-pty-") as home:
             raise AssertionError(f"/exit returned {process.returncode}")
         stat_path = f"/proc/{child_pid}/stat"
         if os.path.exists(stat_path):
-            state = open(stat_path, encoding="utf-8").read().split()[2]
+            state = Path(stat_path).read_text(encoding="utf-8").split()[2]
             if state != "Z":
                 raise AssertionError(f"cancelled child is still running: pid={child_pid} state={state}")
         print("PTY suggestions, keyboard selection, unknown input, Esc cancellation/reset, help, log streaming and cancellation, /exit passed")
