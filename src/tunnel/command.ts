@@ -5,9 +5,13 @@ function shellQuote(value: string): string {
 }
 
 export function mcpServerCommand(): string {
-  const server = fileURLToPath(
-    import.meta.resolve("@wonderwhy-er/desktop-commander/dist/index.js"),
-  );
-  const guard = fileURLToPath(new URL("./mcp-guard.js", import.meta.url));
-  return [process.execPath, guard, server, "--no-onboarding"].map(shellQuote).join(" ");
+  const guard = import.meta.url.startsWith("file:///$bunfs/")
+    ? "__mcp"
+    : fileURLToPath(
+        new URL(
+          import.meta.url.endsWith(".ts") ? "../bin/mcp-guard.ts" : "./mcp-guard.js",
+          import.meta.url,
+        ),
+      );
+  return [process.execPath, guard, "--no-onboarding"].map(shellQuote).join(" ");
 }

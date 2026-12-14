@@ -6,7 +6,7 @@
 
 ## Validation
 
-- [ ] The local pre-push hook completed `mise run ci` before push.
+- [ ] The local pre-push hook completed `uv run --locked just ci` before push.
 - [ ] Manual checks (if applicable):
 
 ## Lifecycle and data impact

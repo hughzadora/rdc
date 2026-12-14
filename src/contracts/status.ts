@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const StatusSchema = z.object({
+const StatusSchema = z.object({
   installed: z.boolean(),
   /** The version of the selected CLI. */
   version: z.string().nullable(),
@@ -18,4 +18,30 @@ export const StatusSchema = z.object({
 });
 export type Status = z.infer<typeof StatusSchema>;
 
-export const ProfileNameSchema = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/);
+export const APP_SCHEMA = {
+  openapi: {
+    enabled: true,
+    title: "RDC local contracts",
+    version: "1.0.0",
+    artifact: "docs/openapi.json",
+  },
+  paths: {
+    "control-plane": "/health/control-plane",
+    mcp: "/health/mcp",
+    ready: "/readyz",
+  },
+  status: StatusSchema.meta({ id: "Status", description: "rdc status --json" }),
+  profileName: z
+    .string()
+    .regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/)
+    .meta({ id: "ProfileName" }),
+  health: z
+    .object({
+      state: z.string().optional(),
+      status: z.string().optional(),
+      details: z
+        .object({ tools_list: z.object({ tool_names: z.array(z.string()).optional() }).optional() })
+        .optional(),
+    })
+    .meta({ id: "TunnelHealth" }),
+} as const;
