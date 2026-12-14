@@ -1,4 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { classifyCliPath, upgradeHint } from "../src/application/entrypoint.js";
 import { formatDuration, truncate } from "../src/core/ui/format.js";
 import { redactMessage, redactRecord, safeMessage } from "../src/core/ui/redact.js";
 import {
@@ -19,6 +22,28 @@ test("journal headings follow the local date and UTC offset", () => {
   expect(row("2026-10-25 02:00:00+02:00")).not.toContain("UTC");
   expect(row("2026-10-25 02:00:00+01:00")).toContain("UTC+01:00");
   expect(row("2026-10-25 02:00:01+01:00")).toContain("constructor");
+});
+
+describe("install source", () => {
+  const home = homedir();
+  test("classifies each supported install layout", () => {
+    expect(
+      classifyCliPath(`${home}/.local/share/mise/installs/github-hughzadora-rdc/0.0.102/rdc`),
+    ).toBe("mise");
+    expect(classifyCliPath(`${home}/.local/share/mise/shims/rdc`)).toBe("mise");
+    expect(classifyCliPath(`${home}/.bun/install/global/node_modules/rdc/dist/bin/rdc.js`)).toBe(
+      "npm",
+    );
+    expect(classifyCliPath(`${home}/.local/share/rdc/0.0.102/rdc`)).toBe("standalone");
+    expect(classifyCliPath(join(import.meta.dir, "..", "src", "bin", "rdc.ts"))).toBe("source");
+  });
+
+  test("offers an upgrade command for each source", () => {
+    expect(upgradeHint("mise")).toBe("mise upgrade github:hughzadora/rdc");
+    expect(upgradeHint("npm")).toContain("bun add --global");
+    expect(upgradeHint("standalone")).toContain("installer");
+    expect(upgradeHint("source")).toContain("bun run build");
+  });
 });
 
 describe("duration formatting", () => {

@@ -18,6 +18,10 @@ RDC runs the official Desktop Commander MCP server through OpenAI Secure MCP Tun
 
 ## Getting Started
 
+### Install with mise
+
+mise installs the versioned release archive as a GitHub backend tool. Name an exact released version, such as `mise use -g github:hughzadora/rdc@0.0.102`, because mise's shared release mirror can lag behind the latest GitHub release. A brand-new release can also stay hidden for the configured `minimum_release_age` window; pinning the exact version installs it immediately. A brand-new release can stay hidden for the configured `minimum_release_age` window; pin the exact version to install it immediately. mise keeps each version in its own directory, and `rdc status` prints the install source and the matching upgrade command.
+
 Install the standalone Linux x86-64 binary from GitHub Releases with the commands below. Use the version shown in the release README. If this checkout shows `VERSION`, replace it with the number from a release that ships the standalone executable. Older launcher archives need their original installation instructions. Put `~/.local/bin` on your PATH. Each version has its own directory so the service can roll back. Managed services require a working systemd user manager. Do not install RDC from a source checkout.
 
 The shell CLI is the main path and runs without a TTY. Export the Tunnel runtime key as `RDC_API_KEY`, then run `rdc setup --yes` to check the Tunnel client, reuse or create a profile, and register the RDC user service. Use `--profile=<name>` and `--tunnel-id=<id>` to answer profile questions. `--yes` also enables autostart unless `--no-autostart` is given. `rdc setup` without `--yes` asks for confirmation when a TTY is available. If the Tunnel client is missing, RDC downloads the official Linux x86-64 client and verifies its checksum.
@@ -74,7 +78,7 @@ Run `rdc autostart status` to check whether the service will start automatically
 
 ### Check the Tunnel and service
 
-Use the local Tunnel check to verify the client and, after setup, the selected profile and Desktop Commander connection. Run `rdc status` for a summary of service state and local readiness, or `rdc status --json` for machine-readable output. Local readiness does not confirm that an external Plugin has called a tool.
+Use the local Tunnel check to verify the client and, after setup, the selected profile and Desktop Commander connection. Run `rdc status` for a summary of service state, local readiness, the CLI install source and the matching upgrade command, or `rdc status --json` for machine-readable output. Local readiness does not confirm that an external Plugin has called a tool.
 
 ### View service logs
 

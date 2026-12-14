@@ -19,7 +19,7 @@ import {
   writeInstallation,
   type Installation,
 } from "./installation.js";
-import { entrypoint } from "./entrypoint.js";
+import { entrypoint, cliSource, upgradeHint } from "./entrypoint.js";
 import { ui } from "../core/ui/index.js";
 import { journalView } from "../core/ui/journal.js";
 import { paint, symbols } from "../core/ui/theme.js";
@@ -346,9 +346,12 @@ async function status(args: string[] = []): Promise<number> {
       ? await Promise.all([healthComponent("control-plane"), healthComponent("mcp")])
       : [null, null];
   const serviceVersion = record ? await platformService.serviceVersion() : null;
+  const source = cliSource();
   const result: Status = APP_SCHEMA.status.parse({
     installed: record !== null,
     version,
+    cliSource: source,
+    upgradeHint: upgradeHint(source),
     serviceVersion,
     profile: record?.profile ?? null,
     profileManagedByRdc: record?.ownedProfiles?.includes(record.profile) ?? false,
@@ -382,6 +385,7 @@ async function status(args: string[] = []): Promise<number> {
     writeOutput(
       `   CLI version: ${version}   ·   Service version: ${result.serviceVersion ?? "unknown"}   ·   Autostart: ${result.autostart}\n`,
     );
+    writeOutput(`   Install source: ${result.cliSource}   ·   Upgrade: ${result.upgradeHint}\n`);
     writeOutput(
       `   Profile: ${result.profile ?? "none"}   ·   Profile owner: ${result.profileManagedByRdc ? "RDC" : "Tunnel client/user"}\n`,
     );
@@ -430,12 +434,17 @@ async function status(args: string[] = []): Promise<number> {
             : `${result.discoveredTools.length} 个：${result.discoveredTools.slice(0, 6).join("、")}${result.discoveredTools.length > 6 ? " …" : ""}`,
       },
     ]);
+    ui().section("CLI");
+    ui().fields([
+      { label: "安装来源", value: result.cliSource },
+      { label: "升级方式", value: result.upgradeHint, tone: "muted" },
+    ]);
     ui().log("外部 Plugin 调用未验证——本地就绪不等于远端已调用", { tone: "muted" });
     ui().outro(result.ready ? "本地服务正常" : hint, stateTone);
     return code;
   }
   writeOutput(
-    `CLI version: ${result.version ?? "unknown"}\nService version: ${result.serviceVersion ?? "unknown"}\nProfile: ${result.profile ?? "none"}\nProfile owner: ${result.profileManagedByRdc ? "RDC" : "Tunnel client/user"}\nService: ${result.service}\nAutostart: ${result.autostart}\nLocal ready: ${result.ready ? "yes" : "no"}\nTunnel polling: ${result.tunnelPollStatus} (${result.tunnelPoll})\nMCP discovery: ${result.mcpDiscovery}\nTools: ${result.discoveredTools.join(", ") || "not observed"}\nExternal plugin call: not verified\n`,
+    `CLI version: ${result.version ?? "unknown"}\nCLI install source: ${result.cliSource}\nUpgrade with: ${result.upgradeHint}\nService version: ${result.serviceVersion ?? "unknown"}\nProfile: ${result.profile ?? "none"}\nProfile owner: ${result.profileManagedByRdc ? "RDC" : "Tunnel client/user"}\nService: ${result.service}\nAutostart: ${result.autostart}\nLocal ready: ${result.ready ? "yes" : "no"}\nTunnel polling: ${result.tunnelPollStatus} (${result.tunnelPoll})\nMCP discovery: ${result.mcpDiscovery}\nTools: ${result.discoveredTools.join(", ") || "not observed"}\nExternal plugin call: not verified\n`,
   );
   return code;
 }
