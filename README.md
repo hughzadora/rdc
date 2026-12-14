@@ -94,7 +94,7 @@ If `rdc` is not found, check `command -v rdc`, your PATH and the selected versio
 
 ## Development
 
-Use Bun and uv in a source checkout. Run `uv run --locked just setup` to install locked dependencies. Use `uv run --locked just hooks-install` to install Lefthook and `uv run --locked just ci` for the complete gate. Turbo caches tsrs, Oxlint and dependency-cruiser checks. The gate also runs Oxfmt, Knip, Semgrep, Ruff, rumdl, typos, Tombi, Bun and PTY tests, both builds and isolated release consumer checks.
+Use Bun and uv in a source checkout. Run `uv run --locked just setup` to install the locked dependencies and the pinned Gitleaks release. Use `uv run --locked just hooks-install` to install Lefthook and `uv run --locked just ci` for the complete gate. Turbo caches tsrs, Oxlint and dependency-cruiser checks. The gate also runs Oxfmt, Knip, Semgrep, Ruff, rumdl, typos, Tombi, ShellCheck, Gitleaks, Bun and PTY tests, both builds and isolated release consumer checks.
 
 `just sync` explicitly regenerates the README from `rill-compiler.json` and the OpenAPI document from `APP_SCHEMA`. CI only checks these files. tsdown builds the Bun package and Bun compiles the standalone executable.
 

@@ -147,7 +147,9 @@ separate from a real external Plugin invocation.
 Semgrep. Use `uv run --locked just ci` for the gate. Turbo caches tsrs,
 Oxlint and dependency-cruiser. `just sync` explicitly regenerates the
 OpenAPI contract and the README. CI checks both without rewriting them.
-`rill-quality rules` fails if the Semgrep scan is incomplete.
+`rill-quality rules` fails if the Semgrep scan is incomplete. ShellCheck lints the
+shell scripts, and Gitleaks scans the tree for credentials through a pinned
+release whose checksum the installer verifies.
 
 `just build` uses tsdown for the Bun package and Bun compile for `dist/rdc`.
 The standalone archive includes the binary, notices, manifest and lockfile.

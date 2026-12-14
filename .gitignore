@@ -17,6 +17,7 @@ release-round3/
 .rdc-audit-release/
 
 .venv/
+.tools/
 .turbo/
 .ruff_cache/
 .rumdl_cache/

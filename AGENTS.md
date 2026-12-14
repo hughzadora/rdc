@@ -7,8 +7,11 @@ privacy, and release contract. `README.md` is generated; do not edit it by hand.
 ## Toolchain
 
 Use Bun and uv with `bun.lock` and `uv.lock`. just orchestrates the gate.
+Gitleaks has no npm or PyPI release, so `scripts/tools/install-gitleaks.sh`
+fetches one pinned release and verifies its published checksum.
 Turbo caches tsrs, Oxlint and dependency-cruiser checks. Use Oxfmt, Knip,
-Semgrep via `rill-quality rules`, Lefthook, Commitlint, rumdl, typos and Tombi.
+Semgrep via `rill-quality rules`, Lefthook, Commitlint, rumdl, typos, Tombi,
+ShellCheck and Gitleaks.
 Run Python through uv and lint it with Ruff. Use tsdown for the Bun package
 and Bun compile for the standalone binary. Do not use npm or pnpm, publish to
 the npm Registry, or install RDC from a source checkout.

@@ -7,6 +7,7 @@ _default:
 setup:
     bun install --frozen-lockfile --ignore-scripts
     uv sync --locked
+    bash scripts/tools/install-gitleaks.sh
 
 [positional-arguments]
 run *args:
@@ -32,6 +33,9 @@ check:
     uv run --locked tombi lint --offline pyproject.toml uv.lock
     uv run --locked rumdl check AGENTS.md THIRD_PARTY_NOTICES.md docs .github
     uv run --locked typos
+    uv run --locked shellcheck scripts/*.sh scripts/tools/*.sh bin/rdc
+    bash scripts/tools/install-gitleaks.sh
+    .tools/bin/gitleaks dir . --no-banner --redact
     uv run --locked bun run check:quality
 
 build:
