@@ -96,8 +96,13 @@ export function isTerminalGone(error: unknown): boolean {
  * nothing to restore on a closed terminal, so the failure is swallowed and the
  * stream error handlers keep an EIO write from crashing the process too.
  *
- * Installed once, only for an interactive renderer, and only for the
- * terminal-gone codes; a real I/O fault still surfaces.
+ * Bun reports a failed write to a closed terminal as an `error` event on the
+ * stream rather than a throw from `write`, so the listener is what keeps the
+ * process alive — and it has to be installed for every mode, because a pipe
+ * output or a demo started after the window closed writes in `plain` mode too.
+ *
+ * Installed once, and only for the terminal-gone codes; a real I/O fault still
+ * surfaces.
  */
 let terminalGuards = false;
 function installTerminalGuards(): void {
@@ -107,17 +112,20 @@ function installTerminalGuards(): void {
   // false from the same call, so the wrapper keeps the original signature and
   // only replaces the failure with that false.
   const stdin = process.stdin as typeof process.stdin & {
-    setRawMode: (mode: boolean) => typeof process.stdin;
+    setRawMode?: (mode: boolean) => typeof process.stdin;
   };
-  const setRawMode = stdin.setRawMode.bind(stdin);
-  stdin.setRawMode = ((mode: boolean) => {
-    try {
-      return setRawMode(mode);
-    } catch (error) {
-      if (isTerminalGone(error)) return false;
-      throw error;
-    }
-  }) as typeof stdin.setRawMode;
+  // Piped input has no terminal to configure; only a tty exposes setRawMode.
+  if (typeof stdin.setRawMode === "function") {
+    const setRawMode = stdin.setRawMode.bind(stdin);
+    stdin.setRawMode = ((mode: boolean) => {
+      try {
+        return setRawMode(mode);
+      } catch (error) {
+        if (isTerminalGone(error)) return false;
+        throw error;
+      }
+    }) as typeof stdin.setRawMode;
+  }
   for (const stream of [process.stdout, process.stderr]) {
     stream.on("error", (error: unknown) => {
       if (!isTerminalGone(error)) throw error;
@@ -163,7 +171,7 @@ export class Ui {
     this.verbose = options.verbose ?? false;
     this.#sink = options.sink ?? null;
     this.#log = new SessionLog();
-    if (this.mode === "pretty") installTerminalGuards();
+    installTerminalGuards();
   }
 
   /** The path of the session log, shown when a command fails. */
