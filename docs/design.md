@@ -137,10 +137,10 @@ identified, the guard fails startup.
 
 In a terminal, `rdc --help` groups commands and `rdc status` suggests a next
 step. In the workspace, `/` opens the menu, arrows move the selection, Tab
-completes it, Enter runs it and Esc clears it. Both `rdc log` and `/log` group
-entries by local date and UTC offset and show tool outcomes and duration.
-Piped journal output retains one timestamp per entry. `status --json` remains
-machine-readable with or without a terminal.
+completes it, Enter runs it and Esc clears it. Both `rdc log` and `/log` show
+tool outcomes and durations as a continuous event stream, with the local date
+only on the first line of a new day. Piped journal output retains one timestamp
+per entry. `status --json` remains machine-readable with or without a terminal.
 
 The terminal journal view is written for a person reading it, not a
 transcript of the journal. Each entry becomes one line describing what
