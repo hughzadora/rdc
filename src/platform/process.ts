@@ -36,10 +36,17 @@ export async function withSignals(run: (signal: AbortSignal) => Promise<number>)
   const abort = () => controller.abort();
   process.on("SIGINT", abort);
   process.on("SIGTERM", abort);
+  // A terminal that hangs up sends SIGHUP, and a closed pipe sends SIGPIPE.
+  // Without handlers the process dies before its `finally` blocks can reap a
+  // detached child.
+  process.on("SIGHUP", abort);
+  process.on("SIGPIPE", abort);
   try {
     return await run(controller.signal);
   } finally {
     process.off("SIGINT", abort);
     process.off("SIGTERM", abort);
+    process.off("SIGHUP", abort);
+    process.off("SIGPIPE", abort);
   }
 }

@@ -139,7 +139,9 @@ In a terminal, `rdc --help` groups commands and `rdc status` suggests a next
 step. In the workspace, `/` opens the menu, arrows move the selection, Tab
 completes it, Enter runs it and Esc clears it. Both `rdc log` and `/log` show
 tool outcomes and durations as a continuous event stream, with the local date
-only on the first line of a new day. Piped journal output retains one timestamp
+only on the first line of a new day. Closing the terminal ends a followed log
+and reaps its `journalctl` reader; the same teardown applies when the terminal
+hangs up or its output pipe closes. Piped journal output retains one timestamp
 per entry. `status --json` remains machine-readable with or without a terminal.
 
 The terminal journal view is written for a person reading it, not a
@@ -147,13 +149,18 @@ transcript of the journal. Each entry becomes one line describing what
 happened: startup, readiness, control-plane polling failures and recovery,
 service lifecycle, and Desktop Commander tool calls with outcome and elapsed
 time. Dependency-injection chatter, per-command dispatcher forwarding,
-control-plane transport acknowledgements and Node crash stack frames are
-folded away and counted in a closing summary; consecutive identical lines
-collapse to a repeat count. `rdc log -v` prints every entry with its raw
-request identifiers, and piped output keeps the machine-readable form: one
-timestamped line per journal entry. Fields that do not explain the event are
-dropped, so a failure line shows the status, error code and retry delay rather
-than the upstream client's whole payload.
+control-plane transport acknowledgements, Node crash stack frames, MCP
+handshake and notification frames, and payload fragments cut from an image or
+a tool result are folded away and counted in a closing summary; consecutive
+identical lines collapse to a repeat count, and a message long enough to wrap
+is clipped to one row. A tool result recorded as a JSON-RPC frame is shown as
+the same one line the guard writes, so both sources of tool evidence read the
+same. `rdc log -v` prints every entry, and piped output keeps the
+machine-readable form: one timestamped line per journal entry. Fields that do
+not explain the event are dropped, so a failure line shows the status, error
+code and retry delay rather than the upstream client's whole payload, and a
+frame is reduced to its direction, type, method and tool name — the caller's
+identity and the tool arguments stay out of the log view.
 
 RDC renders service and Tunnel logs from the systemd journal with the original
 message, severity, timestamp, and available upstream operation details. It

@@ -3,7 +3,7 @@ import { Readable } from "node:stream";
 import { once } from "node:events";
 import { createInterface } from "node:readline";
 import { z } from "zod";
-import { redactRecord, safeMessage } from "../core/ui/redact.js";
+import { isTerminalGone, redactRecord, safeMessage } from "../core/ui/redact.js";
 
 import type { JournalRow } from "../core/ui/journal.js";
 
@@ -17,6 +17,20 @@ const TunnelMessage = z.object({
   level: z.string(),
   msg: z.string(),
   cmd_request_id: z.string().optional(),
+});
+/**
+ * An MCP JSON-RPC frame as the Tunnel client logs it.
+ *
+ * Only routing fields are read. `params`, `_meta` and `result` are never copied:
+ * they carry the caller's identity and the tool's arguments and output.
+ */
+const RpcFrame = z.object({
+  direction: z.string().optional(),
+  type: z.string().optional(),
+  method: z.string().optional(),
+  tool: z.string().optional(),
+  durationMs: z.number().optional(),
+  ok: z.boolean().optional(),
 });
 const systemdEvents = new Map([
   ["7d4958e842da4a758f6c1cdc7b36dcc5", "RDC service starting"],
@@ -72,11 +86,17 @@ function parseJournalEntry(line: string, clock: Intl.DateTimeFormat): JournalRow
       level,
       message: `${systemdEvent}${message ? ` — ${safeMessage(message)}` : ""}`,
     };
-  if (message) return { timestamp, level, message: safeMessage(message) };
-  const fields = Object.entries(entry)
-    .filter(([key]) => key !== "__REALTIME_TIMESTAMP" && key !== "PRIORITY")
-    .map(([key, value]) => `${key}=${safeMessage(String(value))}`);
-  return { timestamp, level, message: fields.join(" ") || "(empty journal entry)" };
+  if (message) {
+    const frame = RpcFrame.safeParse(parseJson(message));
+    // 帧的 `message` 只保留路由字段：管道输出仍是每行一条的机器可读形式，但
+    // 参数与调用方身份（`params._meta` 里的 subject、session、位置）不进入它。
+    if (frame.success)
+      return { timestamp, level, message: JSON.stringify(frame.data), frame: frame.data };
+    return { timestamp, level, message: safeMessage(message) };
+  }
+  // systemd 记录了一条没有正文的条目（上游进程写空行时会出现）。它没有可读
+  // 内容，也没有值得转述的字段，直接跳过而不是渲染成一行空白。
+  return undefined;
 }
 
 export async function readServiceJournal(
@@ -116,10 +136,32 @@ export async function readServiceJournal(
   );
   const task = supervise(child, signal);
   const reader = createInterface({ input: Readable.from(child.stdout), crlfDelay: Infinity });
+  // A terminal gone during a write raises EIO as an event. Its `drain` never
+  // arrives then, so a followed read needs an explicit way to leave the wait.
+  let outputGone = false;
+  const onOutputError = (error: unknown): void => {
+    if (!isTerminalGone(error)) return;
+    outputGone = true;
+    if (follow) task.stop();
+  };
+  let stopWaiting: (() => void) | undefined;
+  const gone = new Promise<void>((resolve) => {
+    const onError = (error: unknown): void => {
+      if (isTerminalGone(error)) finish();
+    };
+    const finish = (): void => {
+      process.stdout.off("error", onError);
+      stopWaiting = undefined;
+      resolve();
+    };
+    stopWaiting = finish;
+    process.stdout.on("error", onError);
+  });
+  process.stdout.on("error", onOutputError);
   try {
     let showedEntry = false;
     for await (const line of reader) {
-      if (signal?.aborted) break;
+      if (signal?.aborted || outputGone) break;
       const entry = parseJournalEntry(line, clock);
       if (!entry) continue;
       showedEntry = true;
@@ -127,10 +169,19 @@ export async function readServiceJournal(
         ? render(entry)
         : `${entry.timestamp}  ${entry.level}  ${entry.message}\n`;
       if (onOutput) onOutput(rendered);
-      else if (!process.stdout.write(rendered)) await once(process.stdout, "drain", { signal });
+      else if (!process.stdout.write(rendered)) {
+        const drained = once(process.stdout, "drain", { signal });
+        await Promise.race([
+          drained.catch((error: unknown) => {
+            if (isTerminalGone(error) || signal?.aborted) return undefined;
+            throw error;
+          }),
+          gone,
+        ]);
+      }
     }
     const code = await child.exited;
-    if (signal?.aborted) return 130;
+    if (signal?.aborted || outputGone) return 130;
     if (code !== 0)
       throw new Error(`Could not read RDC service logs (journalctl exit ${code ?? "unknown"}).`);
     if (!showedEntry && lines > 0) {
@@ -140,10 +191,12 @@ export async function readServiceJournal(
     }
     return 0;
   } catch (error) {
-    if (signal?.aborted) return 130;
     task.stop();
+    if (signal?.aborted || outputGone || isTerminalGone(error)) return 130;
     throw error;
   } finally {
+    stopWaiting?.();
+    process.stdout.off("error", onOutputError);
     reader.close();
     await task.finish();
   }

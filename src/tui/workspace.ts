@@ -3,7 +3,7 @@ import {
   type CommandDefinition,
   type RunOptions,
 } from "../application/commands.js";
-import { isTerminalGone } from "../core/ui/index.js";
+import { isTerminalGone } from "../core/ui/redact.js";
 import { paint, symbols } from "../core/ui/theme.js";
 import { version } from "../../app-metadata.js";
 
