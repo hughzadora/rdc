@@ -52,6 +52,92 @@ function isCancel(value: unknown): boolean {
 }
 
 /**
+ * The terminal went away while a prompt was open.
+ *
+ * Clack 的提示在 stdin 结束时不会自行结束（raw 模式无法复位），进程会一直占着
+ * CPU 空转。用 stdin 的 end/close 与提示竞速，让调用方像取消一样收尾。
+ */
+function stdinClosed(): Promise<null> {
+  // The terminal may have closed before the prompt existed; `once("end")`
+  // would then wait forever, so the current state decides first.
+  if (process.stdin.readableEnded || process.stdin.destroyed) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const done = (): void => resolve(null);
+    process.stdin.once("end", done);
+    process.stdin.once("close", done);
+    process.stdin.once("error", done);
+  });
+}
+
+/**
+ * The write failed because the terminal is gone.
+ *
+ * A closed window surfaces as EPIPE, EIO or ENXIO depending on when the write
+ * lands, and clack's own raw-mode call fails with EIO once the terminal is
+ * gone. The process has nothing left to render, so the caller stops writing
+ * rather than reporting a failure the user cannot act on.
+ */
+export function isTerminalGone(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) return false;
+  const code = "code" in error ? String((error as { code: unknown }).code) : "";
+  if (["EPIPE", "EIO", "ENXIO", "EBADF", "ERR_STREAM_DESTROYED"].includes(code)) return true;
+  // Node's readline raises a bare Error for a raw-mode restore, with the errno
+  // only in the message: "setRawMode failed with errno: 5" is EIO.
+  const message = "message" in error ? String((error as { message: unknown }).message) : "";
+  return /setRawMode failed with errno: (?:5|EIO)\b/.test(message);
+}
+
+/**
+ * Make a closed terminal harmless.
+ *
+ * Node's readline restores cooked mode when its input ends. If the terminal is
+ * already gone, `setRawMode` throws EIO from inside an event handler, which
+ * Bun reports as an uncaught exception and turns into a non-zero exit. There is
+ * nothing to restore on a closed terminal, so the failure is swallowed and the
+ * stream error handlers keep an EIO write from crashing the process too.
+ *
+ * Installed once, only for an interactive renderer, and only for the
+ * terminal-gone codes; a real I/O fault still surfaces.
+ */
+let terminalGuards = false;
+function installTerminalGuards(): void {
+  if (terminalGuards) return;
+  terminalGuards = true;
+  // `setRawMode` is typed as returning the stream; a closed terminal returns
+  // false from the same call, so the wrapper keeps the original signature and
+  // only replaces the failure with that false.
+  const stdin = process.stdin as typeof process.stdin & {
+    setRawMode: (mode: boolean) => typeof process.stdin;
+  };
+  const setRawMode = stdin.setRawMode.bind(stdin);
+  stdin.setRawMode = ((mode: boolean) => {
+    try {
+      return setRawMode(mode);
+    } catch (error) {
+      if (isTerminalGone(error)) return false;
+      throw error;
+    }
+  }) as typeof stdin.setRawMode;
+  for (const stream of [process.stdout, process.stderr]) {
+    stream.on("error", (error: unknown) => {
+      if (!isTerminalGone(error)) throw error;
+    });
+  }
+}
+
+/** Wait for a prompt, but give up when its terminal disappears. */
+async function prompted<T>(prompt: Promise<T>): Promise<T | null> {
+  if (!process.stdin.isTTY) return prompt;
+  // A prompt that fails because raw mode could not be entered is a closed
+  // terminal, not a user error: treat it like a cancel.
+  const settled = prompt.catch((error: unknown) => {
+    if (isTerminalGone(error) || /setRawMode/i.test(String(error))) return null;
+    throw error;
+  });
+  return Promise.race([settled, stdinClosed()]);
+}
+
+/**
  * The one writer for everything the CLI prints.
  *
  * Every write goes through a promise queue so two concurrent operations (two
@@ -68,6 +154,7 @@ export class Ui {
   #spinner: ReturnType<typeof clack.spinner> | null = null;
   #spinnerLabel: string | null = null;
   #closed = false;
+  #gone = false;
 
   constructor(options: UiOptions = {}) {
     this.mode = options.mode ?? defaultMode();
@@ -76,6 +163,7 @@ export class Ui {
     this.verbose = options.verbose ?? false;
     this.#sink = options.sink ?? null;
     this.#log = new SessionLog();
+    if (this.mode === "pretty") installTerminalGuards();
   }
 
   /** The path of the session log, shown when a command fails. */
@@ -216,13 +304,15 @@ export class Ui {
       return (await this.#plainConfirm()) === true;
     }
     this.#endSpinner();
-    const answer = await clack.confirm({
-      message: `${paint(options.message, options.danger ? "warning" : "plain")}${options.detail ? `\n${paint(options.detail, "muted")}` : ""}`,
-      ...(options.signal ? { signal: options.signal } : {}),
-      initialValue: false,
-      active: "是",
-      inactive: "否",
-    });
+    const answer = await prompted(
+      clack.confirm({
+        message: `${paint(options.message, options.danger ? "warning" : "plain")}${options.detail ? `\n${paint(options.detail, "muted")}` : ""}`,
+        ...(options.signal ? { signal: options.signal } : {}),
+        initialValue: false,
+        active: "是",
+        inactive: "否",
+      }),
+    );
     return isCancel(answer) ? false : answer === true;
   }
 
@@ -236,11 +326,13 @@ export class Ui {
     await this.#drain();
     this.#suspendSpinner();
     const answer = options.secret
-      ? await clack.password({ message: options.message })
-      : await clack.text({
-          message: options.message,
-          ...(options.placeholder === undefined ? {} : { placeholder: options.placeholder }),
-        });
+      ? await prompted(clack.password({ message: options.message }))
+      : await prompted(
+          clack.text({
+            message: options.message,
+            ...(options.placeholder === undefined ? {} : { placeholder: options.placeholder }),
+          }),
+        );
     this.#resumeSpinner();
     if (isCancel(answer)) return null;
     return String(answer);
@@ -403,8 +495,19 @@ export class Ui {
   }
 
   #emit(chunk: string): void {
-    if (this.#sink) this.#sink(chunk);
-    else process.stdout.write(chunk);
+    if (this.#sink) {
+      this.#sink(chunk);
+      return;
+    }
+    // A closed terminal is not a failure: the user closed the window or the
+    // reader went away. Rendering stops instead of throwing from a write.
+    if (this.#gone) return;
+    try {
+      process.stdout.write(chunk);
+    } catch (error) {
+      if (!isTerminalGone(error)) throw error;
+      this.#gone = true;
+    }
   }
 
   #suspendSpinner(): void {
