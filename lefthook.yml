@@ -10,5 +10,5 @@ pre-commit:
 
 pre-push:
   jobs:
-    - name: quality
-      run: uv run --locked just ci
+    - name: actions
+      run: uv run --locked just check-actions

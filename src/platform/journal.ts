@@ -5,6 +5,8 @@ import { createInterface } from "node:readline";
 import { z } from "zod";
 import { redactRecord, safeMessage } from "../core/ui/redact.js";
 
+import type { JournalRow } from "../core/ui/journal.js";
+
 const JournalEntry = z.object({
   __REALTIME_TIMESTAMP: z.string().regex(/^\d{1,16}$/),
   PRIORITY: z.string().optional().catch(undefined),
@@ -36,11 +38,7 @@ function parseJson(value: string): unknown {
   }
 }
 
-function cleanRecord(value: unknown): unknown {
-  return redactRecord(value);
-}
-
-function formatJournalEntry(line: string, clock: Intl.DateTimeFormat): string | undefined {
+function parseJournalEntry(line: string, clock: Intl.DateTimeFormat): JournalRow | undefined {
   const parsed = JournalEntry.safeParse(parseJson(line));
   if (!parsed.success) return undefined;
   const entry = parsed.data;
@@ -57,20 +55,28 @@ function formatJournalEntry(line: string, clock: Intl.DateTimeFormat): string | 
   const systemdEvent = entry.MESSAGE_ID && systemdEvents.get(entry.MESSAGE_ID);
   const message = entry.MESSAGE ?? "";
   const tunnel = TunnelMessage.safeParse(parseJson(message));
+  const level = priority ?? "INFO";
   if (tunnel.success) {
-    const level = tunnel.data.level.toUpperCase();
-    const detail = cleanRecord(parseJson(message));
-    const rendered =
-      typeof detail === "object" && detail !== null ? JSON.stringify(detail) : safeMessage(message);
-    return `${timestamp}  ${tunnelLevels.has(level) ? level : (priority ?? "INFO")}  ${rendered}\n`;
+    const severity = tunnel.data.level.toUpperCase();
+    const detail = redactRecord(parseJson(message)) as Record<string, unknown>;
+    return {
+      timestamp,
+      level: tunnelLevels.has(severity) ? severity : level,
+      message: JSON.stringify(detail),
+      tunnel: detail,
+    };
   }
   if (systemdEvent)
-    return `${timestamp}  ${priority ?? "INFO"}  ${systemdEvent}${message ? ` — ${safeMessage(message)}` : ""}\n`;
-  if (message) return `${timestamp}  ${priority ?? "INFO"}  ${safeMessage(message)}\n`;
+    return {
+      timestamp,
+      level,
+      message: `${systemdEvent}${message ? ` — ${safeMessage(message)}` : ""}`,
+    };
+  if (message) return { timestamp, level, message: safeMessage(message) };
   const fields = Object.entries(entry)
     .filter(([key]) => key !== "__REALTIME_TIMESTAMP" && key !== "PRIORITY")
     .map(([key, value]) => `${key}=${safeMessage(String(value))}`);
-  return `${timestamp}  ${priority ?? "INFO"}  ${fields.join(" ") || "(empty journal entry)"}\n`;
+  return { timestamp, level, message: fields.join(" ") || "(empty journal entry)" };
 }
 
 export async function readServiceJournal(
@@ -79,6 +85,7 @@ export async function readServiceJournal(
   follow: boolean,
   signal?: AbortSignal,
   onOutput?: (chunk: string) => void,
+  render?: (row: JournalRow) => string,
 ): Promise<number> {
   if (signal?.aborted) return 130;
   const clock = new Intl.DateTimeFormat("en-GB", {
@@ -113,11 +120,14 @@ export async function readServiceJournal(
     let showedEntry = false;
     for await (const line of reader) {
       if (signal?.aborted) break;
-      const entry = formatJournalEntry(line, clock);
+      const entry = parseJournalEntry(line, clock);
       if (!entry) continue;
       showedEntry = true;
-      if (onOutput) onOutput(entry);
-      else if (!process.stdout.write(entry)) await once(process.stdout, "drain", { signal });
+      const rendered = render
+        ? render(entry)
+        : `${entry.timestamp}  ${entry.level}  ${entry.message}\n`;
+      if (onOutput) onOutput(rendered);
+      else if (!process.stdout.write(rendered)) await once(process.stdout, "drain", { signal });
     }
     const code = await child.exited;
     if (signal?.aborted) return 130;

@@ -14,6 +14,7 @@ const MAX_SUGGESTIONS = 8;
 /** A key the editor understands. */
 type Key =
   | { kind: "text"; value: string }
+  | { kind: "tab" }
   | { kind: "enter" }
   | { kind: "backspace" }
   | { kind: "up" }
@@ -65,6 +66,7 @@ function parseKeys(chunk: string): Key[] {
       index += 1;
       continue;
     }
+    if (character === "\t") keys.push({ kind: "tab" });
     if (character < " ") {
       index += 1;
       continue;
@@ -105,7 +107,9 @@ class Workspace {
 
   async start(): Promise<number> {
     process.stdout.write(`${paint("┌", "muted")}  ${paint(`RDC ${version}`, "accent")}\n`);
-    process.stdout.write(`${paint("│", "muted")}  ${paint("Remote Commander", "muted")}\n`);
+    process.stdout.write(
+      `${paint("│", "muted")}  ${paint("/status", "accent")} 服务状态    ${paint("/log", "accent")} 实时日志    ${paint("/setup", "accent")} 配置服务\n`,
+    );
     process.stdout.write(`${paint("│", "muted")}  ${paint(HINT, "muted")}\n`);
     process.stdin.setRawMode?.(true);
     process.stdin.resume();
@@ -120,7 +124,7 @@ class Workspace {
 
   #matching(): readonly CommandDefinition[] {
     const typed = this.#commandText();
-    if (!this.#input.startsWith("/") || typed.length === 0) return [];
+    if (!this.#input.startsWith("/")) return [];
     return this.#definitions.filter(({ name }) => name.startsWith(typed));
   }
 
@@ -149,6 +153,12 @@ class Workspace {
         this.#input += key.value;
         this.#selected = 0;
         break;
+      case "tab": {
+        const selected = matching[this.#selected];
+        if (selected) this.#input = `/${selected.name} `;
+        this.#selected = 0;
+        break;
+      }
       case "backspace":
         this.#input = Array.from(this.#input).slice(0, -1).join("");
         this.#selected = 0;
@@ -174,7 +184,7 @@ class Workspace {
   #submit(matching: readonly CommandDefinition[]): void {
     const raw = this.#input;
     const typed = this.#commandText();
-    if (typed.length === 0) return;
+    if (!typed && !matching.length) return;
     if (typed === "exit") {
       this.#finish(0);
       return;
@@ -221,7 +231,7 @@ class Workspace {
         controller.signal.aborted
           ? `/${name} cancelled. The detached service was not stopped.`
           : `/${name} finished with exit status ${code}.`,
-        controller.signal.aborted ? "muted" : "plain",
+        controller.signal.aborted ? "muted" : code === 0 ? "success" : "failure",
       );
     } catch (error) {
       this.#resultLine(
@@ -242,8 +252,10 @@ class Workspace {
     process.stdout.write(chunk.endsWith("\n") ? chunk : `${chunk}\n`);
   }
 
-  #resultLine(message: string, tone: "plain" | "muted" | "failure"): void {
-    process.stdout.write(`${paint(message, tone)}\n`);
+  #resultLine(message: string, tone: "success" | "muted" | "failure"): void {
+    const mark =
+      tone === "success" ? symbols.success : tone === "failure" ? symbols.failure : symbols.last;
+    process.stdout.write(`${paint(mark, tone)}  ${paint(message, tone)}\n`);
   }
 
   #writeAbove(chunk: string): void {
@@ -267,20 +279,29 @@ class Workspace {
     const lines: string[] = [];
     const bar = paint("│", "muted");
     lines.push("");
-    lines.push(`${bar}  ${paint("›", "accent")} ${this.#input}`);
+    const input = this.#input.replace(/^(\/?auth\s+login\s+)(?!-).*$/i, "$1••••");
+    lines.push(`${bar}  ${paint("›", "accent")} ${input}`);
     const matching = this.#matching();
-    for (const [index, { name, description }] of matching.slice(0, MAX_SUGGESTIONS).entries()) {
-      const selected = index === this.#selected;
+    const count = Math.min(MAX_SUGGESTIONS, Math.max(1, (process.stdout.rows || 24) - 5));
+    const offset = Math.max(0, this.#selected - count + 1);
+    for (const [index, { name, description }] of matching.slice(offset, offset + count).entries()) {
+      const selected = offset + index === this.#selected;
       const marker = selected ? paint("◆", "accent") : paint("◇", "muted");
       const label = `/${name}`.padEnd(20);
       lines.push(
         `${bar}  ${marker} ${selected ? paint(label, "accent") : label} ${paint(description, "muted")}`,
       );
     }
-    if (matching.length > MAX_SUGGESTIONS)
-      lines.push(`${bar}  ${paint(`… 还有 ${matching.length - MAX_SUGGESTIONS} 个匹配`, "muted")}`);
+    if (matching.length)
+      lines.push(
+        `${bar}  ${paint(`${this.#selected + 1}/${matching.length}  ↑↓ 选择  Tab 补全  Enter 执行  Esc 清空`, "muted")}`,
+      );
+    const columns = process.stdout.columns || 80;
     process.stdout.write(`${lines.join("\n")}\n`);
-    this.#liveLines = lines.length;
+    this.#liveLines = lines.reduce(
+      (sum, line) => sum + Math.max(1, Math.ceil(Bun.stringWidth(line) / columns)),
+      0,
+    );
   }
 
   #finish(code: number): void {

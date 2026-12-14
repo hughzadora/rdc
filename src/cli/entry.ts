@@ -4,6 +4,14 @@ import { ui } from "../core/ui/index.js";
 import { version } from "../../app-metadata.js";
 
 export async function runCli(args: string[], options: RunOptions = {}): Promise<number> {
+  if (
+    !options.onOutput &&
+    ui().mode === "pretty" &&
+    args.length === 1 &&
+    ["--help", "-h"].includes(args[0]!)
+  ) {
+    args = ["help"];
+  }
   const program = new Command();
   program
     .name("rdc")

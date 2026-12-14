@@ -88,6 +88,17 @@ with tempfile.TemporaryDirectory(prefix="rdc-workspace-pty-") as home:
 
     try:
         wait_for(b"Type / to discover commands")
+        send(b"/")
+        wait_for(b"Tab")
+        send(b"\x1b[A")
+        wait_for(b"/autostart status")
+        send(b"\t")
+        wait_for("› /autostart status ".encode())
+        send(b"\x1b")
+        send(b"/auth login synthetic-paste")
+        if b"synthetic-paste" in output:
+            raise AssertionError("workspace echoed a positional key")
+        send(b"\x1b")
         suggestions_start = len(output)
         type_text("/st")
         wait_for(b"/start")
@@ -132,6 +143,7 @@ with tempfile.TemporaryDirectory(prefix="rdc-workspace-pty-") as home:
         send(b"\r")
         wait_for(b"RDC service started")
         wait_for(b"/log finished with exit status 0")
+        wait_for("RDC 服务日志".encode())
         with open(journal_args_file, encoding="utf-8") as args_source:
             no_follow_args = args_source.read()
         if "--lines=20" not in no_follow_args or "--follow" in no_follow_args:

@@ -167,6 +167,7 @@ export function createSystemdService(options: SystemdServiceOptions) {
       follow: boolean,
       signal?: AbortSignal,
       onOutput?: (chunk: string) => void,
-    ) => readServiceJournal(unit, lines, follow, signal, onOutput),
+      render?: Parameters<typeof readServiceJournal>[5],
+    ) => readServiceJournal(unit, lines, follow, signal, onOutput, render),
   };
 }

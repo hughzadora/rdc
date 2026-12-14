@@ -56,7 +56,7 @@ async function reportFailure(error: unknown): Promise<void> {
       fix: "按上面的指引处理后重试；需要完整诊断时加 --verbose",
     });
     renderer.verboseEvent("failure", { message, log: renderer.logPath });
-    renderer.outro(`诊断日志 ${renderer.logPath}`);
+    renderer.outro(`诊断日志 ${renderer.logPath}`, "muted");
     await renderer.dispose();
   } else process.stderr.write(`RDC: ${message}\n`);
 }
