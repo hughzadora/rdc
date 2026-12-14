@@ -234,13 +234,20 @@ jobs:
             const tag = `v${version}`;
             const installCommand = `version=${version}`;
             const installPattern = /version=(?:VERSION|\d+\.\d+\.\d+)/g;
+            // The mise example pins an exact release, so it has to follow the
+            // allocated version instead of pointing at the previous release.
+            const misePattern = /github:hughzadora\/rdc@0\.0\.\d+/g;
+            const miseCommand = `github:hughzadora/rdc@${version}`;
             packageJson.version = version;
             const versionedPackage = `${JSON.stringify(packageJson, null, 2)}\n`;
-            const versionedConfig = configContent.replace(installPattern, installCommand);
+            const versionedConfig = configContent
+              .replace(installPattern, installCommand)
+              .replace(misePattern, miseCommand);
             const versionedReadme = readme
               .replace(/version-\d+\.\d+\.\d+-blue/g, `version-${version}-blue`)
               .replace(/Version \d+\.\d+\.\d+ from the declared version source/g, `Version ${version} from the declared version source`)
-              .replace(installPattern, installCommand);
+              .replace(installPattern, installCommand)
+              .replace(misePattern, miseCommand);
             const versionedConfigJson = JSON.parse(versionedConfig);
             if (!Array.isArray(versionedConfigJson.commands?.install) ||
                 !versionedConfigJson.commands.install.includes(installCommand) ||

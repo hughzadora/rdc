@@ -21,7 +21,10 @@ awaiting a release; the queue then builds the verified tip of `main` (the
 commit covered by the latest successful `RDC CI` push run) rather than the
 triggering PR's own tree, allocates the next patch version on the `0.0.N`
 line, creates a matching tag, builds and tests the assets, verifies uploaded
-checksums, and publishes a GitHub Release. Building the verified `main` tip
+checksums, and publishes a GitHub Release. The version commit rewrites the
+package version, the install command and the pinned mise example, so the
+published documentation names the release it ships with. Building the
+verified `main` tip
 keeps later non-`src` fixes such as tests and release scripts in the shipped
 tree. Changes outside `src/`
 do not themselves trigger a release. Follow the versioned archive and checksum
