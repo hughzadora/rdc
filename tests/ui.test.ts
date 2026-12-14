@@ -7,7 +7,19 @@ import {
   summarizeToolCall,
   toolTitle,
 } from "../src/core/ui/tool-summary.js";
+import { journalView } from "../src/core/ui/journal.js";
 import { symbols } from "../src/core/ui/theme.js";
+
+test("journal headings follow the local date and UTC offset", () => {
+  const render = journalView();
+  const row = (timestamp: string) =>
+    render({ timestamp, level: "WARN", message: "rdc-mcp: tool=constructor failed elapsed=81ms" });
+  expect(row("2026-10-24 23:59:59+02:00")).toContain("2026-10-24");
+  expect(row("2026-10-25 00:00:00+02:00")).toContain("2026-10-25");
+  expect(row("2026-10-25 02:00:00+02:00")).not.toContain("UTC");
+  expect(row("2026-10-25 02:00:00+01:00")).toContain("UTC+01:00");
+  expect(row("2026-10-25 02:00:01+01:00")).toContain("constructor");
+});
 
 describe("duration formatting", () => {
   test("uses one unit and never a bare number", () => {

@@ -1,3 +1,4 @@
+import { journalView } from "../core/ui/journal.js";
 import { Ui } from "../core/ui/index.js";
 import {
   extractParams,
@@ -109,6 +110,24 @@ export async function runDemo(verbose: boolean): Promise<number> {
     command: "rdc auth login",
   });
 
+  if (interactive) {
+    renderer.section("服务日志示例");
+    const render = journalView();
+    renderer.write(
+      render({
+        timestamp: "2026-01-01 09:32:14+00:00",
+        level: "INFO",
+        message: "rdc-mcp: tool=read_file ok elapsed=24ms",
+      }),
+    );
+    renderer.write(
+      render({
+        timestamp: "2026-01-01 09:32:15+00:00",
+        level: "ERROR",
+        message: "rdc-mcp: tool=start_search failed elapsed=317ms",
+      }),
+    );
+  }
   renderer.verboseEvent("journal", "journalctl --user --unit remote-commander.service");
 
   const elapsed = performance.now() - started;

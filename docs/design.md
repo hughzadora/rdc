@@ -132,6 +132,13 @@ otherwise accumulate one issue per element; the guard rejects the call first and
 leaves the upstream package unchanged. If the upstream Zod build cannot be
 identified, the guard fails startup.
 
+In a terminal, `rdc --help` groups commands and `rdc status` suggests a next
+step. In the workspace, `/` opens the menu, arrows move the selection, Tab
+completes it, Enter runs it and Esc clears it. Both `rdc log` and `/log` group
+entries by local date and UTC offset and show tool outcomes and duration.
+Piped journal output retains one timestamp per entry. `status --json` remains
+machine-readable with or without a terminal.
+
 RDC renders service and Tunnel logs from the systemd journal with the original
 message, severity, timestamp, and available upstream operation details. It
 preserves non-sensitive request context and output exposed by the upstream

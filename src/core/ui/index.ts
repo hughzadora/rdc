@@ -2,7 +2,7 @@ import * as clack from "@clack/prompts";
 import { redactRecord } from "./redact.js";
 import { SessionLog } from "./logfile.js";
 import { formatDuration, truncate } from "./format.js";
-import { guide, paint, symbols, toneForSymbol } from "./theme.js";
+import { guide, paint, symbols, toneForSymbol, type Tone } from "./theme.js";
 
 /**
  * How the renderer is allowed to decorate its output.
@@ -103,11 +103,11 @@ export class Ui {
     });
   }
 
-  outro(message: string): void {
+  outro(message: string, tone: Tone = "success"): void {
     if (this.mode !== "pretty") return;
     this.#enqueue(() => {
       this.#suspendSpinner();
-      clack.outro(paint(message, "success"));
+      clack.outro(paint(message, tone));
       this.#closed = true;
     });
   }
@@ -290,8 +290,46 @@ export class Ui {
     });
   }
 
+  /** A status block: label column and tone-colored value column. */
+  fields(rows: { label: string; value: string; tone?: Tone }[]): void {
+    if (this.mode !== "pretty") {
+      this.write(`${rows.map(({ label, value }) => `${label}: ${value}`).join("\n")}\n`);
+      return;
+    }
+    this.#enqueue(() => {
+      this.#suspendSpinner();
+      const width = Math.max(...rows.map(({ label }) => Bun.stringWidth(label))) + 2;
+      for (const { label, value, tone } of rows) {
+        const mark =
+          tone === "success"
+            ? paint(symbols.success, "success")
+            : tone === "failure"
+              ? paint(symbols.failure, "failure")
+              : tone === "warning"
+                ? paint(symbols.warning, "warning")
+                : null;
+        const glyph = mark ? `${mark}  ` : `${paint(symbols.branch, "muted")} `;
+        this.#emit(
+          `${guide()}  ${glyph}${paint(label + " ".repeat(width - Bun.stringWidth(label)), "muted")}${paint(value, tone ?? "plain")}\n`,
+        );
+      }
+      this.#resumeSpinner();
+    });
+  }
+
+  /** A titled section header inside the current block. */
+  section(title: string): void {
+    if (this.mode !== "pretty") return;
+    this.#enqueue(() => {
+      this.#suspendSpinner();
+      this.#emit(`${guide()}\n${paint(symbols.action, "accent")}  ${paint(title, "accent")}\n`);
+      this.#resumeSpinner();
+    });
+  }
+
   /** Wait until every queued log line is on disk. */
   async flushLog(): Promise<void> {
+    await this.#drain();
     await this.#log.flush();
   }
 
