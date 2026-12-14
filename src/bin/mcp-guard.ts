@@ -1,8 +1,8 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 import { runMcpGuard } from "../tunnel/guard.js";
 
 try {
-  await runMcpGuard(process.argv.slice(2));
+  await runMcpGuard();
 } catch (error) {
   process.stderr.write(
     `RDC MCP guard: ${error instanceof Error ? error.message : String(error)}\n`,

@@ -6,7 +6,8 @@ For installation, Tunnel setup, service, or plugin-call problems:
 2. Run `rdc status`, `rdc doctor`, and, when useful,
    `rdc log --lines 250 --no-follow`.
 3. If the problem remains, open a GitHub issue with the RDC version,
-   Linux distribution and architecture, steps to reproduce, and relevant redacted output.
+   Linux distribution and architecture, steps to reproduce, and relevant
+   redacted output.
 
 Never post an API key, GitHub token, Tunnel profile contents, or
 unredacted personal paths. For security vulnerabilities, follow

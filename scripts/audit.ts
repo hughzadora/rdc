@@ -102,7 +102,7 @@ function auditChannel(
     cpSync(channel.nodeModules, join(dir, "node_modules"), { recursive: true });
   if (channel.lockfile && channel.lockfile !== join(dir, "bun.lock")) {
     const contents = readFileSync(channel.lockfile, "utf8");
-    if (channel.name === "mise-archive") {
+    if (channel.name === "standalone-archive") {
       const lock = Bun.JSONC.parse(contents) as {
         workspaces?: Record<
           string,
@@ -110,7 +110,8 @@ function auditChannel(
         >;
       };
       const workspace = lock.workspaces?.[""];
-      if (!workspace?.dependencies) fail("mise-archive: production lock importer is missing.");
+      if (!workspace?.dependencies)
+        fail("standalone-archive: production lock importer is missing.");
       delete workspace.devDependencies;
       writeFileSync(join(dir, "bun.lock"), `${JSON.stringify(lock)}\n`);
     } else {
@@ -164,7 +165,7 @@ const { version } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"))
   version: string;
 };
 const npmTarball = join(releaseDir, `rdc-${version}.tgz`);
-const miseArchive = join(releaseDir, `rdc-${version}-linux-x64.tar.gz`);
+const standaloneArchive = join(releaseDir, `rdc-${version}-linux-x64.tar.gz`);
 const provenancePath = join(releaseDir, "provenance.json");
 if (!existsSync(provenancePath)) fail("Release artifact provenance is missing.");
 const provenance = JSON.parse(readFileSync(provenancePath, "utf8")) as {
@@ -176,7 +177,7 @@ if (provenance.version !== version)
   fail("Artifact provenance version does not match package.json.");
 for (const [name, artifact, record] of [
   [`rdc-${version}.tgz`, npmTarball, provenance.tarball],
-  [`rdc-${version}-linux-x64.tar.gz`, miseArchive, provenance.archive],
+  [`rdc-${version}-linux-x64.tar.gz`, standaloneArchive, provenance.archive],
 ] as const) {
   if (!existsSync(artifact) || !readFileSync(artifact).length)
     fail(`Release artifact is missing or empty: ${name}`);
@@ -185,7 +186,7 @@ for (const [name, artifact, record] of [
     fail(`Release artifact digest does not match the verified build: ${name}`);
 }
 const npmDigest = provenance.tarball!.sha256!;
-const miseDigest = provenance.archive!.sha256!;
+const standaloneDigest = provenance.archive!.sha256!;
 
 const workspace = mkdtempSync(join(tmpdir(), "rdc-release-audit-"));
 try {
@@ -197,18 +198,17 @@ try {
   );
   run(["bun", "add", "--ignore-scripts", npmTarball], npmConsumer);
 
-  const miseConsumer = join(workspace, "mise-consumer");
-  mkdirSync(miseConsumer);
+  const standaloneConsumer = join(workspace, "standalone-consumer");
+  mkdirSync(standaloneConsumer);
   run(
     [
       "tar",
       "-xzf",
-      miseArchive,
+      standaloneArchive,
       "--strip-components=2",
       "-C",
-      miseConsumer,
+      standaloneConsumer,
       `rdc-${version}/app/package.json`,
-      `rdc-${version}/app/node_modules`,
       `rdc-${version}/app/bun.lock`,
     ],
     root,
@@ -224,10 +224,9 @@ try {
       lockfile: npmLock,
     },
     {
-      name: "mise-archive",
-      manifest: join(miseConsumer, "package.json"),
-      nodeModules: join(miseConsumer, "node_modules"),
-      lockfile: join(miseConsumer, "bun.lock"),
+      name: "standalone-archive",
+      manifest: join(standaloneConsumer, "package.json"),
+      lockfile: join(standaloneConsumer, "bun.lock"),
     },
   ];
   const seen = new Set<string>();
@@ -253,7 +252,7 @@ try {
   if (unexpected.length > 0)
     fail(`Unlisted production advisories:\n${unexpected.map((line) => `  ${line}`).join("\n")}`);
   process.stderr.write(
-    `Release artifacts: npm sha256 ${npmDigest}, mise sha256 ${miseDigest}.\n` +
+    `Release artifacts: npm sha256 ${npmDigest}, standalone sha256 ${standaloneDigest}.\n` +
       `Production closures: ${digests.join(", ")}.\n` +
       `${known.size} policy advisories disclosed; production advisories in both channels are covered; policy valid until ${policy.expiresAt}.\n`,
   );

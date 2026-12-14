@@ -1,7 +1,7 @@
 commit-msg:
   jobs:
     - name: commitlint
-      run: commitlint --edit {1}
+      run: bun --bun run commitlint --edit {1}
 
 pre-commit:
   jobs:
@@ -11,4 +11,4 @@ pre-commit:
 pre-push:
   jobs:
     - name: quality
-      run: mise run ci
+      run: uv run --locked just ci

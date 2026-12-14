@@ -5,7 +5,6 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
-  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { spawnSync } from "node:child_process";
@@ -23,6 +22,9 @@ const expected = [
   "package/README.md",
   "package/THIRD_PARTY_NOTICES.md",
   "package/bin/rdc",
+  ...readdirSync(join(root, "dist/bin"))
+    .filter((file) => /^[a-z][a-z0-9-]*-[0-9a-f]{8}\.js$/.test(file))
+    .map((file) => `package/dist/bin/${file}`),
   "package/dist/bin/mcp-guard.js",
   "package/dist/bin/rdc.js",
   "package/package.json",
@@ -62,46 +64,43 @@ try {
       `Unexpected packlist:\n  expected ${expected.join(", ")}\n  actual   ${actual.join(", ")}`,
     );
   }
-  if (!existingArchive) run(["bash", join(root, "scripts", "package-mise.sh"), destination], root);
+  if (!existingArchive) run(["bash", join(root, "scripts", "package-linux.sh"), destination], root);
   const actualTarballDigest = createHash("sha256").update(readFileSync(tarball)).digest("hex");
   if (actualTarballDigest !== tarballDigest)
     fail("Bun consumer verification changed the release tarball bytes.");
   const actualArchiveDigest = createHash("sha256").update(readFileSync(archive)).digest("hex");
-  const miseConsumer = join(extract, "mise-consumer");
-  mkdirSync(miseConsumer);
-  const unpack = spawnSync("tar", ["-xzf", archive, "--strip-components=1", "-C", miseConsumer], {
-    cwd: root,
-    encoding: "utf8",
-  });
-  if (unpack.status !== 0) fail(`mise archive extraction failed:\n${unpack.stderr}`);
+  const standaloneConsumer = join(extract, "standalone-consumer");
+  mkdirSync(standaloneConsumer);
+  const unpack = spawnSync(
+    "tar",
+    ["-xzf", archive, "--strip-components=1", "-C", standaloneConsumer],
+    {
+      cwd: root,
+      encoding: "utf8",
+    },
+  );
+  if (unpack.status !== 0) fail(`standalone archive extraction failed:\n${unpack.stderr}`);
   const utilities = join(extract, "utilities");
   mkdirSync(utilities);
-  for (const tool of ["bash", "dirname", "readlink"]) {
-    symlinkSync(
-      Bun.which(tool) ?? fail(`Missing platform utility: ${tool}`),
-      join(utilities, tool),
-    );
-  }
-  const executable = join(miseConsumer, "rdc");
-  const launch = () =>
-    spawnSync(executable, ["--version"], {
-      cwd: miseConsumer,
-      env: { ...process.env, PATH: utilities },
-      encoding: "utf8",
-    });
-  const missing = launch();
-  if (missing.status !== 127 || !missing.stderr.includes("Install one"))
-    fail(`Missing runtime did not produce installation guidance: ${missing.stderr}`);
-  for (const runtime of ["node", "bun"]) {
-    const runtimeLink = join(utilities, runtime);
-    symlinkSync(Bun.which(runtime) ?? fail(`Missing test runtime: ${runtime}`), runtimeLink);
-    const result = launch();
-    if (result.status !== 0 || result.stdout.trim() !== pkg.version)
-      fail(`Extracted mise executable failed with ${runtime}: ${result.stderr}`);
-    rmSync(runtimeLink);
-  }
+  const executable = join(standaloneConsumer, "rdc");
+  const isolated = join(extract, "standalone");
+  mkdirSync(isolated);
+  const standalone = join(isolated, "rdc");
+  await Bun.write(standalone, Bun.file(executable), { mode: 0o755 });
+  const result = Bun.spawnSync([standalone, "--version"], {
+    cwd: isolated,
+    env: { HOME: isolated, PATH: utilities },
+  });
+  if (!result.success || result.stdout.toString().trim() !== pkg.version)
+    fail(`Standalone executable failed without a runtime: ${result.stderr.toString()}`);
+  const protocol = Bun.spawnSync(["bun", "test", "tests/mcp-guard.test.ts", "-t", "standalone"], {
+    cwd: root,
+    env: { ...process.env, RDC_TEST_BINARY: standalone },
+    timeout: 40000,
+  });
+  if (!protocol.success) fail(`Standalone MCP test failed: ${protocol.stderr.toString()}`);
   process.stderr.write(
-    `Extracted ${pkg.name}@${pkg.version} verified with Node, Bun, and no runtime.\n`,
+    `Extracted ${pkg.name}@${pkg.version} verified without Bun or node_modules.\n`,
   );
   if (process.env.RDC_RELEASE_DIR) {
     const provenance = {
@@ -117,7 +116,7 @@ try {
     } else writeFileSync(provenancePath, contents, { flag: "wx", mode: 0o600 });
   }
   process.stderr.write(
-    `Release artifacts: tarball sha256 ${tarballDigest}, mise archive sha256 ${actualArchiveDigest}.\n`,
+    `Release artifacts: tarball sha256 ${tarballDigest}, standalone archive sha256 ${actualArchiveDigest}.\n`,
   );
   if (process.env.RDC_SKIP_CONSUMER_INSTALL === "1") {
     process.stderr.write(
@@ -145,8 +144,18 @@ try {
     const helpOutput = spawnSync(installedBin, ["--help"], { cwd: consumer, encoding: "utf8" });
     if (helpOutput.status !== 0 || !helpOutput.stdout.includes("setup"))
       fail(`Isolated Bun consumer help failed: ${helpOutput.stderr}`);
+    const guard = join(consumer, "node_modules", pkg.name, "dist/bin/mcp-guard.js");
+    const smoke = Bun.spawnSync(
+      ["bun", "test", "tests/mcp-guard.test.ts", "-t", "script rejects"],
+      {
+        cwd: root,
+        env: { ...process.env, RDC_TEST_GUARD: guard },
+        timeout: 40000,
+      },
+    );
+    if (!smoke.success) fail(`Installed MCP test failed: ${smoke.stderr.toString()}`);
     process.stderr.write(
-      `Package ${pkg.name}@${pkg.version}: packlist and isolated Bun consumer entry point/help verified (lifecycle scripts skipped).\n`,
+      `Package ${pkg.name}@${pkg.version}: packlist, MCP and isolated Bun consumer entry point/help verified (lifecycle scripts skipped).\n`,
     );
   }
 } finally {

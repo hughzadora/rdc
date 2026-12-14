@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { createServer } from "node:http";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
 
-const cli = join(import.meta.dir, "..", "dist", "bin", "rdc.js");
+const cli = join(import.meta.dir, "..", "dist", "rdc");
 const version = (
   JSON.parse(readFileSync(join(import.meta.dir, "..", "package.json"), "utf8")) as {
     version: string;
@@ -91,7 +91,7 @@ esac
       version: "0.0.2",
       serviceVersion: "0.0.2",
       serviceExecutable: cli,
-      serviceRuntime: process.execPath,
+      serviceRuntime: cli,
       profile: "existing",
       expectedState: "running",
       ownedProfiles: ["existing"],
@@ -103,7 +103,7 @@ esac
   writeFileSync(join(data, "health-url"), `${url}\n`);
   writeFileSync(
     join(config, "systemd", "user", "remote-commander.service"),
-    `[Unit]\nDescription=RDC Managed Service\n[Service]\nEnvironment=RDC_SERVICE_VERSION="0.0.2"\nExecStart="${process.execPath}" "${cli}" "__serve" "existing"\n`,
+    `[Unit]\nDescription=RDC Managed Service\n[Service]\nEnvironment=RDC_SERVICE_VERSION="0.0.2"\nExecStart="${cli}" "__serve" "existing"\n`,
   );
   return {
     ...process.env,
@@ -119,7 +119,7 @@ function runCli(
   env: NodeJS.ProcessEnv,
 ): Promise<{ code: number | null; output: string }> {
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, [cli, ...args], {
+    const child = spawn(cli, args, {
       env,
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -132,6 +132,30 @@ function runCli(
 }
 
 describe("distributable upgrade lifecycle", () => {
+  test("failed staging removes the private copy and leaves the installed service intact", async () => {
+    const home = mkdtempSync(join(tmpdir(), "rdc-stage-"));
+    const { server, url } = await readyServer();
+    try {
+      const env = setupFixture(home, url, true);
+      const data = join(home, ".rdc");
+      const before = readdirSync(data).sort();
+      const unit = join(home, ".config", "systemd", "user", "remote-commander.service");
+      const installed = readFileSync(unit);
+      writeFileSync(join(home, "tools", "tunnel-client"), "#!/bin/sh\nexit 9\n");
+      const result = await runCli(["upgrade"], env);
+      expect(result.code).toBe(1);
+      expect(result.output).toContain("Could not stage");
+      expect(
+        readdirSync(data)
+          .filter((file) => file !== "logs")
+          .sort(),
+      ).toEqual(before);
+      expect(readFileSync(unit)).toEqual(installed);
+    } finally {
+      server.close();
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
   test("refuses to replace a running service that is not ready", { timeout: 30_000 }, async () => {
     const home = mkdtempSync(join(tmpdir(), "rdc-upgrade-not-ready-"));
     const { server, url } = await notReadyServer();
@@ -191,6 +215,12 @@ describe("distributable upgrade lifecycle", () => {
           const env = setupFixture(home, url, wasRunning);
           const upgrade = await runCli(["upgrade"], env);
           expect(upgrade.code, upgrade.output).toBe(0);
+          expect(
+            readFileSync(
+              join(home, ".config", "systemd", "user", "remote-commander.service"),
+              "utf8",
+            ),
+          ).toContain(`ExecStart="${cli}" "__serve" "existing"`);
           expect(upgrade.output).toContain(`Upgraded RDC service to ${version}`);
           expect(readFileSync(join(home, ".rdc", "auth.json"), "utf8")).toContain(
             "synthetic-upgrade-key",

@@ -14,11 +14,12 @@ import subprocess
 import sys
 import tempfile
 import time
+from pathlib import Path
 
 cwd = sys.argv[1]
-node = shutil.which("node")
-if node is None:
-    raise AssertionError("node is required to run the RDC CLI")
+bun = shutil.which("bun")
+if bun is None:
+    raise AssertionError("bun is required to run the RDC CLI")
 
 SECRET = "synthetic-partial-secret"
 REPLACEMENT = "synthetic-replacement-secret"
@@ -43,7 +44,7 @@ def session(home, arguments, script):
     """Run one CLI invocation in a PTY and feed it the scripted input."""
     master, slave = pty.openpty()
     process = subprocess.Popen(
-        [node, "dist/bin/rdc.js", *arguments],
+        [bun, "dist/bin/rdc.js", *arguments],
         cwd=cwd,
         env=environment(home),
         stdin=slave,
@@ -121,7 +122,7 @@ with tempfile.TemporaryDirectory(prefix="rdc-credential-cancel-") as home:
 # A cancelled prompt never replaces an existing credential.
 with tempfile.TemporaryDirectory(prefix="rdc-credential-replace-") as home:
     auth_path = write_existing(home)
-    before = open(auth_path, "rb").read()
+    before = Path(auth_path).read_bytes()
     code, output = session(
         home,
         ["auth", "login"],
@@ -129,7 +130,7 @@ with tempfile.TemporaryDirectory(prefix="rdc-credential-replace-") as home:
     )
     if code == 0:
         raise AssertionError("a cancelled credential replacement reported success")
-    if open(auth_path, "rb").read() != before:
+    if Path(auth_path).read_bytes() != before:
         raise AssertionError("a cancelled credential replacement changed the saved credential")
     if SECRET in output or EXISTING in output:
         raise AssertionError("the cancelled replacement printed a credential value")

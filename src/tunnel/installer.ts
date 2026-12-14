@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import {
   closeSync,
   existsSync,
@@ -13,7 +12,6 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
-import { spawnSync } from "node:child_process";
 
 const latestRelease = "https://github.com/openai/tunnel-client/releases/latest";
 const maxArchiveBytes = 128 * 1024 * 1024;
@@ -63,17 +61,13 @@ function extractArchive(archive: string, destination: string, version: string): 
   let args: string[] = [];
   let listing: string[] = [];
   for (const candidate of ["bsdtar", "unzip"]) {
-    const result =
-      candidate === "bsdtar"
-        ? spawnSync(candidate, ["-tf", archive], { encoding: "utf8" })
-        : spawnSync(candidate, ["-Z1", archive], { encoding: "utf8" });
-    if (result.error && "code" in result.error && result.error.code === "ENOENT") continue;
-    if (result.error)
-      throw new Error(`Could not inspect the OpenAI Tunnel archive: ${result.error.message}`);
-    if (result.status === 0) {
+    const executable = Bun.which(candidate);
+    if (!executable) continue;
+    const result = Bun.spawnSync([executable, candidate === "bsdtar" ? "-tf" : "-Z1", archive]);
+    if (result.success) {
       tool = candidate;
       args = candidate === "bsdtar" ? ["-xOf", archive] : ["-p", archive];
-      listing = result.stdout.trim().split(/\r?\n/);
+      listing = result.stdout.toString().trim().split(/\r?\n/);
       break;
     }
     throw new Error("Could not inspect the OpenAI Tunnel Linux archive.");
@@ -103,11 +97,11 @@ function extractArchive(archive: string, destination: string, version: string): 
     );
     let result;
     try {
-      result = spawnSync(tool, [...args, name], { stdio: ["ignore", fd, "pipe"] });
+      result = Bun.spawnSync([tool, ...args, name], { stdio: ["ignore", fd, "pipe"] });
     } finally {
       closeSync(fd);
     }
-    if (result.error || result.status !== 0)
+    if (!result.success)
       throw new Error(`Could not extract ${name} from the OpenAI Tunnel archive.`);
   }
 }
@@ -154,7 +148,7 @@ export async function installLinuxTunnelClient(
   const bytes = Buffer.from(await archiveResponse.arrayBuffer());
   if (bytes.length > maxArchiveBytes)
     throw new Error("OpenAI Tunnel archive exceeds the 128 MiB installation limit.");
-  if (createHash("sha256").update(bytes).digest("hex") !== expectedDigest)
+  if (new Bun.CryptoHasher("sha256").update(bytes).digest("hex") !== expectedDigest)
     throw new Error("OpenAI Tunnel archive checksum mismatch.");
   const root = managedTunnelRoot(dataHome);
   const versionDir = join(root, "versions", version);
@@ -168,14 +162,13 @@ export async function installLinuxTunnelClient(
   const archivePath = join(staging, name);
   const payload = join(staging, "payload");
   mkdirSync(payload, { mode: 0o700 });
-  writeFileSync(archivePath, bytes, { mode: 0o600, flag: "wx" });
   try {
+    await Bun.write(archivePath, bytes, { mode: 0o600 });
     extract(archivePath, payload, version);
-    const versionOutput = spawnSync(join(payload, "tunnel-client"), ["--version"], {
-      encoding: "utf8",
+    const versionOutput = Bun.spawnSync([join(payload, "tunnel-client"), "--version"], {
       timeout: 10000,
     });
-    if (versionOutput.error || versionOutput.status !== 0)
+    if (!versionOutput.success)
       throw new Error("The downloaded OpenAI tunnel-client did not start.");
     try {
       renameSync(payload, versionDir);

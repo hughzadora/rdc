@@ -15,15 +15,14 @@ import subprocess
 import sys
 import tempfile
 import threading
-import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 cwd = sys.argv[1]
-node = shutil.which("node")
-if node is None:
-    raise AssertionError("node is required to run the RDC CLI")
+bun = shutil.which("bun")
+if bun is None:
+    raise AssertionError("bun is required to run the RDC CLI")
 v2_root = sys.argv[2] if len(sys.argv) > 2 else ""
-if not v2_root or not os.path.isfile(os.path.join(v2_root, "dist", "bin", "rdc.js")):
+if not v2_root or not os.path.isfile(os.path.join(v2_root, "dist", "rdc")):
     raise AssertionError("pass a synthetic second CLI artifact as the second argument")
 
 
@@ -66,7 +65,7 @@ def build_home(root, tools, version):
                 "version": version,
                 "serviceVersion": version,
                 "serviceExecutable": "/opt/rdc-old/dist/bin/rdc.js",
-                "serviceRuntime": node,
+                "serviceRuntime": bun,
                 "profile": "existing",
                 "expectedState": "running",
             },
@@ -81,7 +80,7 @@ def build_home(root, tools, version):
             "[Unit]\nDescription=RDC Managed Service\n[Service]\nType=simple\n"
             f'Environment=RDC_SERVICE_VERSION="{version}"\n'
             'Environment=RDC_TUNNEL_CLIENT="/opt/tunnel-client"\n'
-            f'ExecStart="{node}" "/opt/rdc-old/dist/bin/rdc.js" "__serve" "existing"\n'
+            f'ExecStart="{bun}" "/opt/rdc-old/dist/bin/rdc.js" "__serve" "existing"\n'
         )
     calls = os.path.join(root, "systemctl.calls")
     with open(calls, "w", encoding="utf-8") as stream:
@@ -113,7 +112,7 @@ def run(home, tools, calls, arguments, extra_env=None):
         os.environ,
         HOME=home,
         XDG_CONFIG_HOME=os.path.join(home, ".config"),
-        PATH=f"{tools}:{os.path.dirname(node)}:/usr/bin:/bin",
+        PATH=f"{tools}:{os.path.dirname(bun)}:/usr/bin:/bin",
         RDC_TEST_SYSTEMCTL_CALLS=calls,
         RDC_TEST_UNIT_ENV=f'RDC_SERVICE_VERSION="{extra_env or "0.0.1"}"',
         NO_COLOR="1",
@@ -123,7 +122,7 @@ def run(home, tools, calls, arguments, extra_env=None):
         env["RDC_TEST_UNIT_ENV"] = f'RDC_SERVICE_VERSION="{extra_env}"'
     master, slave = pty.openpty()
     process = subprocess.Popen(
-        [node, os.path.join(v2_root, "dist", "bin", "rdc.js"), *arguments],
+        [os.path.join(v2_root, "dist", "rdc"), *arguments],
         cwd=cwd,
         env=env,
         stdin=slave,
@@ -168,7 +167,7 @@ with tempfile.TemporaryDirectory(prefix="rdc-version-identity-") as home:
         os.environ,
         HOME=home,
         XDG_CONFIG_HOME=os.path.join(home, ".config"),
-        PATH=f"{tools}:{os.path.dirname(node)}:/usr/bin:/bin",
+        PATH=f"{tools}:{os.path.dirname(bun)}:/usr/bin:/bin",
         RDC_TEST_SYSTEMCTL_CALLS=calls,
         RDC_TEST_UNIT_ENV='RDC_SERVICE_VERSION="0.0.1"',
         RDC_TUNNEL_CLIENT=env_client,
@@ -176,7 +175,7 @@ with tempfile.TemporaryDirectory(prefix="rdc-version-identity-") as home:
     )
     master, slave = pty.openpty()
     process = subprocess.Popen(
-        [node, os.path.join(v2_root, "dist", "bin", "rdc.js"), "status", "--json"],
+        [os.path.join(v2_root, "dist", "rdc"), "status", "--json"],
         cwd=cwd,
         env=env,
         stdin=slave,
@@ -213,7 +212,7 @@ with tempfile.TemporaryDirectory(prefix="rdc-version-identity-") as home:
     # Starting with a different CLI must not silently rewrite the receipt.
     master, slave = pty.openpty()
     process = subprocess.Popen(
-        [node, os.path.join(v2_root, "dist", "bin", "rdc.js"), "start"],
+        [os.path.join(v2_root, "dist", "rdc"), "start"],
         cwd=cwd,
         env=env,
         stdin=slave,
