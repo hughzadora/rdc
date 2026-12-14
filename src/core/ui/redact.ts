@@ -15,6 +15,22 @@ const secretPatterns = [
 
 const secretKey = /(?:api[_-]?key|authorization|credential|password|secret|token)/i;
 
+/**
+ * The terminal went away while output was buffered.
+ *
+ * A closed window surfaces as EPIPE, EIO or ENXIO depending on when the write
+ * lands, and a failed raw-mode restore carries the errno in its message. The
+ * same test is shared by the renderer and the journal reader so both stop
+ * quietly instead of reporting an error nobody can read.
+ */
+export function isTerminalGone(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) return false;
+  const code = "code" in error ? String((error as { code: unknown }).code) : "";
+  if (["EPIPE", "EIO", "ENXIO", "EBADF", "ERR_STREAM_DESTROYED"].includes(code)) return true;
+  const message = "message" in error ? String((error as { message: unknown }).message) : "";
+  return /setRawMode failed with errno: (?:5|EIO)\b/.test(message);
+}
+
 /** Replace credential-shaped values in a free-form message. */
 export function redactMessage(value: string): string {
   let message = value;

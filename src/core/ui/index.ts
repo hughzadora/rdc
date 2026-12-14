@@ -1,5 +1,5 @@
 import * as clack from "@clack/prompts";
-import { redactRecord } from "./redact.js";
+import { isTerminalGone, redactRecord } from "./redact.js";
 import { SessionLog } from "./logfile.js";
 import { formatDuration, truncate } from "./format.js";
 import { guide, paint, symbols, toneForSymbol, type Tone } from "./theme.js";
@@ -67,24 +67,6 @@ function stdinClosed(): Promise<null> {
     process.stdin.once("close", done);
     process.stdin.once("error", done);
   });
-}
-
-/**
- * The write failed because the terminal is gone.
- *
- * A closed window surfaces as EPIPE, EIO or ENXIO depending on when the write
- * lands, and clack's own raw-mode call fails with EIO once the terminal is
- * gone. The process has nothing left to render, so the caller stops writing
- * rather than reporting a failure the user cannot act on.
- */
-export function isTerminalGone(error: unknown): boolean {
-  if (typeof error !== "object" || error === null) return false;
-  const code = "code" in error ? String((error as { code: unknown }).code) : "";
-  if (["EPIPE", "EIO", "ENXIO", "EBADF", "ERR_STREAM_DESTROYED"].includes(code)) return true;
-  // Node's readline raises a bare Error for a raw-mode restore, with the errno
-  // only in the message: "setRawMode failed with errno: 5" is EIO.
-  const message = "message" in error ? String((error as { message: unknown }).message) : "";
-  return /setRawMode failed with errno: (?:5|EIO)\b/.test(message);
 }
 
 /**

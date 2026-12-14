@@ -57,6 +57,7 @@ pty:
     uv run --locked python tests/credential_pty.py .
     uv run --locked python tests/demo_exit_pty.py
     uv run --locked python tests/workspace_exit_pty.py
+    uv run --locked python tests/log_exit_pty.py
     bun run test:version
 
 test: build

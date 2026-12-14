@@ -715,3 +715,73 @@ setInterval(() => {}, 1000);
     }
   });
 });
+
+describe("log follow terminal teardown", () => {
+  async function startFollow(dir: string) {
+    const fixture = join(dir, "journalctl");
+    const pidFile = join(dir, "reader.pid");
+    writeFileSync(
+      fixture,
+      `#!${process.execPath}
+require("node:fs").writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));
+if (!process.argv.includes("--follow")) process.exit(4);
+setInterval(() => process.stdout.write("{}" + "\\n"), 100);
+`,
+      { mode: 0o700 },
+    );
+    const child = spawn(process.execPath, [cli, "log", "--lines", "0"], {
+      env: { ...process.env, PATH: `${dir}:${process.env.PATH}` },
+      cwd: dir,
+    });
+    const closed = new Promise<number | null>((resolve, reject) => {
+      child.once("error", reject);
+      child.once("close", resolve);
+    });
+    child.stdout.resume();
+    child.stderr.resume();
+    const deadline = Date.now() + 3000;
+    while (!existsSync(pidFile) && Date.now() < deadline)
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    expect(existsSync(pidFile)).toBe(true);
+    return {
+      closed,
+      reader: () => Number(readFileSync(pidFile, "utf8")),
+      signal: (name: NodeJS.Signals) => child.kill(name),
+    };
+  }
+
+  function alive(pid: number): boolean {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  test("SIGHUP aborts a follow and reaps journalctl", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "rdc-log-hup-"));
+    try {
+      const follow = await startFollow(dir);
+      const reader = follow.reader();
+      follow.signal("SIGHUP");
+      expect(await follow.closed).toBe(130);
+      expect(alive(reader)).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("SIGPIPE aborts a follow and reaps journalctl", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "rdc-log-pipe-"));
+    try {
+      const follow = await startFollow(dir);
+      const reader = follow.reader();
+      follow.signal("SIGPIPE");
+      expect(await follow.closed).toBe(130);
+      expect(alive(reader)).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

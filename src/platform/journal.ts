@@ -3,7 +3,7 @@ import { Readable } from "node:stream";
 import { once } from "node:events";
 import { createInterface } from "node:readline";
 import { z } from "zod";
-import { redactRecord, safeMessage } from "../core/ui/redact.js";
+import { isTerminalGone, redactRecord, safeMessage } from "../core/ui/redact.js";
 
 import type { JournalRow } from "../core/ui/journal.js";
 
@@ -136,10 +136,32 @@ export async function readServiceJournal(
   );
   const task = supervise(child, signal);
   const reader = createInterface({ input: Readable.from(child.stdout), crlfDelay: Infinity });
+  // A terminal gone during a write raises EIO as an event. Its `drain` never
+  // arrives then, so a followed read needs an explicit way to leave the wait.
+  let outputGone = false;
+  const onOutputError = (error: unknown): void => {
+    if (!isTerminalGone(error)) return;
+    outputGone = true;
+    if (follow) task.stop();
+  };
+  let stopWaiting: (() => void) | undefined;
+  const gone = new Promise<void>((resolve) => {
+    const onError = (error: unknown): void => {
+      if (isTerminalGone(error)) finish();
+    };
+    const finish = (): void => {
+      process.stdout.off("error", onError);
+      stopWaiting = undefined;
+      resolve();
+    };
+    stopWaiting = finish;
+    process.stdout.on("error", onError);
+  });
+  process.stdout.on("error", onOutputError);
   try {
     let showedEntry = false;
     for await (const line of reader) {
-      if (signal?.aborted) break;
+      if (signal?.aborted || outputGone) break;
       const entry = parseJournalEntry(line, clock);
       if (!entry) continue;
       showedEntry = true;
@@ -147,10 +169,19 @@ export async function readServiceJournal(
         ? render(entry)
         : `${entry.timestamp}  ${entry.level}  ${entry.message}\n`;
       if (onOutput) onOutput(rendered);
-      else if (!process.stdout.write(rendered)) await once(process.stdout, "drain", { signal });
+      else if (!process.stdout.write(rendered)) {
+        const drained = once(process.stdout, "drain", { signal });
+        await Promise.race([
+          drained.catch((error: unknown) => {
+            if (isTerminalGone(error) || signal?.aborted) return undefined;
+            throw error;
+          }),
+          gone,
+        ]);
+      }
     }
     const code = await child.exited;
-    if (signal?.aborted) return 130;
+    if (signal?.aborted || outputGone) return 130;
     if (code !== 0)
       throw new Error(`Could not read RDC service logs (journalctl exit ${code ?? "unknown"}).`);
     if (!showedEntry && lines > 0) {
@@ -160,10 +191,12 @@ export async function readServiceJournal(
     }
     return 0;
   } catch (error) {
-    if (signal?.aborted) return 130;
     task.stop();
+    if (signal?.aborted || outputGone || isTerminalGone(error)) return 130;
     throw error;
   } finally {
+    stopWaiting?.();
+    process.stdout.off("error", onOutputError);
     reader.close();
     await task.finish();
   }
