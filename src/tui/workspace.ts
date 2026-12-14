@@ -3,6 +3,7 @@ import {
   type CommandDefinition,
   type RunOptions,
 } from "../application/commands.js";
+import { isTerminalGone } from "../core/ui/index.js";
 import { paint, symbols } from "../core/ui/theme.js";
 import { version } from "../../app-metadata.js";
 
@@ -100,6 +101,11 @@ class Workspace {
   #resolve: ((code: number) => void) | null = null;
   readonly #onData = (chunk: Buffer): void => this.#handle(chunk.toString("utf8"));
   readonly #onResize = (): void => this.#render();
+  /** The terminal closed: no keys will ever arrive again. */
+  readonly #onEnd = (): void => {
+    this.#controller?.abort();
+    this.#finish(0);
+  };
 
   constructor(run: Runner) {
     this.#run = run;
@@ -115,6 +121,10 @@ class Workspace {
     process.stdin.resume();
     process.stdin.setEncoding("utf8");
     process.stdin.on("data", this.#onData);
+    // Closing the terminal ends stdin; without this the workspace keeps waiting
+    // for keys that can never arrive and the process never exits.
+    process.stdin.on("end", this.#onEnd);
+    process.stdin.on("close", this.#onEnd);
     process.stdout.on("resize", this.#onResize);
     this.#render();
     return new Promise<number>((resolve) => {
@@ -249,7 +259,13 @@ class Workspace {
 
   #stream(chunk: string): void {
     if (!chunk) return;
-    process.stdout.write(chunk.endsWith("\n") ? chunk : `${chunk}\n`);
+    try {
+      process.stdout.write(chunk.endsWith("\n") ? chunk : `${chunk}\n`);
+    } catch (error) {
+      // The terminal closed mid-command: stop drawing, keep the exit clean.
+      if (!isTerminalGone(error)) throw error;
+      this.#onEnd();
+    }
   }
 
   #resultLine(message: string, tone: "success" | "muted" | "failure"): void {
@@ -307,12 +323,18 @@ class Workspace {
   #finish(code: number): void {
     if (this.#closed) return;
     this.#closed = true;
-    this.#clearLive();
     process.stdin.off("data", this.#onData);
+    process.stdin.off("end", this.#onEnd);
+    process.stdin.off("close", this.#onEnd);
     process.stdout.off("resize", this.#onResize);
-    process.stdin.setRawMode?.(false);
-    process.stdin.pause();
-    process.stdout.write(`${paint("└", "muted")}  ${paint("已退出工作区", "muted")}\n`);
+    try {
+      process.stdin.setRawMode?.(false);
+      process.stdin.pause();
+      this.#clearLive();
+      process.stdout.write(`${paint("└", "muted")}  ${paint("已退出工作区", "muted")}\n`);
+    } catch {
+      // The terminal is gone, so there is nothing left to restore or draw.
+    }
     this.#resolve?.(code);
   }
 }
