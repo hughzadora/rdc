@@ -109,9 +109,9 @@ with tempfile.TemporaryDirectory(prefix="rdc-terminal-") as home:
             [
                 "RDC 服务日志",
                 "读取文件 (read_file)",
-                "✔ ok",
-                "✖ failed",
-                "120ms",
+                "搜索文件 (start_search)",
+                "42ms",
+                "失败  120ms",
                 "WARN",
                 "retry",
                 "next",
@@ -127,6 +127,6 @@ with tempfile.TemporaryDirectory(prefix="rdc-terminal-") as home:
                 print(text)
             if not all(item in text for item in expected):
                 raise AssertionError(f"missing content in {args}: {text!r}")
-            if args[0] == "log" and text.count("UTC+00:00") != 1:
-                raise AssertionError("journal day grouping failed")
+            if args[0] == "log" and "12-12 16:07:45" not in text:
+                raise AssertionError(f"journal date prefix missing: {text!r}")
 print("Terminal help, local status, journal redaction, color modes and JSON passed")

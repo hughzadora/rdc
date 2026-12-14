@@ -5,7 +5,7 @@ import { withSignals } from "../platform/process.js";
 import { runCli } from "../cli/entry.js";
 import { startWorkspace } from "../tui/workspace.js";
 import { safeMessage } from "../core/ui/redact.js";
-import { setUi, Ui } from "../core/ui/index.js";
+import { isTerminalGone, setUi, Ui } from "../core/ui/index.js";
 import { version } from "../../app-metadata.js";
 
 /** The renderer installed by `main`, available to the failure path. */
@@ -83,7 +83,12 @@ if (isEntryPoint()) {
   try {
     process.exitCode = await main();
   } catch (error: unknown) {
-    await reportFailure(error);
-    process.exitCode = 1;
+    // A closed terminal is how a user stops an interactive command. There is
+    // nowhere left to report to, and exiting non-zero would look like a fault.
+    if (isTerminalGone(error) || /setRawMode/i.test(String(error))) process.exitCode = 0;
+    else {
+      await reportFailure(error);
+      process.exitCode = 1;
+    }
   }
 }

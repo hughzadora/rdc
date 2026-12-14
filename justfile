@@ -55,6 +55,7 @@ pty:
     uv run --locked python tests/tunnel_client_pty.py .
     uv run --locked python tests/uninstall_rollback_pty.py .
     uv run --locked python tests/credential_pty.py .
+    uv run --locked python tests/demo_exit_pty.py
     bun run test:version
 
 test: build

@@ -154,6 +154,68 @@
             "items": {
               "type": "string"
             }
+          },
+          "observedToolCalls": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "names": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "total": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "last": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "ok": {
+                            "type": "boolean"
+                          },
+                          "elapsedMs": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "at": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "ok",
+                          "elapsedMs",
+                          "at"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "names",
+                  "total",
+                  "last"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -170,7 +232,8 @@
           "tunnelPoll",
           "tunnelPollStatus",
           "mcpDiscovery",
-          "discoveredTools"
+          "discoveredTools",
+          "observedToolCalls"
         ],
         "additionalProperties": false,
         "description": "rdc status --json"

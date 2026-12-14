@@ -19,6 +19,25 @@ const StatusSchema = z.object({
   tunnelPollStatus: z.string(),
   mcpDiscovery: z.string(),
   discoveredTools: z.array(z.string()),
+  /**
+   * Completed tool calls RDC observed on its own MCP channel, read from the
+   * private session log. A stdio channel skips the startup `tools/list` probe,
+   * so `discoveredTools` can stay empty while these calls succeed.
+   */
+  observedToolCalls: z
+    .object({
+      names: z.array(z.string()),
+      total: z.number().int().nonnegative(),
+      last: z
+        .object({
+          name: z.string(),
+          ok: z.boolean(),
+          elapsedMs: z.number().int().nonnegative(),
+          at: z.string(),
+        })
+        .nullable(),
+    })
+    .nullable(),
 });
 export type Status = z.infer<typeof StatusSchema>;
 
