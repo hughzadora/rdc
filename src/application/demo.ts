@@ -1,5 +1,10 @@
 import { Ui } from "../core/ui/index.js";
-import { extractParams, resultDetail, summarizeToolCall, toolTitle } from "../core/ui/tool-summary.js";
+import {
+  extractParams,
+  resultDetail,
+  summarizeToolCall,
+  toolTitle,
+} from "../core/ui/tool-summary.js";
 import { formatLines, formatDuration } from "../core/ui/format.js";
 
 /**

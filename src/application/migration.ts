@@ -25,6 +25,11 @@ import { dataRoot } from "./installation.js";
  * home directory. The presence of an installation receipt in the new root is
  * the idempotency marker — a migration interrupted before a file copy retries
  * on the next launch.
+ *
+ * The migration never fails a command: every refusal is reported on stderr as
+ * a diagnostic line and the launch continues. A failed copy retries on the
+ * next launch because the receipt-based marker only lands once the copy
+ * succeeded.
  */
 
 const LEGACY_SEGMENT = ".rdc";
@@ -50,36 +55,43 @@ function migrationRequired(): boolean {
   return true;
 }
 
-/** Copy a regular, unlinked, non-symlink file; force the 0600 contract. */
-function copyRegularFile(source: string, destination: string): boolean {
+type CopyOutcome = "copied" | "raced" | "skipped";
+
+/**
+ * Copy a regular, non-symlink file; force the 0600 contract.
+ *
+ * `raced` means another process copied the file first (EEXIST); its copy is
+ * just as good and the migration converges. `skipped` covers a source that is
+ * not a plain file — reported, not fatal.
+ */
+function copyRegularFile(source: string, destination: string): CopyOutcome {
   const stat = lstatSync(source);
-  if (!stat.isFile() || stat.isSymbolicLink()) return false;
+  if (!stat.isFile() || stat.isSymbolicLink()) return "skipped";
   try {
     copyFileSync(source, destination, constants.COPYFILE_EXCL);
     // copyFileSync copies the source mode; logs may be 0664, so force 0600.
     chmodSync(destination, 0o600);
-    return true;
-  } catch {
-    // EEXIST: another process copied it first; its copy is just as good.
-    return false;
+    return "copied";
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      "code" in error &&
+      error.code === "EEXIST"
+    )
+      return "raced";
+    throw error;
   }
 }
 
-function copySessionLogs(sourceDirectory: string, destinationDirectory: string): void {
-  let names: string[];
-  try {
-    names = readdirSync(sourceDirectory);
-  } catch {
-    return;
-  }
+function copySessionLogs(sourceDirectory: string, destinationDirectory: string): number {
+  const names = readdirSync(sourceDirectory);
+  let copied = 0;
   for (const name of names) {
     if (!/^session-\d{8}\.log$/.test(name)) continue;
-    try {
-      copyRegularFile(join(sourceDirectory, name), join(destinationDirectory, name));
-    } catch {
-      // A log file RDC cannot copy must not fail the migration.
-    }
+    const outcome = copyRegularFile(join(sourceDirectory, name), join(destinationDirectory, name));
+    if (outcome === "copied") copied += 1;
   }
+  return copied;
 }
 
 /**
@@ -97,17 +109,29 @@ export function migrateStateRoot(): void {
   try {
     mkdirSync(root, { recursive: true, mode: 0o700 });
     const stat = lstatSync(root);
-    if (!stat.isDirectory() || stat.isSymbolicLink() || (stat.mode & 0o077) !== 0) return;
-  } catch {
+    if (!stat.isDirectory() || stat.isSymbolicLink() || (stat.mode & 0o077) !== 0) {
+      process.stderr.write(
+        `RDC migration: refusing an insecure state root ${root}; keeping the legacy root.\n`,
+      );
+      return;
+    }
+  } catch (error) {
+    process.stderr.write(
+      `RDC migration: could not prepare ${root} (${error instanceof Error ? error.message : String(error)}); the legacy root stays.\n`,
+    );
     return;
   }
   for (const name of ["auth.json", "installation.json", "health-url"]) {
     const source = join(legacy, name);
     if (!existsSync(source)) continue;
     try {
-      copyRegularFile(source, join(root, name));
-    } catch {
-      // Skip one missing or unsafe file; the migration is best effort.
+      const outcome = copyRegularFile(source, join(root, name));
+      if (outcome === "skipped")
+        process.stderr.write(`RDC migration: skipped ${source} (not a regular file).\n`);
+    } catch (error) {
+      process.stderr.write(
+        `RDC migration: could not copy ${source} (${error instanceof Error ? error.message : String(error)}); it retries on the next launch.\n`,
+      );
     }
   }
   try {
@@ -116,7 +140,10 @@ export function migrateStateRoot(): void {
     const stat = lstatSync(logs);
     if (stat.isDirectory() && !stat.isSymbolicLink() && (stat.mode & 0o077) === 0)
       copySessionLogs(join(legacy, "logs"), logs);
-  } catch {
-    // Session history is diagnostic; a failed copy must not fail the command.
+    else process.stderr.write(`RDC migration: skipped the logs directory (insecure or missing).\n`);
+  } catch (error) {
+    process.stderr.write(
+      `RDC migration: could not copy session logs (${error instanceof Error ? error.message : String(error)}).\n`,
+    );
   }
 }

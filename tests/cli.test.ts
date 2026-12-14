@@ -490,7 +490,9 @@ setInterval(() => {}, 1000);
       });
       expect(login.status).toBe(0);
       expect(login.stdout + login.stderr).not.toContain("synthetic-env-key");
-      expect(readFileSync(join(dir, ".mcp-cli", "auth.json"), "utf8")).toContain("synthetic-env-key");
+      expect(readFileSync(join(dir, ".mcp-cli", "auth.json"), "utf8")).toContain(
+        "synthetic-env-key",
+      );
       const replace = spawnSync(process.execPath, [cli, "auth", "login", "--yes"], {
         encoding: "utf8",
         env: { ...env, RDC_API_KEY: "synthetic-rotated-key" },
@@ -613,7 +615,9 @@ setInterval(() => {}, 1000);
       );
       expect(unit).toContain(`RDC_TUNNEL_CLIENT="${tunnel}"`);
       expect(unit).toContain(`RDC_SERVICE_VERSION="${version}"`);
-      const receipt = JSON.parse(readFileSync(join(dir, ".mcp-cli", "installation.json"), "utf8")) as {
+      const receipt = JSON.parse(
+        readFileSync(join(dir, ".mcp-cli", "installation.json"), "utf8"),
+      ) as {
         autostart: boolean;
         tunnelClient: { path: string };
       };
@@ -690,7 +694,9 @@ setInterval(() => {}, 1000);
       const init = readFileSync(calls, "utf8");
       expect(init).toContain("--profile created");
       expect(init).toContain("--tunnel-id tunnel_acceptance");
-      const receipt = JSON.parse(readFileSync(join(dir, ".mcp-cli", "installation.json"), "utf8")) as {
+      const receipt = JSON.parse(
+        readFileSync(join(dir, ".mcp-cli", "installation.json"), "utf8"),
+      ) as {
         profile: string;
         ownedProfiles: string[];
       };
