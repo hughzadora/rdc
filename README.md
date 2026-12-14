@@ -68,7 +68,7 @@ The shell commands are the main interface: run `rdc --help` to list them. Runnin
 
 ### Upgrade and rollback
 
-Run `rdc upgrade` to stage this installed CLI version and switch the service only after the new process reports its version and local readiness. Run `rdc rollback` to restore the previous verified service installation. Keep the previous binary installed until the upgrade has been verified; setup credentials, Tunnel profiles and user permissions are preserved.
+Install the new release first (`mise use -g github:hughzadora/rdc@<version>` names the exact version instead of letting mise's release mirror pick one), then run `rdc upgrade` to stage this installed CLI version and switch the service only after the new process reports its version and local readiness. Run `rdc rollback` to restore the previous verified service installation. Keep the previous binary installed until the upgrade has been verified; setup credentials, Tunnel profiles and user permissions are preserved.
 
 ### Start and stop RDC
 

@@ -175,7 +175,9 @@ describe("install source", () => {
   });
 
   test("offers an upgrade command for each source", () => {
-    expect(upgradeHint("mise")).toBe("mise upgrade github:hughzadora/rdc");
+    // `mise upgrade` resolves through mise's release mirror, which can report an
+    // older release than the installed one, so the hint names the exact version.
+    expect(upgradeHint("mise")).toBe("mise use -g github:hughzadora/rdc@<version>");
     expect(upgradeHint("npm")).toContain("bun add --global");
     expect(upgradeHint("standalone")).toContain("installer");
     expect(upgradeHint("source")).toContain("bun run build");

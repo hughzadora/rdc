@@ -332,8 +332,9 @@ class Workspace {
       process.stdin.pause();
       this.#clearLive();
       process.stdout.write(`${paint("└", "muted")}  ${paint("已退出工作区", "muted")}\n`);
-    } catch {
+    } catch (error) {
       // The terminal is gone, so there is nothing left to restore or draw.
+      if (!isTerminalGone(error)) throw error;
     }
     this.#resolve?.(code);
   }
