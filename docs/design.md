@@ -13,14 +13,17 @@ The primary Linux x86-64 release is a standalone Bun executable. It needs no
 installed runtime. The optional package requires Bun. The Tunnel client is a
 separate executable. Managed services require a working systemd user manager.
 
-The first public source release starts at version 0.0.1. Merging a pull
+Every release unit follows SemVer from `0.0.100`: new packages start there,
+development increments the patch digit (`0.0.100`, `0.0.101`, ...), and the
+minor and major versions never move during development. Merging a pull
 request that changes a file under `src/` into `main` marks the repository as
 awaiting a release; the queue then builds the verified tip of `main` (the
 commit covered by the latest successful `RDC CI` push run) rather than the
-triggering PR's own tree, allocates the next patch version, creates a matching
-tag, builds and tests the assets, verifies uploaded checksums, and publishes a
-GitHub Release. Building the verified `main` tip keeps later non-`src` fixes
-such as tests and release scripts in the shipped tree. Changes outside `src/`
+triggering PR's own tree, allocates the next patch version on the `0.0.N`
+line, creates a matching tag, builds and tests the assets, verifies uploaded
+checksums, and publishes a GitHub Release. Building the verified `main` tip
+keeps later non-`src` fixes such as tests and release scripts in the shipped
+tree. Changes outside `src/`
 do not themselves trigger a release. Follow the versioned archive and checksum
 instructions in the README. A manual workflow run builds and verifies assets
 for the selected ref.

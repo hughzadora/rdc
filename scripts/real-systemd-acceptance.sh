@@ -14,8 +14,8 @@
 
 set -euo pipefail
 
-release_version=${RDC_RELEASE_VERSION:-0.0.1}
-upgrade_version=${RDC_UPGRADE_VERSION:-0.0.2}
+release_version=${RDC_RELEASE_VERSION:-0.0.100}
+upgrade_version=${RDC_UPGRADE_VERSION:-0.0.101}
 
 : "${RDC_STANDALONE_ROOT:?}"
 : "${RDC_BUN_ROOT:?}"

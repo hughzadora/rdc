@@ -4,7 +4,7 @@
 <div align="center">
   <h1>RDC — Remote Commander</h1>
   <p><strong>Self-hosted Desktop Commander over OpenAI Secure MCP Tunnel</strong></p>
-  <p><a href="https://github.com/hughzadora/rdc/releases"><img src="https://img.shields.io/badge/version-0.0.1-blue" alt="Version 0.0.1 from the declared version source" /></a> <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License MIT" /></a> <a href="https://github.com/hughzadora/rdc/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/hughzadora/rdc/release.yml?label=release+workflow" alt="Release workflow status for hughzadora/rdc" /></a> <a href="#getting-started"><img src="https://img.shields.io/badge/OS-Linux-blue" alt="Operating systems: Linux" /></a></p>
+  <p><a href="https://github.com/hughzadora/rdc/releases"><img src="https://img.shields.io/badge/version-0.0.100-blue" alt="Version 0.0.100 from the declared version source" /></a> <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License MIT" /></a> <a href="https://github.com/hughzadora/rdc/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/hughzadora/rdc/release.yml?label=release+workflow" alt="Release workflow status for hughzadora/rdc" /></a> <a href="#getting-started"><img src="https://img.shields.io/badge/OS-Linux-blue" alt="Operating systems: Linux" /></a></p>
   <p><a href="https://github.com/hughzadora/rdc/issues">Report a bug or request a feature</a></p>
 </div>
 

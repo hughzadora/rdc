@@ -35,6 +35,13 @@ in `test` through a pull request that runs the same gate as `main`. The Owner
 promotes accepted work from `test` to `main`; do not merge into `main`
 directly.
 
+## Versions
+
+Each release unit follows SemVer from `0.0.100`: new packages start there and
+development increments the patch digit (0.0.100, 0.0.101, ...), never minor or
+major during development. `rdc-tools` in `pyproject.toml` is the local tool
+environment, not a release unit, and does not follow this scheme.
+
 ## Constraints
 
 - Managed services require a working systemd user manager; do not claim other
