@@ -88,12 +88,17 @@ const UNIT_PREFIX = /^remote-commander\.service: /;
 const LIFECYCLE: [string, string, Tone][] = [
   ["RDC service failed to start", "服务启动失败", "failure"],
   ["RDC service failed", "服务运行失败", "failure"],
-  ["RDC service exited successfully", "服务已退出", "muted"],
   ["RDC service starting", "服务正在启动", "accent"],
   ["RDC service started", "服务已启动", "success"],
   ["RDC service stopping", "服务正在停止", "muted"],
   ["RDC service stopped", "服务已停止", "muted"],
 ];
+
+/**
+ * systemd 在 "Stopped …" 之后固定再发一条 "Deactivated successfully"；同一个
+ * 停止动作只说一次。
+ */
+const LIFECYCLE_DUPLICATE = /^RDC service exited successfully\b/;
 
 /** 未知事件里值得带上的一两个字段，按信息量排序。 */
 const CONTEXT_KEYS = [
@@ -129,6 +134,16 @@ function shortVersion(value: string | undefined): string {
 
 function retrySuffix(ms: number | undefined): string {
   return ms === undefined ? "" : ` · ${formatDuration(ms)} 后重试`;
+}
+
+/** 上游 Go 客户端的取消原因；其余原文照旧。 */
+const REASONS: Record<string, string> = {
+  "context canceled": "请求被取消",
+  "context deadline exceeded": "请求超时",
+};
+
+function reason(value: string | undefined): string {
+  return value === undefined ? "" : (REASONS[value] ?? value);
 }
 
 function context(detail: Detail): string {
@@ -190,7 +205,7 @@ function describeEvent(message: string, detail: Detail): Line {
     case "poller stopped":
       return {
         tone: "muted",
-        text: `控制面轮询已停止${str(detail.reason) ? `  ${str(detail.reason)}` : ""}`,
+        text: `控制面轮询已停止${str(detail.reason) ? `  ${reason(str(detail.reason))}` : ""}`,
       };
     case "Codex detected without Tunnel MCP plugin":
       return {
@@ -199,8 +214,15 @@ function describeEvent(message: string, detail: Detail): Line {
       };
     case "stdio MCP command started":
       return { tone: "accent", text: "MCP 子进程已启动（stdio）" };
-    case "stdio MCP command exited":
-      return { tone: "warning", text: "MCP 子进程已退出" };
+    case "stdio MCP command exited": {
+      // 停止服务时子进程随之退出是正常的；服务仍在运行时子进程崩溃，会在
+      // 后面的生命周期行里体现出来。
+      const code = num(detail.exit_code);
+      return {
+        tone: "muted",
+        text: `MCP 子进程已退出${code === undefined ? "" : `  exit=${code}`}`,
+      };
+    }
     default:
       return { tone: "accent", text: `${message}${context(detail)}` };
   }
@@ -293,6 +315,10 @@ export function journalView(options: JournalViewOptions = {}): JournalView {
       folded.framework += 1;
       return null;
     }
+    if (!verbose && LIFECYCLE_DUPLICATE.test(message)) {
+      folded.framework += 1;
+      return null;
+    }
     return describeText(message, level) ?? { tone: severity(level), text: message };
   };
 
@@ -327,8 +353,9 @@ export function journalView(options: JournalViewOptions = {}): JournalView {
             ? symbols.warning
             : symbols.info;
     // INFO is the default and adds nothing; a warning or failure keeps its
-    // level so the reason a line is loud stays visible in a scrolled buffer.
-    const loud = !["INFO", "DEBUG", "TRACE", "NOTICE"].includes(level);
+    // level so the reason a line is loud stays visible in a scrolled buffer. A
+    // line the view already treats as routine (muted) never keeps a loud level.
+    const loud = line.tone !== "muted" && !["INFO", "DEBUG", "TRACE", "NOTICE"].includes(level);
     const levelField = loud ? `${paint(level.padEnd(5), severity(level))} ` : "";
     const prefix = `${paint(clock, "muted")}  ${levelField}`;
     const text = `${paint(symbol, line.tone)}  ${line.text}`;
