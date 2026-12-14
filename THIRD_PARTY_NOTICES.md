@@ -1,18 +1,17 @@
 # Third-party notices
 
-RDC installs these packages as production dependencies. Their source code is
-provided by the respective package publishers during installation; RDC does
-not bundle or relicense their source in this tarball. Their license files and
-notices remain with those installed packages.
+The standalone Linux executable embeds Bun and code from RDC's production
+dependencies. The Bun package resolves dependencies at installation. Their
+respective licenses apply in both distributions.
 
-| Package                           | Version | Declared license | Source                                                |
-| --------------------------------- | ------- | ---------------- | ----------------------------------------------------- |
-| `@wonderwhy-er/desktop-commander` | 0.3.0   | MIT              | <https://github.com/wonderwhy-er/DesktopCommanderMCP> |
-| `commander`                       | 15.0.0  | MIT              | <https://github.com/tj/commander.js>                  |
-| `ink`                             | 8.0.0   | MIT              | <https://github.com/vadimdemedes/ink>                 |
-| `react`                           | 19.3.1  | MIT              | <https://github.com/facebook/react>                   |
-| `zod`                             | 4.6.7   | MIT              | <https://github.com/colinhacks/zod>                   |
+| Package                           | Version | License | Source                                                |
+| --------------------------------- | ------- | ------- | ----------------------------------------------------- |
+| `@clack/prompts`                  | 1.8.1   | MIT     | <https://github.com/bombshell-dev/clack>              |
+| `@wonderwhy-er/desktop-commander` | 0.3.5   | MIT     | <https://github.com/wonderwhy-er/DesktopCommanderMCP> |
+| `commander`                       | 15.1.0  | MIT     | <https://github.com/tj/commander.js>                  |
+| `picocolors`                      | 1.1.1   | ISC     | <https://github.com/alexeyraspopov/picocolors>        |
+| `zod`                             | 4.6.7   | MIT     | <https://github.com/colinhacks/zod>                   |
 
-The transitive dependency licenses are declared by the package manifests in
-the installed dependency tree. The release qualification records the complete
-production dependency inventory and any packages requiring separate review.
+The standalone archive includes the build lockfile with transitive dependency
+versions. See the [Bun license and notices](https://github.com/oven-sh/bun/blob/main/LICENSE.md)
+for runtime components.

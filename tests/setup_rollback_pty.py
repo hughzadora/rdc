@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from pathlib import Path
 
 cwd = sys.argv[1]
 with tempfile.TemporaryDirectory(prefix="rdc-setup-rollback-") as home:
@@ -48,7 +49,7 @@ esac
     with open(os.path.join(data_root, "auth.json"), "w", encoding="utf-8") as auth:
         json.dump({"version": 1, "controlPlaneApiKey": "synthetic-setup-key"}, auth)
     os.chmod(os.path.join(data_root, "auth.json"), 0o600)
-    auth_before_setup = open(os.path.join(data_root, "auth.json"), "rb").read()
+    auth_before_setup = Path(os.path.join(data_root, "auth.json")).read_bytes()
     health_path = os.path.join(data_root, "health-url")
     with open(health_path, "w", encoding="utf-8") as health:
         health.write("http://127.0.0.1:9\n")
@@ -67,7 +68,7 @@ esac
     for key in ("CI", "CONTINUOUS_INTEGRATION", "GITHUB_ACTIONS"):
         env.pop(key, None)
     process = subprocess.Popen(
-        ["node", "dist/bin/rdc.js", "setup"],
+        ["bun", "dist/bin/rdc.js", "setup"],
         cwd=cwd,
         env=env,
         stdin=slave,
@@ -106,16 +107,16 @@ esac
         auth_path = os.path.join(home, ".rdc", "auth.json")
         if not os.path.isfile(auth_path):
             raise AssertionError("setup rollback removed the saved auth file")
-        if open(auth_path, "rb").read() != auth_before_setup:
+        if Path(auth_path).read_bytes() != auth_before_setup:
             raise AssertionError("setup rollback changed the saved auth bytes")
-        auth_text = open(auth_path, encoding="utf-8").read()
+        auth_text = Path(auth_path).read_text(encoding="utf-8")
         if "synthetic-setup-key" not in auth_text:
             raise AssertionError("setup rollback did not preserve the runtime key")
         service_path = os.path.join(home, ".config", "systemd", "user", "remote-commander.service")
         receipt_path = os.path.join(home, ".rdc", "installation.json")
         if os.path.exists(service_path) or os.path.exists(receipt_path):
             raise AssertionError("setup rollback left a new service file or receipt")
-        lines = open(calls, encoding="utf-8").read().splitlines()
+        lines = Path(calls).read_text(encoding="utf-8").splitlines()
         if lines.count("--user daemon-reload") < 2:
             raise AssertionError(f"rollback did not attempt a second daemon reload: {lines!r}")
         if "--user stop remote-commander.service" not in lines:
@@ -126,7 +127,7 @@ esac
             raise AssertionError("setup did not report the injected compensation failure")
         if "stale-health-visible" in lines:
             raise AssertionError("setup allowed the previous service health URL to remain during startup")
-        if open(health_path, encoding="utf-8").read() != "http://127.0.0.1:9\n":
+        if Path(health_path).read_text(encoding="utf-8") != "http://127.0.0.1:9\n":
             raise AssertionError("setup rollback did not restore the previous health URL")
         if "synthetic-setup-key" in output.decode("utf-8", errors="replace"):
             raise AssertionError("setup printed the synthetic runtime key")
@@ -137,8 +138,8 @@ esac
             process.wait()
         os.close(master)
 
-    from http.server import BaseHTTPRequestHandler, HTTPServer
     import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
 
     class OldReadyHandler(BaseHTTPRequestHandler):
         def do_GET(self):
@@ -161,7 +162,7 @@ esac
     stale_env = dict(env, RDC_TEST_MODE="stale", RDC_TEST_STALE_URL=old_url)
     master, slave = pty.openpty()
     process = subprocess.Popen(
-        ["node", "dist/bin/rdc.js", "setup"], cwd=cwd, env=stale_env,
+        ["bun", "dist/bin/rdc.js", "setup"], cwd=cwd, env=stale_env,
         stdin=slave, stdout=slave, stderr=slave, close_fds=True,
     )
     os.close(slave)
@@ -177,7 +178,7 @@ esac
             raise AssertionError("setup accepted a stale live /readyz endpoint")
         if os.path.exists(os.path.join(data_root, "installation.json")):
             raise AssertionError("setup wrote a receipt from the stale readiness endpoint")
-        if open(health_path, encoding="utf-8").read() != old_url + "\n":
+        if Path(health_path).read_text(encoding="utf-8") != old_url + "\n":
             raise AssertionError("setup did not restore the previous live health URL")
         print("Setup rejected a stale live /readyz endpoint and restored its health URL")
     finally:
@@ -204,7 +205,7 @@ esac
         health.write(old_url + "\n")
     master, slave = pty.openpty()
     process = subprocess.Popen(
-        ["node", "dist/bin/rdc.js", "setup"], cwd=cwd, env=recover_env,
+        ["bun", "dist/bin/rdc.js", "setup"], cwd=cwd, env=recover_env,
         stdin=slave, stdout=slave, stderr=slave, close_fds=True,
     )
     os.close(slave)
@@ -217,7 +218,7 @@ esac
         process.wait(timeout=12)
         if process.returncode == 0:
             raise AssertionError("setup unexpectedly succeeded after injected restart failure")
-        if open(health_path, encoding="utf-8").read() != recovery_url + "\n":
+        if Path(health_path).read_text(encoding="utf-8") != recovery_url + "\n":
             raise AssertionError("rollback overwrote the restored service's newly published health URL")
         print("Rollback preserved the restored service's newly published health URL")
     finally:
@@ -232,7 +233,7 @@ esac
         health.write("http://127.0.0.1:9\n")
     master, slave = pty.openpty()
     process = subprocess.Popen(
-        ["node", "dist/bin/rdc.js", "setup"], cwd=cwd, env=reload_env,
+        ["bun", "dist/bin/rdc.js", "setup"], cwd=cwd, env=reload_env,
         stdin=slave, stdout=slave, stderr=slave, close_fds=True,
     )
     os.close(slave)
@@ -245,9 +246,9 @@ esac
         process.wait(timeout=10)
         if process.returncode == 0:
             raise AssertionError("setup unexpectedly succeeded after the first reload failed")
-        if open(health_path, encoding="utf-8").read() != "http://127.0.0.1:9\n":
+        if Path(health_path).read_text(encoding="utf-8") != "http://127.0.0.1:9\n":
             raise AssertionError("first reload failure removed the prior health URL")
-        if "--user start remote-commander.service" in open(reload_calls, encoding="utf-8").read():
+        if "--user start remote-commander.service" in Path(reload_calls).read_text(encoding="utf-8"):
             raise AssertionError("setup invoked service action after the initial reload failed")
         print("First reload failure preserved the prior health URL")
     finally:
@@ -259,7 +260,7 @@ esac
     timeout_env = dict(env, RDC_TEST_MODE="timeout", RDC_TEST_SYSTEMCTL_CALLS=timeout_calls)
     master, slave = pty.openpty()
     process = subprocess.Popen(
-        ["node", "dist/bin/rdc.js", "setup"], cwd=cwd, env=timeout_env,
+        ["bun", "dist/bin/rdc.js", "setup"], cwd=cwd, env=timeout_env,
         stdin=slave, stdout=slave, stderr=slave, close_fds=True,
     )
     os.close(slave)
@@ -279,7 +280,7 @@ esac
         drain(0)
         if process.returncode == 0:
             raise AssertionError("setup unexpectedly succeeded after manager timeout")
-        lines = open(timeout_calls, encoding="utf-8").read().splitlines()
+        lines = Path(timeout_calls).read_text(encoding="utf-8").splitlines()
         if "--user stop remote-commander.service" not in lines:
             raise AssertionError(f"timeout did not trigger service compensation: {lines!r}")
         if lines.count("--user daemon-reload") < 2:
@@ -295,7 +296,7 @@ esac
     cancel_env = dict(env, RDC_TEST_MODE="cancel", RDC_TEST_SYSTEMCTL_CALLS=cancel_calls)
     master, slave = pty.openpty()
     process = subprocess.Popen(
-        ["node", "dist/bin/rdc.js"], cwd=cwd, env=cancel_env,
+        ["bun", "dist/bin/rdc.js"], cwd=cwd, env=cancel_env,
         stdin=slave, stdout=slave, stderr=slave, close_fds=True,
     )
     os.close(slave)
@@ -321,7 +322,7 @@ esac
         deadline = time.monotonic() + 5
         while process.poll() is None and time.monotonic() < deadline:
             drain(0.1)
-        lines = open(cancel_calls, encoding="utf-8").read().splitlines()
+        lines = Path(cancel_calls).read_text(encoding="utf-8").splitlines()
         if "--user stop remote-commander.service" not in lines:
             raise AssertionError(f"cancelled setup did not attempt service compensation: {lines!r}")
         if "--user daemon-reload" not in lines:
@@ -337,11 +338,11 @@ esac
     with open(os.path.join(data_root, "installation.json"), "w", encoding="utf-8") as receipt:
         json.dump({"product": "rdc", "version": "0.3.0", "profile": "existing"}, receipt)
     os.chmod(os.path.join(data_root, "installation.json"), 0o600)
-    auth_before = open(os.path.join(data_root, "auth.json"), "rb").read()
+    auth_before = Path(os.path.join(data_root, "auth.json")).read_bytes()
     master, slave = pty.openpty()
     logout_env = dict(env, RDC_TEST_SYSTEMCTL_UNAVAILABLE="1")
     process = subprocess.Popen(
-        ["node", "dist/bin/rdc.js", "auth", "logout"],
+        ["bun", "dist/bin/rdc.js", "auth", "logout"],
         cwd=cwd,
         env=logout_env,
         stdin=slave,
@@ -358,7 +359,7 @@ esac
         process.wait(timeout=5)
         if process.returncode == 0:
             raise AssertionError("logout unexpectedly succeeded while systemd was unavailable")
-        if open(os.path.join(data_root, "auth.json"), "rb").read() != auth_before:
+        if Path(os.path.join(data_root, "auth.json")).read_bytes() != auth_before:
             raise AssertionError("logout changed auth while service state was unknown")
         print("Logout preserves credentials when the service manager is unavailable")
     finally:
@@ -396,7 +397,7 @@ esac
             workspace = outcome == "cancel"
             master, slave = pty.openpty()
             process = subprocess.Popen(
-                ["node", "dist/bin/rdc.js", *([] if workspace else ["setup"])],
+                ["bun", "dist/bin/rdc.js", *([] if workspace else ["setup"])],
                 cwd=cwd, env=profile_env, stdin=slave, stdout=slave, stderr=slave,
                 close_fds=True,
             )

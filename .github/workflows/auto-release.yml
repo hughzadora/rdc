@@ -233,24 +233,20 @@ jobs:
             const [major, minor, patch] = versions.at(-1) ?? ['0', '0', '0'];
             const version = `${major}.${minor}.${(BigInt(patch) + 1n).toString()}`;
             const tag = `v${version}`;
-            const escapedRepo = `${owner}/${repo}`.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-            const installPattern = new RegExp(`github:${escapedRepo}@[0-9.]+`, 'g');
-            const installCommand = `github:${owner}/${repo}@${version}`;
+            const installCommand = `version=${version}`;
+            const installPattern = /version=(?:VERSION|\d+\.\d+\.\d+)/g;
             packageJson.version = version;
             const versionedPackage = `${JSON.stringify(packageJson, null, 2)}\n`;
-            const versionedConfig = configContent
-              .replace(installPattern, installCommand)
-              .replace(/Install version \d+\.\d+\.\d+ with/g, `Install version ${version} with`);
+            const versionedConfig = configContent.replace(installPattern, installCommand);
             const versionedReadme = readme
               .replace(/version-\d+\.\d+\.\d+-blue/g, `version-${version}-blue`)
               .replace(/Version \d+\.\d+\.\d+ from the declared version source/g, `Version ${version} from the declared version source`)
-              .replace(/Install version \d+\.\d+\.\d+ with/g, `Install version ${version} with`)
               .replace(installPattern, installCommand);
             const versionedConfigJson = JSON.parse(versionedConfig);
             if (!Array.isArray(versionedConfigJson.commands?.install) ||
-                !versionedConfigJson.commands.install.includes(`mise use -g ${installCommand}`) ||
+                !versionedConfigJson.commands.install.includes(installCommand) ||
                 !versionedReadme.includes(`version-${version}-blue`) ||
-                !versionedReadme.includes(`mise use -g ${installCommand}`)) {
+                !versionedReadme.includes(installCommand)) {
               throw new Error('Generated release metadata does not consistently reference the allocated version.');
             }
             JSON.parse(versionedPackage);

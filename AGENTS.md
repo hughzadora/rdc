@@ -6,28 +6,26 @@ privacy, and release contract. `README.md` is generated; do not edit it by hand.
 
 ## Toolchain
 
-Use mise and Bun. Oxfmt and Oxlint handle formatting and linting, `tsrs` performs
-strict TypeScript checking, Bun Test runs tests, rev-dep enforces module
-boundaries and circular imports, and Knip finds unused code and dependencies.
-Lefthook and Commitlint run Git checks. Semgrep backs `rill-quality rules`, and
-`rill-compiler` generates the README. Do not use npm or pnpm, do not publish to
-the npm Registry, and do not install RDC from a source checkout.
+Use Bun and uv with `bun.lock` and `uv.lock`. just orchestrates the gate.
+Gitleaks has no npm or PyPI release, so `scripts/tools/install-gitleaks.sh`
+fetches one pinned release and verifies its published checksum.
+Turbo caches tsrs, Oxlint and dependency-cruiser checks. Use Oxfmt, Knip,
+Semgrep via `rill-quality rules`, Lefthook, Commitlint, rumdl, typos, Tombi,
+ShellCheck and Gitleaks.
+Run Python through uv and lint it with Ruff. Use tsdown for the Bun package
+and Bun compile for the standalone binary. Do not use npm or pnpm, publish to
+the npm Registry, or install RDC from a source checkout.
 
 ```sh
-mise install
-bun install --frozen-lockfile --ignore-scripts
-mise run hooks-install
-mise run ci
+uv run --locked just setup
+uv run --locked just hooks-install
+uv run --locked just ci
 ```
 
-`mise.toml` requests the newest stable release of each tool and `mise.lock`
-pins the exact versions `mise install` uses; run `mise lock --bump` and commit
-the result to upgrade the stack. `patches/` carries a Bun patch that raises
-`rill-compiler`'s qualified Semgrep version; remove it once upstream ships the
-same change.
-
-`mise run ci` is the canonical gate. After changing `rill-compiler.json`, run
-`bun run readme:build` and commit the regenerated README.
+The canonical gate is `just ci` in the uv environment. `just sync` updates
+`docs/openapi.json` from `APP_SCHEMA` through zod-openapi and rebuilds the
+README. Commit both generated files when their inputs change. The Bun patch
+in `patches/` pins the qualified Semgrep version for the Rill compiler.
 
 ## Branches
 

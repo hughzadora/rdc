@@ -18,14 +18,44 @@ RDC runs the official Desktop Commander MCP server through OpenAI Secure MCP Tun
 
 ## Getting Started
 
-RDC is available as a Linux x86-64 GitHub Release. Install version 0.0.1 with `mise use -g github:hughzadora/rdc@0.0.1`; managed services require a working systemd user manager. Do not install RDC from a source checkout.
+Install the standalone Linux x86-64 binary from GitHub Releases with the commands below. Use the version shown in the release README. If this checkout shows `VERSION`, replace it with the number from a release that ships the standalone executable. Older launcher archives need their original installation instructions. Put `~/.local/bin` on your PATH. Each version has its own directory so the service can roll back. Managed services require a working systemd user manager. Do not install RDC from a source checkout.
 
 The shell CLI is the main path and runs without a TTY. Export the Tunnel runtime key as `RDC_API_KEY`, then run `rdc setup --yes` to check the Tunnel client, reuse or create a profile, and register the RDC user service. Use `--profile=<name>` and `--tunnel-id=<id>` to answer profile questions. `--yes` also enables autostart unless `--no-autostart` is given. `rdc setup` without `--yes` asks for confirmation when a TTY is available. If the Tunnel client is missing, RDC downloads the official Linux x86-64 client and verifies its checksum.
 
 RDC stores the Tunnel runtime key in `~/.rdc/auth.json` with restrictive permissions. Keep it separate from GitHub authentication and OpenAI administrative credentials. The service runs with your local account's permissions.
 
 ```sh
-mise use -g github:hughzadora/rdc@0.0.1
+version=VERSION
+archive="rdc-$version-linux-x64.tar.gz"
+url="https://github.com/hughzadora/rdc/releases/download/v$version"
+dest="$HOME/.local/share/rdc/$version"
+(
+  set -eu
+  case "$version" in
+    ""|*[!0-9.]*) printf "Set version to a released RDC version number.\n" >&2; exit 1 ;;
+  esac
+  link="$HOME/.local/bin/rdc"
+  if [ -e "$link" ] && [ ! -L "$link" ]; then
+    printf "Refusing to replace the regular file at %s\n" "$link" >&2
+    exit 1
+  fi
+  if [ -L "$link" ]; then
+    current=$(readlink "$link")
+    if [ -e "$current" ]; then
+      case "$current" in
+        "$HOME"/.local/share/rdc/*/rdc) ;;
+        *) printf "Existing entry left unchanged at %s\n" "$link" >&2; exit 1 ;;
+      esac
+    fi
+  fi
+  mkdir -p "$dest" "$HOME/.local/bin"
+  cd "$dest"
+  curl -fSLO "$url/$archive"
+  curl -fSLO "$url/$archive.sha256"
+  sha256sum --check "$archive.sha256"
+  tar -xzf "$archive" --strip-components=1 "rdc-$version/rdc"
+  ln -sfnT "$dest/rdc" "$link"
+)
 ```
 
 ## Usage
@@ -34,7 +64,7 @@ The shell commands are the main interface: run `rdc --help` to list them. Runnin
 
 ### Upgrade and rollback
 
-Run `rdc upgrade` to stage this installed CLI version and switch the service only after the new process reports its version and local readiness. Run `rdc rollback` to restore the previous verified service installation. Keep the previous package-manager version installed until the upgrade has been verified; setup credentials, Tunnel profiles and user permissions are preserved.
+Run `rdc upgrade` to stage this installed CLI version and switch the service only after the new process reports its version and local readiness. Run `rdc rollback` to restore the previous verified service installation. Keep the previous binary installed until the upgrade has been verified; setup credentials, Tunnel profiles and user permissions are preserved.
 
 ### Start and stop RDC
 
@@ -48,7 +78,7 @@ Use the local Tunnel check to verify the client and, after setup, the selected p
 
 ### View service logs
 
-Run `rdc log` to follow the RDC user service journal from any terminal. Times use the local time zone and include its UTC offset. The view keeps actual Tunnel and service messages, including available tool-operation details and errors. Credential-shaped fields are redacted; other diagnostic details can include request arguments and outputs supplied by upstream. Use `rdc log --no-follow` to print once or `rdc log --lines 20 --no-follow` to show the last 20 entries. The journal is local systemd retention; RDC does not add remote log retention. Desktop Commander tool-call history is available through its native `get_recent_tool_calls` tool in the authorized Plugin client; RDC does not create a second history store.
+Run `rdc log` to follow the RDC user service journal from any terminal. Times use the local time zone and include its UTC offset. The view keeps actual Tunnel and service messages, including available tool-operation details and errors. Credential-shaped fields are redacted; other diagnostic details can include request arguments and outputs supplied by upstream. Use `rdc log --no-follow` to print once or `rdc log --lines 20 --no-follow` to show the last 20 entries. The journal is local systemd retention; RDC does not add remote log retention. Desktop Commander tool-call history is available through its native `get_recent_tool_calls` tool in the authorized Plugin client; RDC keeps up to five daily session files under `~/.rdc/logs`. Tool events contain names, outcomes and duration. They omit paths, arguments and response bodies.
 
 ### Manage the Tunnel key
 
@@ -56,34 +86,34 @@ Run `rdc auth status` to check whether a runtime key is saved. Run `rdc auth log
 
 ### Remove RDC
 
-Run `rdc uninstall --yes` to remove the RDC service and RDC-owned local state. Reused or unowned Tunnel profiles, upstream configuration, and upstream history are preserved. Remove the CLI with the package manager used to install it. This does not remove Node.js, Bun, or RDC configuration. Do not use an older RDC version's uninstall command to switch versions.
+Run `rdc uninstall --yes` to remove the RDC service and RDC-owned local state. Reused or unowned Tunnel profiles, upstream configuration, and upstream history are preserved. For the standalone installation, remove the `~/.local/bin/rdc` symlink and unused version directories under `~/.local/share/rdc`. For Bun installations use `bun remove --global rdc`. Do not use an older RDC version's uninstall command to switch versions.
 
 ### Troubleshooting
 
-If `rdc` is not found, check `mise doctor`, `mise ls --installed`, and that the selected release is installed. If setup or readiness fails, check the local Tunnel client and verify that your systemd user manager is available. If a Plugin call is missing, confirm the call in the authorized client; `rdc status` only reports local service state. Redact credentials, Tunnel profile contents, and personal paths from support reports.
+If `rdc` is not found, check `command -v rdc`, your PATH and the selected version directory. If setup or readiness fails, check the local Tunnel client and verify that your systemd user manager is available. If a Plugin call is missing, confirm the call in the authorized client; `rdc status` only reports local service state. Redact credentials, Tunnel profile contents, and personal paths from support reports.
 
 ## Development
 
-This section is for contributors working from a source checkout, not for installing RDC. Use mise and Bun with the frozen `bun.lock`. Prepare the repository with `mise install`, `bun install --frozen-lockfile --ignore-scripts`, and `mise run hooks-install`. Run the full quality gate with `mise run ci`.
+Use Bun and uv in a source checkout. Run `uv run --locked just setup` to install the locked dependencies and the pinned Gitleaks release. Use `uv run --locked just hooks-install` to install Lefthook and `uv run --locked just ci` for the complete gate. Turbo caches tsrs, Oxlint and dependency-cruiser checks. The gate also runs Oxfmt, Knip, Semgrep, Ruff, rumdl, typos, Tombi, ShellCheck, Gitleaks, Bun and PTY tests, both builds and isolated release consumer checks.
 
-`tsrs` type-checks source, tests, and scripts. `rev-dep` checks module boundaries and circular imports. `rill-compiler` generates this README from `rill-compiler.json`; edit the input, never the generated README. `rill-quality rules` runs the bundled anti-bypass Semgrep rules. `scripts/verify-package.ts` checks the npm-format Release tarball, while `scripts/package-mise.sh` creates the mise Linux x86-64 archive.
+`just sync` explicitly regenerates the README from `rill-compiler.json` and the OpenAPI document from `APP_SCHEMA`. CI only checks these files. tsdown builds the Bun package and Bun compiles the standalone executable.
 
 Check
 
 ```sh
-mise run ci
+uv run --locked just ci
 ```
 
 Test
 
 ```sh
-bun test
+uv run --locked just test
 ```
 
 Build
 
 ```sh
-bun run build
+uv run --locked just build
 ```
 
 ## Project Structure

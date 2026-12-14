@@ -1,8 +1,7 @@
 import { Command, CommanderError, Option } from "commander";
 import { commandRegistry, runCommand, type RunOptions } from "../application/commands.js";
-import manifest from "../../package.json" with { type: "json" };
-
-const { version } = manifest;
+import { ui } from "../ui/index.js";
+import { version } from "../../app-metadata.js";
 
 export async function runCli(args: string[], options: RunOptions = {}): Promise<number> {
   const program = new Command();
@@ -10,6 +9,9 @@ export async function runCli(args: string[], options: RunOptions = {}): Promise<
     .name("rdc")
     .description("Desktop Commander over OpenAI Secure MCP Tunnel")
     .version(version);
+  program
+    .option("-v, --verbose", "Show diagnostic events on stderr")
+    .option("--demo", "Preview RDC without contacting a Tunnel");
   if (options.onOutput) {
     program
       .exitOverride()
@@ -44,20 +46,7 @@ export async function runCli(args: string[], options: RunOptions = {}): Promise<
               ...(lines === undefined ? [] : [lines]),
               ...(follow ? [] : ["--no-follow"]),
             ];
-            if (options.signal) {
-              code = await run(logArgs);
-              return;
-            }
-            const controller = new AbortController();
-            const abort = (): void => controller.abort();
-            process.once("SIGINT", abort);
-            process.once("SIGTERM", abort);
-            try {
-              code = await runCommand("log", logArgs, { ...options, signal: controller.signal });
-            } finally {
-              process.off("SIGINT", abort);
-              process.off("SIGTERM", abort);
-            }
+            code = await run(logArgs);
           });
         break;
       case "auth login":
@@ -126,5 +115,8 @@ export async function runCli(args: string[], options: RunOptions = {}): Promise<
   } catch (error) {
     if (error instanceof CommanderError && options.onOutput) return error.exitCode;
     throw error;
+  } finally {
+    // A short command exits before the log queue drains on its own.
+    if (!options.onOutput) await ui().flushLog();
   }
 }

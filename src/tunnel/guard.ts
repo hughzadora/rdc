@@ -1,6 +1,5 @@
-import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { SessionLog } from "../ui/logfile.js";
+import { toolTitle } from "../ui/tool-summary.js";
 
 /**
  * The total number of array elements and object keys a single tool call may
@@ -31,48 +30,62 @@ export function withinToolArgumentBudget(value: unknown): boolean {
   return true;
 }
 
-type ZodObjectClass = { prototype: { _parse(input: unknown): unknown } };
-
-function installBudget(zod: { ZodObject?: ZodObjectClass }): boolean {
-  const objectClass = zod.ZodObject;
-  if (!objectClass?.prototype?._parse) return false;
-  const parse = objectClass.prototype._parse;
-  objectClass.prototype._parse = function (this: unknown, input: unknown) {
+// 从上游 schema 获取实际使用的 Zod 3 原型，避免补丁落在 RDC 的 Zod 4 上。
+function installBudget(schema: object): void {
+  const prototype = Object.getPrototypeOf(schema) as { _parse(input: unknown): unknown };
+  const parse = prototype._parse;
+  if (typeof parse !== "function") throw new Error("Cannot install the RDC tool argument guard.");
+  prototype._parse = function (this: unknown, input: unknown) {
     if (!withinToolArgumentBudget((input as { data?: unknown } | null)?.data))
       throw new Error(
         `RDC rejected a tool argument with more than ${MAX_TOOL_ARGUMENT_ELEMENTS} elements.`,
       );
     return parse.call(this, input);
   };
-  return true;
 }
 
-/**
- * Runs the upstream MCP server in this process after bounding tool arguments.
- * RDC resolves the Zod build from the server entry so it patches the same
- * module instance the server imports, and leaves the upstream package intact.
- */
-export async function runMcpGuard(args: string[]): Promise<void> {
-  const [entry, ...serverArgs] = args;
-  if (!entry) throw new Error("The internal MCP guard requires a server entry point.");
-  const require = createRequire(entry);
-  let guarded = false;
-  try {
-    const packagePath = require.resolve("zod/package.json");
-    const manifest = require(packagePath) as { module?: string; version?: string };
-    if (manifest.version?.startsWith("3.")) {
-      const esmPath = join(dirname(packagePath), manifest.module ?? "index.js");
-      guarded = installBudget(
-        (await import(pathToFileURL(esmPath).href)) as { ZodObject?: ZodObjectClass },
-      );
-    }
-  } catch {
-    guarded = false;
-  }
-  if (!guarded)
-    process.stderr.write(
-      "RDC MCP guard: could not install the tool-argument budget; starting the upstream server unguarded.\n",
-    );
-  process.argv = [process.execPath, entry, ...serverArgs];
-  await import(pathToFileURL(entry).href);
+// SDK 会保留连接前的 onmessage 回调。仅按请求 ID 关联结果，不复制参数和响应正文。
+async function observeTools(): Promise<void> {
+  const { server } = await import("@wonderwhy-er/desktop-commander/dist/server.js");
+  const connect = server.connect.bind(server);
+  const log = new SessionLog();
+  server.connect = async (transport) => {
+    const calls = new Map<string | number, { name: string; start: number }>();
+    const receive = transport.onmessage;
+    const send = transport.send.bind(transport);
+    transport.onmessage = (message, extra) => {
+      if ("id" in message && "method" in message && message.method === "tools/call") {
+        const name = message.params?.name;
+        if (typeof name === "string" && toolTitle(name) !== name && calls.size < 1024) {
+          calls.set(message.id, { name, start: performance.now() });
+          log.append("DEBUG", `tools/call ${name}`);
+        }
+      }
+      receive?.(message, extra);
+    };
+    transport.send = (message, options) => {
+      if ("id" in message && message.id !== undefined && !("method" in message)) {
+        const call = calls.get(message.id);
+        if (call) {
+          calls.delete(message.id);
+          const ok = "result" in message && !message.result.isError;
+          log.append(
+            "DEBUG",
+            `tools/result ${call.name} ${ok ? "ok" : "failed"} ${Math.round(performance.now() - call.start)}ms`,
+          );
+        }
+      }
+      return send(message, options);
+    };
+    return connect(transport);
+  };
+}
+
+export async function runMcpGuard(): Promise<void> {
+  process.argv = [process.execPath, "desktop-commander", "--no-onboarding"];
+  const { ReadMultipleFilesArgsSchema } =
+    await import("@wonderwhy-er/desktop-commander/dist/tools/schemas.js");
+  installBudget(ReadMultipleFilesArgsSchema);
+  await observeTools();
+  await import("@wonderwhy-er/desktop-commander/dist/index.js");
 }

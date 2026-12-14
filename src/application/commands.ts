@@ -1,22 +1,13 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { createInterface } from "node:readline";
-import { spawn } from "node:child_process";
-import {
-  existsSync,
-  lstatSync,
-  readFileSync,
-  realpathSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { supervise } from "../platform/process.js";
+import { existsSync, lstatSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { mcpServerCommand } from "../tunnel/command.js";
 import { createSystemdService } from "../platform/service.js";
 import { installLinuxTunnelClient } from "../tunnel/installer.js";
 import { resolveTunnelClient, type TunnelClient } from "../tunnel/resolve.js";
-import { StatusSchema, ProfileNameSchema, type Status } from "../contracts/status.js";
+import { APP_SCHEMA, type Status } from "../contracts/status.js";
 import { readAuth, removeAuth, writeAuth } from "../storage/auth.js";
 import { compensate } from "./compensation.js";
 import {
@@ -28,9 +19,9 @@ import {
   writeInstallation,
   type Installation,
 } from "./installation.js";
-import manifest from "../../package.json" with { type: "json" };
-
-const { version } = manifest;
+import { entrypoint } from "./entrypoint.js";
+import { ui } from "../ui/index.js";
+import { version } from "../../app-metadata.js";
 
 type CommandName =
   | "help"
@@ -66,9 +57,17 @@ const outputContext = new AsyncLocalStorage<RunOptions["onOutput"]>();
 const terminalContext = new AsyncLocalStorage<boolean>();
 const nonInteractiveContext = new AsyncLocalStorage<boolean>();
 
+/**
+ * Everything the CLI prints goes through the renderer.
+ *
+ * `stderr` stays separate because it carries upstream diagnostics and prompts;
+ * the renderer owns `stdout`. A workspace sink still receives every chunk, so
+ * the interactive view keeps working.
+ */
 function writeOutput(chunk: string, stream: NodeJS.WriteStream = process.stdout): void {
   const onOutput = outputContext.getStore();
   if (onOutput) onOutput(chunk);
+  else if (stream === process.stdout) ui().write(chunk);
   else stream.write(chunk);
 }
 
@@ -117,117 +116,71 @@ const platformService = createSystemdService({
   run: execute,
 });
 
-/**
- * The absolute path of the CLI entry point, recorded in the service unit.
- * A missing or unreadable entry point must not break command import.
- */
-function entrypoint(): string {
-  const script = process.argv[1];
-  if (!script) return "";
-  try {
-    return realpathSync(script);
-  } catch {
-    return script;
-  }
-}
-
 type RunResult = { code: number; stdout: string };
 
-function execute(
+async function execute(
   command: string,
   args: string[],
   env: NodeJS.ProcessEnv = process.env,
   forwardStdout = true,
   timeoutMs?: number,
 ): Promise<RunResult> {
-  return new Promise((resolve, reject) => {
-    if (currentSignal()?.aborted) {
-      resolve({ code: 130, stdout: "" });
-      return;
-    }
-    const child = spawn(command, args, {
-      env,
-      stdio: ["ignore", "pipe", "pipe"],
-      detached: process.platform !== "win32",
-    });
-    let stdout = "";
-    let timedOut = false;
-    let forceKill: ReturnType<typeof setTimeout> | undefined;
-    const timeout =
-      timeoutMs === undefined
-        ? undefined
-        : setTimeout(() => {
-            timedOut = true;
-            signalChild("SIGTERM");
-            forceKill = setTimeout(() => signalChild("SIGKILL"), 1000);
-            forceKill.unref();
-          }, timeoutMs);
-    if (timeout) timeout.unref();
-    const signalChild = (signal: NodeJS.Signals): void => {
-      if (process.platform !== "win32" && child.pid !== undefined) {
-        try {
-          process.kill(-child.pid, signal);
-        } catch (error) {
-          if (!(error instanceof Error && "code" in error && error.code === "ESRCH"))
-            child.kill(signal);
-        }
-      } else child.kill(signal);
-    };
-    const abort = (): void => {
-      signalChild("SIGTERM");
-      forceKill = setTimeout(() => signalChild("SIGKILL"), 1000);
-      forceKill.unref();
-    };
-    currentSignal()?.addEventListener("abort", abort, { once: true });
-    child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
-      stdout += chunk;
-      if (forwardStdout) writeOutput(chunk);
-    });
-    child.stderr
-      .setEncoding("utf8")
-      .on("data", (chunk: string) => writeOutput(chunk, process.stderr));
-    child.once("error", (error) => {
-      if (forceKill) clearTimeout(forceKill);
-      if (timeout) clearTimeout(timeout);
-      currentSignal()?.removeEventListener("abort", abort);
-      reject(error);
-    });
-    child.once("close", (code, signal) => {
-      if (forceKill) clearTimeout(forceKill);
-      if (timeout) clearTimeout(timeout);
-      currentSignal()?.removeEventListener("abort", abort);
-      resolve({
-        code: timedOut || signal === "SIGTERM" || currentSignal()?.aborted ? 130 : (code ?? 1),
-        stdout,
-      });
-    });
+  const signal = currentSignal();
+  if (signal?.aborted) return { code: 130, stdout: "" };
+  const startedAt = performance.now();
+  const target = command === "systemctl" ? "systemctl" : "tunnel-client";
+  ui().verboseEvent("spawn", { target });
+  const child = Bun.spawn([command, ...args], {
+    env,
+    stdin: "ignore",
+    stdout: "pipe",
+    stderr: "pipe",
+    detached: true,
   });
+  const task = supervise(child, signal, timeoutMs);
+  let stdout = "";
+  async function pump(stream: ReadableStream<Uint8Array>, error: boolean) {
+    const decoder = new TextDecoder();
+    function consume(chunk: string) {
+      if (!chunk) return;
+      if (!error) stdout += chunk;
+      if (error || forwardStdout) writeOutput(chunk, error ? process.stderr : process.stdout);
+    }
+    for await (const bytes of stream) consume(decoder.decode(bytes, { stream: true }));
+    consume(decoder.decode());
+  }
+  try {
+    await Promise.all([pump(child.stdout, false), pump(child.stderr, true)]);
+  } catch (error) {
+    task.stop();
+    await task.finish();
+    throw error;
+  }
+  const code = await task.finish();
+  ui().verboseEvent("spawn-exit", {
+    target,
+    code,
+    durationMs: Math.round(performance.now() - startedAt),
+  });
+  return { code, stdout };
 }
 
 async function confirm(question: string, args: string[] = []): Promise<boolean> {
   if (args.includes("--yes")) return true;
   if (!process.stdin.isTTY || !process.stdout.isTTY)
     throw new Error(`Non-interactive confirmation required: ${question} Pass --yes.`);
-  const readline = createInterface({ input: process.stdin, output: process.stdout });
-  return new Promise((resolve, reject) => {
-    const wasRaw = process.stdin.isRaw;
-    const restore = (): void => {
-      readline.close();
-      if (wasRaw) process.stdin.setRawMode?.(true);
-      // readline pauses stdin when it closes; the workspace needs it flowing.
-      if (hostOwnsTerminalInput()) process.stdin.resume();
-    };
-    const abort = (): void => {
-      restore();
-      reject(new Error("Operation cancelled."));
-    };
-    currentSignal()?.addEventListener("abort", abort, { once: true });
-    readline.question(`${question} [y/N] `, (answer) => {
-      currentSignal()?.removeEventListener("abort", abort);
-      restore();
-      resolve(/^y(es)?$/i.test(answer.trim()));
-    });
-  });
+  const ownsTerminal = hostOwnsTerminalInput();
+  const signal = currentSignal();
+  try {
+    const confirmed = await ui().confirm({ message: question, ...(signal ? { signal } : {}) });
+    throwIfAborted();
+    return confirmed;
+  } finally {
+    if (ownsTerminal) {
+      process.stdin.setRawMode?.(true);
+      process.stdin.resume();
+    }
+  }
 }
 
 function requireTarget(): void {
@@ -245,6 +198,9 @@ function requireTarget(): void {
 async function readHidden(prompt: string): Promise<string> {
   if (!process.stdin.isTTY)
     throw new Error("Use RDC_API_KEY or CONTROL_PLANE_API_KEY in non-interactive mode.");
+  // Capture ownership now: the abort listener runs in the aborting caller's
+  // async context, where the workspace's terminal flag is not visible.
+  const ownsTerminal = hostOwnsTerminalInput();
   process.stderr.write(prompt);
   const wasRaw = process.stdin.isRaw === true;
   process.stdin.setRawMode?.(true);
@@ -256,7 +212,7 @@ async function readHidden(prompt: string): Promise<string> {
       currentSignal()?.removeEventListener("abort", abort);
       process.stdin.off("data", onData);
       process.stdin.setRawMode?.(wasRaw);
-      if (hostOwnsTerminalInput()) process.stdin.resume();
+      if (ownsTerminal) process.stdin.resume();
       else process.stdin.pause();
       process.stderr.write("\n");
     };
@@ -317,21 +273,19 @@ async function login(args: string[] = []): Promise<number> {
   return 0;
 }
 
-async function healthComponent(
-  name: "control-plane" | "mcp",
-): Promise<Record<string, unknown> | null> {
+async function healthComponent(name: "control-plane" | "mcp") {
   try {
-    const base = readFileSync(healthUrlPath, "utf8").trim();
+    const base = (await Bun.file(healthUrlPath).text()).trim();
     const url = new URL(base);
     if (url.protocol !== "http:" || !["127.0.0.1", "[::1]", "::1"].includes(url.hostname))
       return null;
-    const response = await fetch(new URL(`/health/${name}`, url), {
+    const response = await fetch(new URL(APP_SCHEMA.paths[name], url), {
       redirect: "error",
       signal: AbortSignal.timeout(1000),
     });
     if (!response.ok) return null;
     const body: unknown = await response.json();
-    return typeof body === "object" && body !== null ? (body as Record<string, any>) : null;
+    return APP_SCHEMA.health.safeParse(body).data ?? null;
   } catch {
     return null;
   }
@@ -343,12 +297,12 @@ async function healthComponent(
  */
 async function probeReady(previousUrl?: string): Promise<boolean> {
   try {
-    const currentUrl = readFileSync(healthUrlPath, "utf8").trim();
+    const currentUrl = (await Bun.file(healthUrlPath).text()).trim();
     if (previousUrl !== undefined && currentUrl === previousUrl.trim()) return false;
     const url = new URL(currentUrl);
     if (url.protocol !== "http:" || !["127.0.0.1", "[::1]", "::1"].includes(url.hostname))
       return false;
-    const response = await fetch(new URL("/readyz", url), {
+    const response = await fetch(new URL(APP_SCHEMA.paths.ready, url), {
       redirect: "error",
       signal: AbortSignal.timeout(500),
     });
@@ -385,7 +339,7 @@ async function status(args: string[] = []): Promise<number> {
       ? await Promise.all([healthComponent("control-plane"), healthComponent("mcp")])
       : [null, null];
   const serviceVersion = record ? await platformService.serviceVersion() : null;
-  const result: Status = StatusSchema.parse({
+  const result: Status = APP_SCHEMA.status.parse({
     installed: record !== null,
     version,
     serviceVersion,
@@ -401,12 +355,7 @@ async function status(args: string[] = []): Promise<number> {
     tunnelPoll: typeof controlPlane?.state === "string" ? controlPlane.state : "not-observed",
     tunnelPollStatus: typeof controlPlane?.status === "string" ? controlPlane.status : "unknown",
     mcpDiscovery: typeof mcp?.state === "string" ? mcp.state : "not-observed",
-    discoveredTools: (() => {
-      const details = mcp?.details;
-      if (typeof details !== "object" || details === null) return [];
-      const tools = (details as { tools_list?: { tool_names?: unknown } }).tools_list?.tool_names;
-      return Array.isArray(tools) && tools.every((tool) => typeof tool === "string") ? tools : [];
-    })(),
+    discoveredTools: mcp?.details?.tools_list?.tool_names ?? [],
   });
   writeOutput(
     args.includes("--json")
@@ -481,7 +430,7 @@ function profileName(value: unknown): string {
     throw new Error("tunnel-client returned an incomplete profile list.");
   const entry = value as Record<string, unknown>;
   const name = entry.name ?? entry.profile_name ?? entry.profile;
-  const parsed = ProfileNameSchema.safeParse(name);
+  const parsed = APP_SCHEMA.profileName.safeParse(name);
   if (!parsed.success) throw new Error("tunnel-client returned an unsafe profile name.");
   return parsed.data;
 }
@@ -543,7 +492,7 @@ async function setup(args: string[] = []): Promise<number> {
             throw new Error("Pass --profile=<name> for non-interactive setup.");
           })()
         : await readHidden("New Tunnel profile name: "));
-    const parsed = ProfileNameSchema.safeParse(profile);
+    const parsed = APP_SCHEMA.profileName.safeParse(profile);
     if (!parsed.success) throw new Error("Tunnel profile name format is invalid.");
     const tunnelId =
       args.find((value) => value.startsWith("--tunnel-id="))?.slice("--tunnel-id=".length) ??
@@ -681,10 +630,13 @@ async function setup(args: string[] = []): Promise<number> {
       autostartAttempted = true;
       if ((await platformService.setAutostart(autostart, 15_000)) !== 0)
         throw new Error("Could not apply RDC autostart state.");
+      const progress = ui().mode === "pretty" ? ui().spinner("等待本地 Tunnel 就绪") : undefined;
       if (!(await waitReady(10_000, previousHealthUrl?.toString("utf8")))) {
+        progress?.fail("本地 Tunnel 尚未就绪");
         throwIfAborted();
         throw new Error("RDC service did not become locally ready.");
       }
+      progress?.succeed("本地 Tunnel 已就绪");
     }
     throwIfAborted();
     writeInstallation({
@@ -1106,6 +1058,7 @@ export async function runCommand(
 ): Promise<number> {
   const command = resolveCommand(input);
   if (!command) throw new Error(`Unknown command: ${input}. Run /help to list commands.`);
+  ui().verboseEvent("command", { name: command.name });
   return signalContext.run(options.signal, () =>
     outputContext.run(options.onOutput, () =>
       terminalContext.run(options.ownsTerminalInput === true, () =>
