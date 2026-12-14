@@ -60,7 +60,7 @@ const TITLES: Record<string, string> = {
 
 /** A stable, human title for a tool name. Unknown tools keep their own name. */
 export function toolTitle(name: string): string {
-  return TITLES[name] ?? name;
+  return Object.hasOwn(TITLES, name) ? TITLES[name]! : name;
 }
 
 /** Extract at most two human-readable arguments. */

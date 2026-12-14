@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { authPath, dataRoot, healthUrlPath, readInstallation, statePath } from "./installation.js";
 import { compensate } from "./compensation.js";
 import { version } from "../../app-metadata.js";
+import { ui } from "../core/ui/index.js";
 
 const unitName = "remote-commander.service";
 const configHome = process.env.XDG_CONFIG_HOME ?? join(homedir(), ".config");
@@ -360,9 +361,11 @@ export async function upgrade(): Promise<number> {
       throw error;
     }
     if (existsSync(priorBackup)) rmSync(priorBackup, { recursive: true, force: true });
-    process.stdout.write(
-      `Upgraded RDC service to ${version}. Rollback data retained in ${backupRoot}.\n`,
-    );
+    const message = `Upgraded RDC service to ${version}. Rollback data retained in ${backupRoot}.\n`;
+    if (ui().mode === "pretty" && process.stdout.isTTY === true) {
+      ui().log(`已升级 RDC 服务到 ${version}`, { tone: "success" });
+      ui().outro(`回滚数据保留在 ${backupRoot}`);
+    } else process.stdout.write(message);
     return 0;
   } catch (error) {
     if (!cutoverStarted) throw error;
@@ -425,9 +428,12 @@ export async function rollback(): Promise<number> {
           serviceVersion() === expectedVersion &&
           (await isReady(health))
         ) {
-          process.stdout.write(
-            `Rolled back RDC service to ${previous.serviceVersion ?? "legacy"}.\n`,
-          );
+          if (ui().mode === "pretty" && process.stdout.isTTY === true)
+            ui().outro(`已回滚 RDC 服务到 ${previous.serviceVersion ?? "legacy"}`);
+          else
+            process.stdout.write(
+              `Rolled back RDC service to ${previous.serviceVersion ?? "legacy"}.\n`,
+            );
           return 0;
         }
         await new Promise((resolve) => setTimeout(resolve, 100));
@@ -435,7 +441,9 @@ export async function rollback(): Promise<number> {
       throw new Error("Previous service did not pass rollback verification.");
     }
     if (runtimeState().running) throw new Error("Previous service should remain stopped.");
-    process.stdout.write("Rolled back RDC service and preserved its stopped state.\n");
+    if (ui().mode === "pretty" && process.stdout.isTTY === true)
+      ui().outro("已回滚 RDC 服务，保持停止状态");
+    else process.stdout.write("Rolled back RDC service and preserved its stopped state.\n");
     return 0;
   } catch (error) {
     return restore(attempted, error instanceof Error ? error.message : String(error), "Rollback");

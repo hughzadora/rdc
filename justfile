@@ -13,6 +13,12 @@ setup:
 run *args:
     bun src/bin/rdc.ts "$@"
 
+update-rill:
+    bun scripts/update-rill.ts
+
+check-actions:
+    bash scripts/tools/check-actions.sh
+
 hooks-install:
     bun run hooks:install
 
@@ -43,6 +49,7 @@ build:
     bun run compile
 
 pty:
+    uv run --locked python tests/terminal_pty.py
     uv run --locked python tests/workspace_pty.py .
     uv run --locked python tests/setup_rollback_pty.py .
     uv run --locked python tests/tunnel_client_pty.py .

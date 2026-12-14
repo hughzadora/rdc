@@ -71,7 +71,7 @@
     "lefthook": "2.3.2",
     "oxfmt": "0.82.0",
     "oxlint": "1.97.0",
-    "rill-compiler": "https://github.com/hughzadora/rill-framework/releases/download/v0.5.1/rill-compiler-0.5.1.tgz",
+    "rill-compiler": "https://github.com/hughzadora/rill/releases/download/v0.5.1/rill-compiler-0.5.1.tgz",
     "tsdown": "0.23.10",
     "tsrs": "7.1.0-rc.2",
     "turbo": "2.11.14",
@@ -83,6 +83,6 @@
   },
   "packageManager": "bun@1.4.5",
   "patchedDependencies": {
-    "rill-compiler@https://github.com/hughzadora/rill-framework/releases/download/v0.5.1/rill-compiler-0.5.1.tgz": "patches/rill-compiler@https%3A%2F%2Fgithub.com%2Fhughzadora%2Frill-framework%2Freleases%2Fdownload%2Fv0.5.1%2Frill-compiler-0.5.1.tgz.patch"
+    "rill-compiler@https://github.com/hughzadora/rill/releases/download/v0.5.1/rill-compiler-0.5.1.tgz": "patches/rill-compiler.patch"
   }
 }
