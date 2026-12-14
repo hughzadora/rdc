@@ -13,15 +13,140 @@ import {
 import { journalView } from "../src/core/ui/journal.js";
 import { symbols } from "../src/core/ui/theme.js";
 
-test("journal headings follow the local date and UTC offset", () => {
+test("the stream keeps the date only on the first line of a new day", () => {
   const render = journalView();
-  const row = (timestamp: string) =>
-    render({ timestamp, level: "WARN", message: "rdc-mcp: tool=constructor failed elapsed=81ms" });
-  expect(row("2026-10-24 23:59:59+02:00")).toContain("2026-10-24");
-  expect(row("2026-10-25 00:00:00+02:00")).toContain("2026-10-25");
-  expect(row("2026-10-25 02:00:00+02:00")).not.toContain("UTC");
-  expect(row("2026-10-25 02:00:00+01:00")).toContain("UTC+01:00");
-  expect(row("2026-10-25 02:00:01+01:00")).toContain("constructor");
+  const row = (timestamp: string, message = "rdc-mcp: tool=constructor failed elapsed=81ms") =>
+    render({ timestamp, level: "WARN", message });
+  expect(row("2026-10-24 23:59:59+02:00")).toContain("10-24 23:59:59");
+  // The next line of the same day carries the clock alone.
+  const sameDay = row("2026-10-24 23:59:58+02:00", "rdc-mcp: tool=write_file ok elapsed=1ms");
+  expect(sameDay).toContain("23:59:58");
+  expect(sameDay).not.toContain("10-24");
+  // A new day prints its date again, with no separate heading row.
+  const nextDay = row("2026-10-25 00:00:00+02:00", "rdc-mcp: tool=read_file ok elapsed=2ms");
+  expect(nextDay).toContain("10-25 00:00:00");
+  expect(nextDay).not.toContain("─");
+  expect(row("2026-10-25 02:00:01+01:00", "rdc-mcp: tool=list_sessions ok elapsed=1ms")).toContain(
+    "list_sessions",
+  );
+});
+
+describe("service journal", () => {
+  const row = (message: string, tunnel?: Record<string, unknown>, level = "INFO") => ({
+    timestamp: "2026-12-15 01:31:17+08:00",
+    level,
+    message,
+    ...(tunnel === undefined ? {} : { tunnel }),
+  });
+
+  test("summarises a tool call instead of echoing the guard line", () => {
+    const render = journalView();
+    const line = render(row("rdc-mcp: tool=get_config ok elapsed=6ms"));
+    expect(line).toContain("读取配置 (get_config)");
+    expect(line).toContain("6ms");
+    expect(line).not.toContain("rdc-mcp:");
+  });
+
+  test("keeps only the fields that explain a poll failure", () => {
+    const render = journalView();
+    const line = render(
+      row(
+        JSON.stringify({ msg: "poll failed; backing off" }),
+        {
+          msg: "poll failed; backing off",
+          level: "WARN",
+          status_code: 503,
+          error_code: "tunnel_transport_unavailable",
+          retry_in_ms: 10000,
+          client_instance_id: "a5643c2caef573b42aabbe787cdc223a",
+          tunnel_id: "tunnel_6b04bc78fddc8191bd514d85778772fe",
+          tunnel_url: "https://api.openai.com/v1/tunnel/tunnel_6b04bc78fddc8191bd514d85778772fe",
+          stacktrace: { "0": "runtime.main (runtime/proc.go:269)" },
+        },
+        "WARN",
+      ),
+    );
+    expect(line).toContain("控制面轮询失败");
+    expect(line).toContain("503 tunnel_transport_unavailable");
+    expect(line).toContain("10.0s 后重试");
+    expect(line).not.toContain("client_instance_id");
+    expect(line).not.toContain("tunnel_6b04bc78");
+    expect(line).not.toContain("stacktrace");
+  });
+
+  test("folds framework noise and counts what it hid", () => {
+    const render = journalView();
+    const provided = {
+      msg: "provided",
+      constructor: "github.com/openai/tunnel-client/pkg/controlplane.NewDeliveryHealth()",
+      stacktrace: { "0": "runtime.main (runtime/proc.go:269)" },
+    };
+    expect(render(row("{}", provided))).toBe("");
+    expect(
+      render(row("{}", { msg: "dispatcher forwarded command to MCP server", channel: "main" })),
+    ).toBe("");
+    expect(render.finish()).toContain("1 条框架与启动细节");
+    expect(render.finish()).toContain("1 条命令转发");
+  });
+
+  test("a followed stream has no closing summary", () => {
+    const render = journalView({ follow: true });
+    expect(render(row("{}", { msg: "provided" }))).toBe("");
+    expect(render.finish()).toBe("");
+  });
+
+  test("drops the INFO level and keeps a loud one", () => {
+    const render = journalView();
+    const info = render(row("rdc-mcp: tool=get_config ok elapsed=6ms"));
+    expect(info).not.toContain("INFO");
+    const warn = render(row("rdc-mcp: tool=start_search failed elapsed=120ms", undefined, "WARN"));
+    expect(warn).toContain("WARN");
+  });
+
+  test("keeps every entry in verbose mode", () => {
+    const render = journalView({ verbose: true });
+    const line = render(
+      row("{}", {
+        msg: "dispatcher forwarded command to MCP server",
+        request_id: "cmd_5c36fab3_7e1b_46e4_ac71_0d6180b6a617",
+        cmd_request_id: "f7540198-7b1e-4281-adc4-37e7727a5f78/pxa3",
+      }),
+    );
+    expect(line).toContain("dispatcher forwarded command to MCP server");
+    expect(line).toContain("cmd_request_id=f7540198");
+    expect(render.finish()).toBe("");
+  });
+
+  test("collapses a repeated crash line", () => {
+    const render = journalView();
+    const crash = `Error: Cannot find module '${join(homedir(), ".bun", "install", "global", "node_modules", "rdc", "dist", "bin", "rdc.js")}'`;
+    expect(render(row(crash, undefined, "ERROR"))).toContain("Cannot find module");
+    expect(render(row(crash, undefined, "ERROR"))).toBe("");
+    expect(render.finish()).toContain("重复 1 次");
+  });
+
+  test("translates systemd lifecycle and failure lines", () => {
+    const render = journalView();
+    expect(render(row("RDC service started"))).toContain("服务已启动");
+    expect(
+      render(
+        row(
+          "remote-commander.service: Main process exited, code=exited, status=203/EXEC",
+          undefined,
+          "NOTICE",
+        ),
+      ),
+    ).toContain("服务进程退出  status=203/EXEC");
+    expect(
+      render(
+        row(
+          "remote-commander.service: Failed at step EXEC spawning /x/rdc: No such file or directory",
+          undefined,
+          "ERROR",
+        ),
+      ),
+    ).toContain("systemd:");
+  });
 });
 
 describe("install source", () => {

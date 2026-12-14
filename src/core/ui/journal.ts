@@ -1,3 +1,4 @@
+import { formatDuration, truncate } from "./format.js";
 import { paint, symbols, type Tone } from "./theme.js";
 import { toolTitle } from "./tool-summary.js";
 
@@ -8,6 +9,108 @@ export type JournalRow = {
   tunnel?: Record<string, unknown>;
 };
 
+/** 逐条渲染，并在输入结束时输出一次折叠摘要。 */
+export type JournalView = ((row: JournalRow) => string) & { finish(): string };
+
+export type JournalViewOptions = {
+  verbose?: boolean;
+  /**
+   * A live stream never ends on its own, so it gets no closing summary; a
+   * one-shot read ends with one line that says what was left out.
+   */
+  follow?: boolean;
+};
+
+type Detail = Record<string, unknown>;
+type Line = { tone: Tone; text: string };
+
+const TOOL_LINE = /^rdc-mcp: tool=([A-Za-z0-9_-]{1,64}) (ok|failed) elapsed=(\d+ms)$/;
+
+/**
+ * fx 依赖注入、启动路由与监听细节。
+ *
+ * 一次启动约 220 行，正常运行时全是常数；排查启动失败时才需要，所以默认折叠。
+ */
+const FRAMEWORK = new Set([
+  "provided",
+  "supplied",
+  "run",
+  "invoking",
+  "OnStart hook executing",
+  "OnStart hook executed",
+  "OnStop hook executing",
+  "OnStop hook executed",
+  "initialized custom fxevent.Logger",
+  "control-plane route resolved",
+  "mcp channel route resolved",
+  "tls trust summary",
+  "harpoon enabled",
+  "harpoon startup catalog digest",
+  "admin ui enabled",
+  "dispatcher channels registered",
+  "TunnelServiceClient created",
+  "Skipping MCP probe for transport",
+  "poller started",
+  "starting control-plane poller",
+  "stopping control-plane poller",
+  "waiting for startup catalog before first control-plane poll",
+  "health server listening",
+]);
+
+/** 传输层转发：每次工具调用前后各一条，真正的结果由 rdc-mcp 行给出。 */
+const TRANSPORT = new Set([
+  "dispatcher forwarded command to MCP server",
+  "dispatcher acknowledged notification with control plane",
+]);
+
+/** 每次启动都会重复出现的地址行；健康检查地址由 `rdc status` 给出。 */
+const FOLDED_PREFIX = /^(?:🌐 WEB UI|🩺 HEALTH URL): /;
+
+/** Node 崩溃栈：只保留异常首行。 */
+const STACK_FRAME =
+  /^\s*(?:at |\^$|throw err;|code: |requireStack|\}|node:internal\/|Node\.js v|await Promise\.)/;
+
+/** systemd 的固定文案，换成一句能读懂的话。 */
+const SYSTEMD_TEXT: [RegExp, string, Tone][] = [
+  [/^Main process exited, code=exited, status=(\S+)$/, "服务进程退出  status=$1", "warning"],
+  [/^Failed with result '([^']+)'$/, "服务异常退出  result=$1", "failure"],
+  [
+    /^Scheduled restart job, restart counter is at (\d+)\.?$/,
+    "systemd 自动重启（第 $1 次）",
+    "warning",
+  ],
+  [/^Start request repeated too quickly\.?$/, "启动过于频繁，systemd 已停止重启", "failure"],
+  [/^Consumed (.+)$/, "资源用量  $1", "muted"],
+];
+
+const UNIT_PREFIX = /^remote-commander\.service: /;
+
+const LIFECYCLE: [string, string, Tone][] = [
+  ["RDC service failed to start", "服务启动失败", "failure"],
+  ["RDC service failed", "服务运行失败", "failure"],
+  ["RDC service exited successfully", "服务已退出", "muted"],
+  ["RDC service starting", "服务正在启动", "accent"],
+  ["RDC service started", "服务已启动", "success"],
+  ["RDC service stopping", "服务正在停止", "muted"],
+  ["RDC service stopped", "服务已停止", "muted"],
+];
+
+/** 未知事件里值得带上的一两个字段，按信息量排序。 */
+const CONTEXT_KEYS = [
+  "cmd_request_id",
+  "request_id",
+  "error_code",
+  "status_code",
+  "reason",
+  "url",
+  "addr",
+  "transport",
+  "channel",
+  "name",
+  "version",
+  "next_step",
+];
+
 function severity(level: string): Tone {
   if (["ERROR", "CRIT", "ALERT", "EMERG"].includes(level)) return "failure";
   if (level === "WARN") return "warning";
@@ -15,32 +118,234 @@ function severity(level: string): Tone {
   return "accent";
 }
 
-/** 同一日期和时区共用标题。只处理已经脱敏的字段。 */
-export function journalView(): (row: JournalRow) => string {
-  let previous = "";
-  return ({ timestamp, level, message, tunnel }) => {
-    const day = `${timestamp.slice(0, 10)}  UTC${timestamp.slice(19)}`;
-    const heading = day === previous ? "" : `${paint(`─ ${day}`, "muted")}\n`;
-    previous = day;
-    const tone = severity(level);
-    const prefix = `${paint(timestamp.slice(11, 19), "muted")}  ${paint(level.padEnd(6), tone)} `;
-    const tool = /^rdc-mcp: tool=([A-Za-z0-9_-]{1,64}) (ok|failed) elapsed=(\d+ms)$/.exec(message);
-    let body = message;
-    if (tool) {
-      const name = tool[1]!;
-      const title = toolTitle(name);
-      const ok = tool[2] === "ok";
-      const result = ok
-        ? paint(`${symbols.success} ok`, "success")
-        : paint(`${symbols.failure} failed`, "failure");
-      body = `${result}  ${title}${title === name ? "" : ` (${name})`}  ${paint(tool[3]!, "muted")}`;
-    } else if (tunnel && typeof tunnel.msg === "string") {
-      const { level: _level, msg, ...context } = tunnel;
-      body = `${paint("Tunnel", "accent")}  ${msg}`;
-      if (Object.keys(context).length) body += `\n${paint(JSON.stringify(context), "muted")}`;
-    } else if (tone === "failure" || tone === "warning") {
-      body = `${paint(tone === "failure" ? symbols.failure : symbols.warning, tone)}  ${message}`;
+const str = (value: unknown): string | undefined =>
+  typeof value === "string" && value !== "" ? value : undefined;
+const num = (value: unknown): number | undefined => (typeof value === "number" ? value : undefined);
+
+/** `0.0.21+714f2d6…` 里只有版本号本身有意义。 */
+function shortVersion(value: string | undefined): string {
+  return value === undefined ? "" : value.split("+")[0]!;
+}
+
+function retrySuffix(ms: number | undefined): string {
+  return ms === undefined ? "" : ` · ${formatDuration(ms)} 后重试`;
+}
+
+function context(detail: Detail): string {
+  const parts: string[] = [];
+  for (const key of CONTEXT_KEYS) {
+    if (parts.length === 2) break;
+    const value = detail[key];
+    if (typeof value === "string" && value !== "") parts.push(`${key}=${truncate(value, 60)}`);
+    else if (typeof value === "number") parts.push(`${key}=${value}`);
+  }
+  return parts.length ? `  ${paint(parts.join(" "), "muted")}` : "";
+}
+
+/**
+ * 把一条 tunnel-client 事件压成一行。
+ *
+ * 句子保留上游原文，附加的上下文只取这一条事件真正需要的一两个值；其余字段
+ * 只在 `--verbose` 下出现。
+ */
+function describeEvent(message: string, detail: Detail): Line {
+  switch (message) {
+    case "tunnel-client process started; readiness and control-plane polling are reported separately": {
+      const version = shortVersion(str(detail.version));
+      return { tone: "accent", text: `tunnel-client 进程已启动${version ? `  v${version}` : ""}` };
     }
-    return `${heading}${prefix}${body.replaceAll(/\r\n?|\n/g, `\n${" ".repeat(15)}${paint(symbols.last, "muted")} `)}\n`;
+    case "tunnel-client startup summary": {
+      const profile = str(detail.profile_name);
+      const kind = str(detail.mcp_target_kind);
+      const ui = str(detail.ui_url);
+      const facts = [profile ? `profile ${profile}` : "", kind ? `mcp ${kind}` : "", ui]
+        .filter(Boolean)
+        .join(" · ");
+      return { tone: "success", text: `tunnel-client 已就绪${facts ? `  ${facts}` : ""}` };
+    }
+    case "tunnel metadata fetched": {
+      const name = str(detail.name);
+      return { tone: "accent", text: `tunnel 元数据已获取${name ? `  ${name}` : ""}` };
+    }
+    case "poll failed; backing off": {
+      const status = num(detail.status_code);
+      const code = str(detail.error_code);
+      const raw = str(detail.error) ?? "";
+      const transport = /\(([a-z_]+)\)\s*$/.exec(raw)?.[1];
+      const reason = [status === undefined ? "" : String(status), code ?? transport ?? ""]
+        .filter(Boolean)
+        .join(" ");
+      return {
+        tone: "warning",
+        text: `控制面轮询失败${reason ? `  ${reason}` : ""}${retrySuffix(num(detail.retry_in_ms))}`,
+      };
+    }
+    case "poll timed out; backing off":
+      return {
+        tone: "warning",
+        text: `控制面轮询超时${retrySuffix(num(detail.retry_in_ms))}`,
+      };
+    case "poller recovered; polling operational":
+      return { tone: "success", text: "控制面轮询已恢复" };
+    case "poller stopped":
+      return {
+        tone: "muted",
+        text: `控制面轮询已停止${str(detail.reason) ? `  ${str(detail.reason)}` : ""}`,
+      };
+    case "Codex detected without Tunnel MCP plugin":
+      return {
+        tone: "warning",
+        text: `Codex 已安装但缺少 Tunnel MCP 插件${str(detail.next_step) ? `  → ${str(detail.next_step)}` : ""}`,
+      };
+    case "stdio MCP command started":
+      return { tone: "accent", text: "MCP 子进程已启动（stdio）" };
+    case "stdio MCP command exited":
+      return { tone: "warning", text: "MCP 子进程已退出" };
+    default:
+      return { tone: "accent", text: `${message}${context(detail)}` };
+  }
+}
+
+function describeText(message: string, level: string): Line | null {
+  for (const [label, text, tone] of LIFECYCLE) {
+    if (!message.startsWith(label)) continue;
+    const extra = message
+      .slice(label.length)
+      .replace(/^\s*—\s*/, "")
+      .trim();
+    // systemd 自带的消息与映射文本重复，只保留真正补充的细节。
+    const detail = extra && !extra.includes("remote-commander.service") ? `  ${extra}` : "";
+    return { tone, text: `${text}${detail}` };
+  }
+  if (UNIT_PREFIX.test(message)) {
+    const rest = message.replace(UNIT_PREFIX, "");
+    for (const [pattern, text, tone] of SYSTEMD_TEXT) {
+      const match = pattern.exec(rest);
+      if (match) return { tone, text: text.replace("$1", match[1] ?? "") };
+    }
+    return { tone: severity(level), text: `systemd: ${truncate(rest, 110)}` };
+  }
+  return null;
+}
+
+/**
+ * A live, one-line-per-event stream.
+ *
+ * Every entry that explains what just happened is printed the moment it
+ * arrives: tool calls, Tunnel readiness, polling failures and recovery, service
+ * lifecycle and failures. Dependency-injection chatter, per-command dispatcher
+ * forwarding, transport acknowledgements and crash stack frames are dropped and
+ * counted instead of printed. Consecutive identical lines collapse to a repeat
+ * count. `verbose` prints every entry with its raw request identifiers.
+ *
+ * There are no date headings: the stream stays continuous, and the first line
+ * of a new local day carries the date instead.
+ */
+export function journalView(options: JournalViewOptions = {}): JournalView {
+  const verbose = options.verbose === true;
+  const follow = options.follow === true;
+  const folded = { framework: 0, transport: 0 };
+  // 一次崩溃重启会连续产生几十行相同内容，重复的同一句话只保留首条。
+  let lastKey = "";
+  let repeated = 0;
+  let previousDay = "";
+
+  const flushRepeated = (): string => {
+    if (repeated === 0) return "";
+    const line = `${paint(`⋯ 上一行重复 ${repeated} 次`, "muted")}\n`;
+    repeated = 0;
+    return line;
   };
+
+  const body = ({ message, level, tunnel }: JournalRow): Line | null => {
+    const tool = TOOL_LINE.exec(message);
+    if (tool) {
+      const [, name, state, elapsed] = tool as unknown as [string, string, string, string];
+      const title = toolTitle(name);
+      const label = title === name ? name : `${title} (${name})`;
+      const ok = state === "ok";
+      return {
+        tone: ok ? "success" : "failure",
+        text: ok ? `${label}  ${elapsed}` : `${label}  失败  ${elapsed}`,
+      };
+    }
+    if (tunnel && typeof tunnel.msg === "string") {
+      const name = tunnel.msg;
+      if (!verbose) {
+        if (FRAMEWORK.has(name) || FOLDED_PREFIX.test(name)) {
+          folded.framework += 1;
+          return null;
+        }
+        if (TRANSPORT.has(name)) {
+          folded.transport += 1;
+          return null;
+        }
+      }
+      const line = describeEvent(name, tunnel);
+      if (!verbose) return line;
+      const ids = ["request_id", "cmd_request_id"]
+        .map((key) => (str(tunnel[key]) ? `${key}=${str(tunnel[key])}` : ""))
+        .filter(Boolean)
+        .join(" ");
+      return { tone: line.tone, text: ids ? `${line.text}  ${paint(ids, "muted")}` : line.text };
+    }
+    if (!verbose && STACK_FRAME.test(message)) {
+      folded.framework += 1;
+      return null;
+    }
+    return describeText(message, level) ?? { tone: severity(level), text: message };
+  };
+
+  const view = ((row: JournalRow) => {
+    const line = body(row);
+    if (line === null) return "";
+    const { timestamp, level } = row;
+    const day = timestamp.slice(0, 10);
+    // 新的一天重新计数：上一行的重复次数属于前一天。
+    if (day !== previousDay) {
+      lastKey = "";
+      repeated = 0;
+    }
+    if (!verbose && line.text === lastKey) {
+      repeated += 1;
+      return "";
+    }
+    const collapsed = verbose ? "" : flushRepeated();
+    lastKey = line.text;
+    const firstOfDay = day !== previousDay;
+    previousDay = day;
+    // 时间列以时钟为主；只有首行与跨天后的首行带日期，避免每行重复同一天。
+    const clock = firstOfDay
+      ? `${day.slice(5)} ${timestamp.slice(11, 19)}`
+      : timestamp.slice(11, 19);
+    const symbol =
+      line.tone === "success"
+        ? symbols.success
+        : line.tone === "failure"
+          ? symbols.failure
+          : line.tone === "warning"
+            ? symbols.warning
+            : symbols.info;
+    // INFO is the default and adds nothing; a warning or failure keeps its
+    // level so the reason a line is loud stays visible in a scrolled buffer.
+    const loud = !["INFO", "DEBUG", "TRACE", "NOTICE"].includes(level);
+    const levelField = loud ? `${paint(level.padEnd(5), severity(level))} ` : "";
+    const prefix = `${paint(clock, "muted")}  ${levelField}`;
+    const text = `${paint(symbol, line.tone)}  ${line.text}`;
+    return `${collapsed}${prefix}${text.replaceAll(/\r\n?|\n/g, `\n${" ".repeat(11)}${paint(symbols.last, "muted")} `)}\n`;
+  }) as JournalView;
+
+  view.finish = () => {
+    if (verbose) return "";
+    const repeatedLine = flushRepeated();
+    // A followed stream ends on Ctrl+C, not on its own; it gets no summary.
+    if (follow) return repeatedLine;
+    const parts: string[] = [];
+    if (folded.framework) parts.push(`${folded.framework} 条框架与启动细节`);
+    if (folded.transport) parts.push(`${folded.transport} 条命令转发`);
+    if (parts.length === 0) return repeatedLine;
+    return `${repeatedLine}${paint(`… 已折叠 ${parts.join("、")}（rdc log -v 显示全部）`, "muted")}\n`;
+  };
+
+  return view;
 }

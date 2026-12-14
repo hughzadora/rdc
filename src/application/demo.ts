@@ -1,4 +1,4 @@
-import { journalView } from "../core/ui/journal.js";
+import { journalView, type JournalRow } from "../core/ui/journal.js";
 import { Ui } from "../core/ui/index.js";
 import {
   extractParams,
@@ -113,20 +113,43 @@ export async function runDemo(verbose: boolean): Promise<number> {
   if (interactive) {
     renderer.section("服务日志示例");
     const render = journalView();
-    renderer.write(
-      render({
+    for (const row of [
+      {
+        timestamp: "2026-01-01 09:32:09+00:00",
+        level: "INFO",
+        message: "tunnel-client startup summary",
+        tunnel: {
+          msg: "tunnel-client startup summary",
+          profile_name: "default",
+          mcp_target_kind: "stdio",
+          ui_url: "http://127.0.0.1:45959/ui",
+        },
+      },
+      {
         timestamp: "2026-01-01 09:32:14+00:00",
         level: "INFO",
         message: "rdc-mcp: tool=read_file ok elapsed=24ms",
-      }),
-    );
-    renderer.write(
-      render({
+      },
+      {
         timestamp: "2026-01-01 09:32:15+00:00",
         level: "ERROR",
         message: "rdc-mcp: tool=start_search failed elapsed=317ms",
-      }),
-    );
+      },
+      {
+        timestamp: "2026-01-01 09:32:31+00:00",
+        level: "WARN",
+        message: "poll failed; backing off",
+        tunnel: {
+          msg: "poll failed; backing off",
+          status_code: 503,
+          error_code: "tunnel_transport_unavailable",
+          retry_in_ms: 10000,
+        },
+      },
+    ] satisfies JournalRow[]) {
+      renderer.write(render(row));
+    }
+    renderer.write(render.finish());
   }
   renderer.verboseEvent("journal", "journalctl --user --unit remote-commander.service");
 
