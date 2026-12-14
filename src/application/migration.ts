@@ -73,12 +73,7 @@ function copyRegularFile(source: string, destination: string): CopyOutcome {
     chmodSync(destination, 0o600);
     return "copied";
   } catch (error) {
-    if (
-      error instanceof Error &&
-      "code" in error &&
-      error.code === "EEXIST"
-    )
-      return "raced";
+    if (error instanceof Error && "code" in error && error.code === "EEXIST") return "raced";
     throw error;
   }
 }
