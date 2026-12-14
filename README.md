@@ -22,7 +22,7 @@ Install the standalone Linux x86-64 binary from GitHub Releases with the command
 
 The shell CLI is the main path and runs without a TTY. Export the Tunnel runtime key as `RDC_API_KEY`, then run `rdc setup --yes` to check the Tunnel client, reuse or create a profile, and register the RDC user service. Use `--profile=<name>` and `--tunnel-id=<id>` to answer profile questions. `--yes` also enables autostart unless `--no-autostart` is given. `rdc setup` without `--yes` asks for confirmation when a TTY is available. If the Tunnel client is missing, RDC downloads the official Linux x86-64 client and verifies its checksum.
 
-RDC stores the Tunnel runtime key in `~/.rdc/auth.json` with restrictive permissions. Keep it separate from GitHub authentication and OpenAI administrative credentials. The service runs with your local account's permissions.
+RDC stores the Tunnel runtime key in `~/.mcp-cli/auth.json` with restrictive permissions. Keep it separate from GitHub authentication and OpenAI administrative credentials. The service runs with your local account's permissions.
 
 ```sh
 version=VERSION
@@ -78,7 +78,7 @@ Use the local Tunnel check to verify the client and, after setup, the selected p
 
 ### View service logs
 
-Run `rdc log` to follow the RDC user service journal from any terminal. Times use the local time zone and include its UTC offset. The view keeps actual Tunnel and service messages, including available tool-operation details and errors. Credential-shaped fields are redacted; other diagnostic details can include request arguments and outputs supplied by upstream. Use `rdc log --no-follow` to print once or `rdc log --lines 20 --no-follow` to show the last 20 entries. The journal is local systemd retention; RDC does not add remote log retention. Desktop Commander tool-call history is available through its native `get_recent_tool_calls` tool in the authorized Plugin client; RDC keeps up to five daily session files under `~/.rdc/logs`. Tool events contain names, outcomes and duration. They omit paths, arguments and response bodies.
+Run `rdc log` to follow the RDC user service journal from any terminal. Times use the local time zone and include its UTC offset. The view keeps actual Tunnel and service messages, including available tool-operation details and errors. Credential-shaped fields are redacted; other diagnostic details can include request arguments and outputs supplied by upstream. Use `rdc log --no-follow` to print once or `rdc log --lines 20 --no-follow` to show the last 20 entries. The journal is local systemd retention; RDC does not add remote log retention. Desktop Commander tool-call history is available through its native `get_recent_tool_calls` tool in the authorized Plugin client; RDC keeps up to five daily session files under `~/.mcp-cli/logs`. Tool events contain names, outcomes and duration. They omit paths, arguments and response bodies.
 
 ### Manage the Tunnel key
 
