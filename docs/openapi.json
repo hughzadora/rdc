@@ -91,6 +91,18 @@
               "null"
             ]
           },
+          "cliSource": {
+            "type": "string",
+            "enum": [
+              "mise",
+              "npm",
+              "standalone",
+              "source"
+            ]
+          },
+          "upgradeHint": {
+            "type": "string"
+          },
           "serviceVersion": {
             "type": [
               "string",
@@ -147,6 +159,8 @@
         "required": [
           "installed",
           "version",
+          "cliSource",
+          "upgradeHint",
           "serviceVersion",
           "profile",
           "profileManagedByRdc",

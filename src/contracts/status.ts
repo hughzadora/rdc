@@ -4,6 +4,10 @@ const StatusSchema = z.object({
   installed: z.boolean(),
   /** The version of the selected CLI. */
   version: z.string().nullable(),
+  /** How the running CLI copy was installed. */
+  cliSource: z.enum(["mise", "npm", "standalone", "source"]),
+  /** The command that upgrades this install source. */
+  upgradeHint: z.string(),
   /** The version the registered service runs; null when it cannot be verified. */
   serviceVersion: z.string().nullable(),
   profile: z.string().nullable(),

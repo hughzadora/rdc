@@ -16,3 +16,39 @@ export function entrypoint(): string {
     return script;
   }
 }
+
+/** How this CLI copy was installed. */
+export type CliSource = "mise" | "npm" | "standalone" | "source";
+
+/**
+ * Classify an installed CLI path.
+ *
+ * The order matters: mise keeps the executable under its own installs tree,
+ * the standalone installer uses `~/.local/share/rdc/<version>`, and a package
+ * manager copy sits under `node_modules`. Anything else is a checkout build.
+ */
+export function classifyCliPath(path: string): CliSource {
+  if (/(?:^|\/)mise\/(?:installs|shims)\//.test(path)) return "mise";
+  if (path.includes("/node_modules/")) return "npm";
+  if (path.includes("/.local/share/rdc/")) return "standalone";
+  return "source";
+}
+
+/** The install source of the running CLI. */
+export function cliSource(): CliSource {
+  return classifyCliPath(entrypoint() || process.execPath);
+}
+
+/** The upgrade command that matches the install source. */
+export function upgradeHint(source: CliSource): string {
+  switch (source) {
+    case "mise":
+      return "mise upgrade github:hughzadora/rdc";
+    case "npm":
+      return "bun add --global ./rdc-<version>.tgz from the release page";
+    case "standalone":
+      return "rerun the versioned installer from the release page";
+    case "source":
+      return "git pull && bun install && bun run build";
+  }
+}
