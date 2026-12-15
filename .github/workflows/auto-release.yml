@@ -31,7 +31,7 @@ jobs:
     steps:
       - name: Find the earliest verified source PR awaiting release
         id: inspect
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
             const { owner, repo } = context.repo;
@@ -183,7 +183,7 @@ jobs:
     steps:
       - name: Create version commit and reserve its tag
         id: prepare
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           TARGET_SHA: ${{ needs.inspect.outputs.target_sha }}
         with:
@@ -309,7 +309,7 @@ jobs:
       actions: write
     steps:
       - name: Dispatch the next release queue pass
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
             await github.rest.actions.createWorkflowDispatch({
