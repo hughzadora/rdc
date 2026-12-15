@@ -20,6 +20,7 @@ const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as {
 const expected = [
   "package/LICENSE",
   "package/README.md",
+  "package/README.zh-CN.md",
   "package/THIRD_PARTY_NOTICES.md",
   "package/bin/rdc",
   ...readdirSync(join(root, "dist/bin"))
@@ -28,7 +29,6 @@ const expected = [
   "package/dist/bin/mcp-guard.js",
   "package/dist/bin/rdc.js",
   "package/package.json",
-  ...readdirSync(join(root, "patches")).map((name) => `package/patches/${name}`),
 ].sort();
 
 function fail(message: string): never {

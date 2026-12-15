@@ -20,7 +20,6 @@
         "lefthook": "2.3.2",
         "oxfmt": "0.82.0",
         "oxlint": "1.97.0",
-        "rill-compiler": "https://github.com/hughzadora/rill/releases/download/v0.5.1/rill-compiler-0.5.1.tgz",
         "tsdown": "0.23.10",
         "tsrs": "7.1.0-rc.2",
         "turbo": "2.11.14",
@@ -28,9 +27,6 @@
         "zod-openapi": "6.0.3",
       },
     },
-  },
-  "patchedDependencies": {
-    "rill-compiler@https://github.com/hughzadora/rill/releases/download/v0.5.1/rill-compiler-0.5.1.tgz": "patches/rill-compiler.patch",
   },
   "packages": {
     "@babel/code-frame": ["@babel/code-frame@7.29.17", "", { "dependencies": { "@babel/helper-validator-identifier": "^7.29.17", "js-tokens": "^4.0.0", "picocolors": "^1.1.1" } }, "sha512-IdlVpcDeoDATtN2cfmnVk0A4XJKhu7SlpGuSaiOFdko09YC1MD07WokWUSEdw5R2o4o8VObX2LzViQW6VXnzkA=="],
@@ -1416,8 +1412,6 @@
     "retry": ["retry@0.12.0", "", {}, "sha512-9LkiTwjUh6rT555DtE9rTX+BKByPfrMzEAtnlEtdEwr3Nkffwiihqe2bWADg+OQRjt9gl6ICdmB/ZFDCGAtSow=="],
 
     "rfdc": ["rfdc@1.4.1", "", {}, "sha512-q1b3N5QkRUWUl7iyylaaj3kOpIT0N2i9MqIEQXP73GVsN9cw3fdx8X63cEmWhJGi2PPCF23Ijp7ktmd39rawIA=="],
-
-    "rill-compiler": ["rill-compiler@https://github.com/hughzadora/rill/releases/download/v0.5.1/rill-compiler-0.5.1.tgz", { "dependencies": { "ajv": "8.20.0" }, "bin": { "rill-compiler": "./bin/rill-compiler.ts", "rill-quality": "./bin/rill-quality.ts" } }, "sha512-7hF+LtffTtwJOIi4ctrNrbyISQU4uZi1nxW+/zcVw3AciW8tQhE8DnhEoCluO2SsThEpYh9m3JQLax7CwGlpZg=="],
 
     "rimraf": ["rimraf@2.7.1", "", { "dependencies": { "glob": "7.2.3" }, "bin": { "rimraf": "./bin.js" } }, "sha512-uWjbaKIK3T1OSVptzX7Nl6PvQ3qAGtKEtVRjRuazjfL3Bx5eI409VZSqgND+4UNnmzLVdPj9FqFJNPqBZFve4w=="],
 

@@ -23,14 +23,14 @@ describe("release metadata", () => {
     expect(pkg.engines.bun).toBe(">=1.4.0");
   });
 
-  test("ships only the built CLI, notices, license and bun patches", () => {
+  test("ships the built CLI, notices, license and dual-language README", () => {
     expect(pkg.files).toEqual([
       "dist/bin",
       "bin",
-      "patches",
       "THIRD_PARTY_NOTICES.md",
       "LICENSE",
       "README.md",
+      "README.zh-CN.md",
     ]);
   });
 

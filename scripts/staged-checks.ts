@@ -9,7 +9,7 @@ function git(args: string[]): string[] {
 const staged = git(["diff", "--cached", "--name-only", "--diff-filter=ACMR"]);
 const unstaged = new Set(git(["diff", "--name-only"]));
 const supported = /\.(?:ts|tsx|js|jsx|mjs|cjs|json|md|ya?ml)$/;
-const generated = new Set(["README.md", "docs/openapi.json"]);
+const generated = new Set(["README.md", "README.zh-CN.md", "docs/openapi.json"]);
 const partial = staged.filter((file) => supported.test(file) && unstaged.has(file));
 const files = staged.filter(
   (file) => supported.test(file) && !generated.has(file) && !unstaged.has(file),
