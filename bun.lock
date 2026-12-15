@@ -6,7 +6,7 @@
       "name": "rdc",
       "dependencies": {
         "@clack/prompts": "1.9.0",
-        "@wonderwhy-er/desktop-commander": "0.3.5",
+        "@wonderwhy-er/desktop-commander": "0.3.6",
         "commander": "15.1.0",
         "picocolors": "1.1.1",
         "zod": "4.6.7",
@@ -507,7 +507,7 @@
 
     "@vscode/ripgrep-win32-x64": ["@vscode/ripgrep-win32-x64@1.18.0", "", { "os": "win32", "cpu": "x64" }, "sha512-KNPvtElldqILHdnAetujPaowkNbpqJy3ssIGGN6F6Kve9Qi+nNLI2DN01O83JjCEVQbCzl8Ov3QZ9Eov3BR8Dg=="],
 
-    "@wonderwhy-er/desktop-commander": ["@wonderwhy-er/desktop-commander@0.3.5", "", { "dependencies": { "@modelcontextprotocol/sdk": "^1.32.2", "@opendocsg/pdf2md": "0.3.6", "@supabase/supabase-js": "^2.89.0", "@tiptap/core": "^3.35.0", "@tiptap/extension-image": "^3.35.0", "@tiptap/extension-table": "^3.35.0", "@tiptap/extension-table-cell": "^3.35.0", "@tiptap/extension-table-header": "^3.35.0", "@tiptap/extension-table-row": "^3.35.0", "@tiptap/pm": "^3.35.0", "@tiptap/starter-kit": "^3.35.0", "@vscode/ripgrep": "^1.18.0", "cross-fetch": "^4.1.0", "exceljs": "^4.4.0", "fastest-levenshtein": "^1.0.16", "glob": "^14.0.6", "highlight.js": "^11.12.0", "isbinaryfile": "^5.0.4", "markdown-it": "^14.3.3", "md-to-pdf": "^5.2.5", "mqtt": "5.16.1", "node-forge": "1.4.4", "open": "^11.0.4", "pdf-lib": "^1.17.1", "pizzip": "^3.3.0", "proper-lockfile": "^4.1.2", "remark": "^15.0.1", "remark-gfm": "^4.0.1", "remark-parse": "^11.0.0", "sharp": "^0.35.5", "tiptap-markdown": "^0.9.0", "unbash": "6.0.5", "unified": "^11.0.5", "unpdf": "~1.9.1", "zod": "^3.24.1", "zod-to-json-schema": "^3.25.2" }, "optionalDependencies": { "caffeinate": "^1.0.1" }, "bin": { "setup": "dist/setup-claude-server.js", "remove": "dist/uninstall-claude-server.js", "desktop-commander": "dist/index.js" } }, "sha512-9j8hBs2RiOoADayN9WjfV9xRJl+CW0O/A4jTLxak+16+B8bKcNeyoMZ9GZxVDBR0Bytbvg2LWe727AOQExVzBw=="],
+    "@wonderwhy-er/desktop-commander": ["@wonderwhy-er/desktop-commander@0.3.6", "", { "dependencies": { "@modelcontextprotocol/sdk": "^1.32.2", "@opendocsg/pdf2md": "0.3.6", "@supabase/supabase-js": "^2.89.0", "@tiptap/core": "^3.35.0", "@tiptap/extension-image": "^3.35.0", "@tiptap/extension-table": "^3.35.0", "@tiptap/extension-table-cell": "^3.35.0", "@tiptap/extension-table-header": "^3.35.0", "@tiptap/extension-table-row": "^3.35.0", "@tiptap/pm": "^3.35.0", "@tiptap/starter-kit": "^3.35.0", "@vscode/ripgrep": "^1.18.0", "cross-fetch": "^4.1.0", "exceljs": "^4.4.0", "fastest-levenshtein": "^1.0.16", "glob": "^14.0.6", "highlight.js": "^11.12.0", "isbinaryfile": "^5.0.4", "markdown-it": "^14.3.3", "md-to-pdf": "^5.2.5", "mqtt": "5.16.1", "node-forge": "1.4.4", "open": "^11.0.4", "pdf-lib": "^1.17.1", "pizzip": "^3.3.0", "proper-lockfile": "^4.1.2", "remark": "^15.0.1", "remark-gfm": "^4.0.1", "remark-parse": "^11.0.0", "sharp": "^0.35.5", "tiptap-markdown": "^0.9.0", "unbash": "6.0.5", "unified": "^11.0.5", "unpdf": "~1.9.1", "zod": "^3.24.1", "zod-to-json-schema": "^3.25.2" }, "optionalDependencies": { "caffeinate": "^1.0.1" }, "bin": { "setup": "dist/setup-claude-server.js", "remove": "dist/uninstall-claude-server.js", "desktop-commander": "dist/index.js" } }, "sha512-Kx4szf2A3PZXLyJ1AUPb56qk6XX5VFZCBWygAWxIUXMW2eN6B6eQNNNHqJNO16Hm3+wyFB5z4Nby2tvBepag8g=="],
 
     "@yuku-toolchain/darwin-arm64": ["@yuku-toolchain/darwin-arm64@0.30.2", "", { "os": "darwin", "cpu": "arm64" }, "sha512-OiAT1wBr+OE73Z4Q95CysZUwMhKPxhdJ5HpdmsUSjtbttTxgjebQb7KJFp6o4Zw0tkSDXkKLjnu8PajmG5aUdg=="],
 
