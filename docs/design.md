@@ -4,7 +4,7 @@ Commander and the interactive clack workspace share a command registry.
 `APP_SCHEMA` defines the CLI status, profile names and observed Tunnel health
 responses. zod-openapi exports these contracts in `docs/openapi.json`.
 The document has its own contract version. The CLI version comes from the
-release manifest. The Rill compiler version remains independently pinned.
+release manifest.
 
 ## Product and release
 
@@ -194,8 +194,8 @@ keeps its Node implementation.
 `bun.lock` pins JS dependencies. `uv.lock` pins just, the Python tools and
 Semgrep. Use `uv run --locked just ci` for the gate. Turbo caches tsrs,
 Oxlint and dependency-cruiser. `just sync` explicitly regenerates the
-OpenAPI contract and the README. CI checks both without rewriting them.
-`rill-quality rules` fails if the Semgrep scan is incomplete. ShellCheck lints the
+OpenAPI contract. CI checks the generated file without rewriting it.
+`scripts/quality.ts` fails if the Semgrep scan is incomplete. ShellCheck lints the
 shell scripts, and Gitleaks scans the tree for credentials through a pinned
 release whose checksum the installer verifies.
 

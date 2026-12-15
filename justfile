@@ -13,9 +13,6 @@ setup:
 run *args:
     bun src/bin/rdc.ts "$@"
 
-update-rill:
-    bun scripts/update-rill.ts
-
 check-actions:
     bash scripts/tools/check-actions.sh
 
@@ -27,14 +24,12 @@ hooks-uninstall:
 
 sync:
     bun run sync:api
-    bun run readme:build
 
 check:
     bun run format:check
     bun run check:static
     bun run check:unused
     bun run check:api
-    bun run check:readme
     uv run --locked ruff check tests
     uv run --locked tombi lint --offline pyproject.toml uv.lock
     uv run --locked rumdl check AGENTS.md THIRD_PARTY_NOTICES.md docs .github

@@ -196,10 +196,9 @@ jobs:
               return Buffer.from(data.content, 'base64').toString('utf8');
             };
             const packageContent = await getFile('package.json');
-            const configContent = await getFile('rill-compiler.json');
-            const readme = await getFile('README.md');
+            const readmeEn = await getFile('README.md');
+            const readmeZh = await getFile('README.zh-CN.md');
             const packageJson = JSON.parse(packageContent);
-            const configJson = JSON.parse(configContent);
             const parseVersion = value => /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(value);
             const currentPackageVersion = parseVersion(packageJson.version);
             if (!currentPackageVersion) throw new Error('package.json must declare a stable numeric semver version.');
@@ -240,27 +239,28 @@ jobs:
             const miseCommand = `github:hughzadora/rdc@${version}`;
             packageJson.version = version;
             const versionedPackage = `${JSON.stringify(packageJson, null, 2)}\n`;
-            const versionedConfig = configContent
-              .replace(installPattern, installCommand)
-              .replace(misePattern, miseCommand);
-            const versionedReadme = readme
+            const versionedReadmeEn = readmeEn
               .replace(/version-\d+\.\d+\.\d+-blue/g, `version-${version}-blue`)
               .replace(/Version \d+\.\d+\.\d+ from the declared version source/g, `Version ${version} from the declared version source`)
               .replace(installPattern, installCommand)
               .replace(misePattern, miseCommand);
-            const versionedConfigJson = JSON.parse(versionedConfig);
-            if (!Array.isArray(versionedConfigJson.commands?.install) ||
-                !versionedConfigJson.commands.install.includes(installCommand) ||
-                !versionedReadme.includes(`version-${version}-blue`) ||
-                !versionedReadme.includes(installCommand)) {
-              throw new Error('Generated release metadata does not consistently reference the allocated version.');
+            const versionedReadmeZh = readmeZh
+              .replace(/version-\d+\.\d+\.\d+-blue/g, `version-${version}-blue`)
+              .replace(/Version \d+\.\d+\.\d+ from the declared version source/g, `Version ${version} from the declared version source`)
+              .replace(installPattern, installCommand)
+              .replace(misePattern, miseCommand);
+            if (!versionedReadmeEn.includes(`version-${version}-blue`) ||
+                !versionedReadmeEn.includes(installCommand) ||
+                !versionedReadmeZh.includes(`version-${version}-blue`) ||
+                !versionedReadmeZh.includes(installCommand)) {
+              throw new Error('Generated release metadata does not consistently reference the allocated version in both READMEs.');
             }
             JSON.parse(versionedPackage);
             const entries = [];
             for (const [path, content] of Object.entries({
               'package.json': versionedPackage,
-              'rill-compiler.json': versionedConfig,
-              'README.md': versionedReadme,
+              'README.md': versionedReadmeEn,
+              'README.zh-CN.md': versionedReadmeZh,
             })) {
               const { data: blob } = await github.rest.git.createBlob({ owner, repo, content, encoding: 'utf-8' });
               entries.push({ path, mode: '100644', type: 'blob', sha: blob.sha });

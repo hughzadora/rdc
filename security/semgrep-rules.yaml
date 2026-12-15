@@ -1,0 +1,144 @@
+rules:
+  - id: rdc-no-swallowed-error
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >-
+      A catch block that does nothing loses the failure path. Handle the
+      error, wrap it with context, or rethrow. A comment is not handling it.
+    metadata:
+      category: correctness
+      subcategory: [audit]
+      technology: [javascript, typescript]
+    patterns:
+      - pattern-either:
+          - pattern: catch ($E) {}
+          - pattern: catch {}
+      - pattern-regex: >-
+          catch\s*(?:\([^)]*\))?\s*\{\s*(?:(?://[^\n]*|/\*.*?\*/)\s*)*\}
+
+  - id: rdc-no-fake-success
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >-
+      A function whose name promises a check returns a literal `true` with no
+      inspection at all, so the check proves nothing. Run the real check or
+      throw.
+    metadata:
+      category: correctness
+      subcategory: [audit]
+      technology: [javascript, typescript]
+    patterns:
+      - pattern-either:
+          - pattern: |
+              function $F(...) {
+                return true;
+              }
+          - pattern: |
+              const $F = (...) => true;
+      - metavariable-regex:
+          metavariable: $F
+          regex: ^(check|validate|isValid)
+
+  - id: rdc-no-fake-success-expression
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >-
+      A named function expression whose name promises a check returns a
+      literal `true` with no inspection at all, so the check proves nothing.
+      Run the real check or throw.
+    metadata:
+      category: correctness
+      subcategory: [audit]
+      technology: [javascript, typescript]
+    patterns:
+      - pattern-regex: >-
+          =\s*function\s+(?:check|validate|isValid)\w*\s*\([^)]*\)\s*\{\s*return\s+true\s*;?\s*\}
+
+  - id: rdc-no-test-weakening
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >-
+      Skipping a test to make the suite green is gate bypass. Fix the cause,
+      or delete the test with a recorded decision.
+    metadata:
+      category: correctness
+      subcategory: [audit]
+      technology: [javascript, typescript]
+    patterns:
+      - pattern-either:
+          - pattern: test.skip(...)
+          - pattern: it.skip(...)
+          - pattern: describe.skip(...)
+      # A skip that links a tracking issue is a recorded decision, not a bypass.
+      - pattern-not-regex: >-
+          (?:test|it|describe)\.skip\([^\n]*https://github\.com
+
+  - id: rdc-no-type-bypass
+    languages: [typescript]
+    severity: WARNING
+    message: >-
+      `as any` bypasses the type gate. Parse at the boundary and pass typed
+      values inward; where a cast is unavoidable, cast through `unknown` and
+      record the reason.
+    metadata:
+      category: correctness
+      subcategory: [audit]
+      technology: [typescript]
+    patterns:
+      - pattern-either:
+          - pattern: $X as any
+          - pattern: ($X as any)
+          - pattern: $X satisfies any
+
+  - id: rdc-no-inline-suppression
+    languages: [typescript, javascript]
+    severity: WARNING
+    message: >-
+      An inline suppression hides a real finding. Narrow it to the exact line
+      and record why it is safe.
+    metadata:
+      category: correctness
+      subcategory: [audit]
+      technology: [javascript, typescript]
+    patterns:
+      - pattern-regex: >-
+          (?://|/\*)\s*(?:eslint-disable|@ts-ignore|@ts-nocheck|@ts-expect-error)
+      # A suppression with a documented reason and reference is intentional.
+      - pattern-not-regex: >-
+          (?://|/\*)\s*(?:eslint-disable|@ts-ignore|@ts-nocheck|@ts-expect-error)[^\n]*?\s--\s*[A-Za-z0-9][^\n]{9,}
+
+  - id: rdc-no-project-path-in-reusable-code
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >-
+      A hardcoded home-directory path breaks on another machine. Derive it
+      from configuration, the runtime, or the repository root.
+    metadata:
+      category: correctness
+      subcategory: [audit]
+      technology: [javascript, typescript]
+    patterns:
+      - pattern-regex: >-
+          (["'`])/home/[A-Za-z0-9_.-]+(?:["'`]|/[^"'`\n]*["'`])
+
+  - id: rdc-no-floating-promise
+    languages: [typescript, javascript]
+    severity: WARNING
+    message: >-
+      A floating promise can reject after the caller moves on and loses the
+      failure. Await it, return it, or attach a `catch` handler.
+    metadata:
+      category: correctness
+      subcategory: [audit]
+      technology: [javascript, typescript]
+    patterns:
+      - pattern-either:
+          - pattern: $P.then(...);
+          - pattern: $P.finally(...);
+      # A chain that ends in catch has a failure path.
+      - pattern-not: $P.then(...).catch(...);
+      - pattern-not: $P.finally(...).catch(...);
+      - pattern-not-inside: return $P.then(...);
+      - pattern-not-inside: return $P.finally(...);
+      - pattern-not-inside: await $P.then(...);
+      - pattern-not-inside: await $P.finally(...);

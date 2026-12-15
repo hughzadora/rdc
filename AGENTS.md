@@ -2,7 +2,7 @@
 
 RDC is a Linux x86-64 CLI for running Desktop Commander through the official
 OpenAI Secure MCP Tunnel client. `docs/design.md` defines the command, service,
-privacy, and release contract. `README.md` is generated; do not edit it by hand.
+privacy, and release contract. `README.md` and `README.zh-CN.md` are hand-maintained.
 
 ## Toolchain
 
@@ -10,7 +10,7 @@ Use Bun and uv with `bun.lock` and `uv.lock`. just orchestrates the gate.
 Gitleaks has no npm or PyPI release, so `scripts/tools/install-gitleaks.sh`
 fetches one pinned release and verifies its published checksum.
 Turbo caches tsrs, Oxlint and dependency-cruiser checks. Use Oxfmt, Knip,
-Semgrep via `rill-quality rules`, Lefthook, Commitlint, rumdl, typos, Tombi,
+Semgrep via `scripts/quality.ts`, Lefthook, Commitlint, rumdl, typos, Tombi,
 ShellCheck and Gitleaks.
 Run Python through uv and lint it with Ruff. Use tsdown for the Bun package
 and Bun compile for the standalone binary. Do not use npm or pnpm, publish to
@@ -23,9 +23,8 @@ uv run --locked just ci
 ```
 
 The canonical gate is `just ci` in the uv environment. `just sync` updates
-`docs/openapi.json` from `APP_SCHEMA` through zod-openapi and rebuilds the
-README. Commit both generated files when their inputs change. The Bun patch
-in `patches/` pins the qualified Semgrep version for the Rill compiler.
+`docs/openapi.json` from `APP_SCHEMA` through zod-openapi. Commit the
+generated file when its inputs change.
 
 ## Branches
 

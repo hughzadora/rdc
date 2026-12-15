@@ -94,10 +94,6 @@ function auditChannel(
   mkdirSync(dir, { recursive: true });
   if (channel.manifest !== join(dir, "package.json"))
     cpSync(channel.manifest, join(dir, "package.json"));
-  // A manifest that carries bun patches references them by repository-relative
-  // path; the install fails when the files are missing.
-  const patches = join(root, "patches");
-  if (existsSync(patches)) cpSync(patches, join(dir, "patches"), { recursive: true });
   if (channel.nodeModules && channel.nodeModules !== join(dir, "node_modules"))
     cpSync(channel.nodeModules, join(dir, "node_modules"), { recursive: true });
   if (channel.lockfile && channel.lockfile !== join(dir, "bun.lock")) {
