@@ -15,21 +15,13 @@ separate executable. Managed services require a working systemd user manager.
 
 Every release unit follows SemVer from `0.0.100`: new packages start there,
 development increments the patch digit (`0.0.100`, `0.0.101`, ...), and the
-minor and major versions never move during development. Merging a pull
-request that changes a file under `src/` into `main` marks the repository as
-awaiting a release; the queue then builds the verified tip of `main` (the
-commit covered by the latest successful `RDC CI` push run) rather than the
-triggering PR's own tree, allocates the next patch version on the `0.0.N`
-line, creates a matching tag, builds and tests the assets, verifies uploaded
-checksums, and publishes a GitHub Release. The version commit rewrites the
-package version, the install command and the pinned mise example, so the
-published documentation names the release it ships with. Building the
-verified `main` tip
-keeps later non-`src` fixes such as tests and release scripts in the shipped
-tree. Changes outside `src/`
-do not themselves trigger a release. Follow the versioned archive and checksum
-instructions in the README. A manual workflow run builds and verifies assets
-for the selected ref.
+minor and major versions never move during development. A release is built from
+the exact verified `main` commit and published under an immutable version tag.
+The package manifest owns the application version; release tooling verifies the
+next `0.0.N` tag without manufacturing an off-main version commit. Checksums and
+provenance identify the exact source and artifact digests. A repeated or failed
+publication verifies and resumes only that same tag and source. Follow the
+versioned archive and checksum instructions in the README.
 
 ## Commands and modules
 

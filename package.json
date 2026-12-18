@@ -51,7 +51,8 @@
     "test:version": "bun scripts/build-version-fixture.ts 0.0.2 .test-version-fixture && uv run --locked python tests/version_pty.py . .test-version-fixture",
     "check:static": "bunx --bun --no-install turbo run typecheck lint check:architecture",
     "check:api": "bun scripts/api.ts check",
-    "sync:api": "bun scripts/api.ts sync"
+    "sync:api": "bun scripts/api.ts sync",
+    "action-pins": "bun scripts/check-actions.ts"
   },
   "dependencies": {
     "@clack/prompts": "1.9.0",

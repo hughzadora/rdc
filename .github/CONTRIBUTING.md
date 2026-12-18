@@ -5,11 +5,9 @@ target is Linux x86-64 with a systemd user manager for managed services.
 
 ## Branches
 
-`main` carries released work. `test` is a permanent integration branch for
-development integration, functional testing, and Owner acceptance. Every change
-lands in `test` first, through a pull request that runs the same quality gate
-as `main`. Accepted work moves from `test` to `main` as a release decision;
-`test` is never deleted.
+Work on a task branch and open a pull request to `main`. Do not push directly to
+`main`; the active repository ruleset governs merge eligibility and final product
+acceptance remains with the Owner.
 
 ## Versions
 
@@ -30,12 +28,10 @@ ShellCheck, Gitleaks, both builds, Bun tests, PTY regressions, package
 consumers and dependency advisories. Run `just sync`
 inside the uv environment to refresh generated contracts and documentation.
 
-Before pushing, install `actionlint` and `act` on `PATH` or in `.tools/bin`.
-The pre-push hook runs `uv run --locked just check-actions`. This lints the
-workflows and runs the PR job, including `just ci`, on a clean copy of HEAD.
-Use Docker by default. For trusted commits on a Linux host without Docker,
-`RDC_ACT_HOST=1 uv run --locked just check-actions` runs actions directly on
-the host. Set `RDC_ACT_HOST=1` for the hook too when using this mode.
+The pre-push hook runs `uv run --locked just check-actions`, which validates
+workflow syntax and verifies immutable Action pins against the registry. Hosted
+GitHub Actions runs the complete PR gate. Local `gh act` simulation is opt-in
+only and is not part of routine validation.
 
 `README.md` and `README.zh-CN.md` are hand-maintained. Do not edit them
 through a generator.

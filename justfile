@@ -16,6 +16,9 @@ run *args:
 check-actions:
     bash scripts/tools/check-actions.sh
 
+action-pins:
+    bun run action-pins
+
 hooks-install:
     bun run hooks:install
 
@@ -32,9 +35,10 @@ check:
     bun run check:api
     uv run --locked ruff check tests
     uv run --locked tombi lint --offline pyproject.toml uv.lock
-    uv run --locked rumdl check AGENTS.md THIRD_PARTY_NOTICES.md docs .github
+    uv run --locked rumdl check AGENTS.md INDEX.md THIRD_PARTY_NOTICES.md docs .github
     uv run --locked typos
     uv run --locked shellcheck scripts/*.sh scripts/tools/*.sh bin/rdc
+    just action-pins
     bash scripts/tools/install-gitleaks.sh
     .tools/bin/gitleaks dir . --no-banner --redact
     uv run --locked bun run check:quality

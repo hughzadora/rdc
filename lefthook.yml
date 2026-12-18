@@ -12,3 +12,5 @@ pre-push:
   jobs:
     - name: actions
       run: uv run --locked just check-actions
+    - name: quality
+      run: uv run --locked just ci

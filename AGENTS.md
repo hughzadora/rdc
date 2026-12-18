@@ -1,5 +1,8 @@
 # Remote Commander
 
+`INDEX.md` is the repository's navigation map for product, operations, and
+contributor documentation.
+
 RDC is a Linux x86-64 CLI for running Desktop Commander through the official
 OpenAI Secure MCP Tunnel client. `docs/design.md` defines the command, service,
 privacy, and release contract. `README.md` and `README.zh-CN.md` are hand-maintained.
@@ -22,17 +25,16 @@ uv run --locked just hooks-install
 uv run --locked just ci
 ```
 
-The canonical gate is `just ci` in the uv environment. `just sync` updates
-`docs/openapi.json` from `APP_SCHEMA` through zod-openapi. Commit the
-generated file when its inputs change.
+The canonical gate is `just ci` in the uv environment. `just action-pins`
+checks every workflow action against `toolchain/actions.json`. `just sync` updates
+`docs/openapi.json` from `APP_SCHEMA` through zod-openapi. Commit the generated
+file when its inputs change.
 
 ## Branches
 
-`main` carries released work. `test` is a permanent integration branch for
-development integration, functional testing, and Owner acceptance. Land changes
-in `test` through a pull request that runs the same gate as `main`. The Owner
-promotes accepted work from `test` to `main`; do not merge into `main`
-directly.
+Use a task branch and open a pull request to `main`. Never push directly to
+`main`; GitHub's active repository ruleset governs merge eligibility. The Owner
+retains final product acceptance.
 
 ## Versions
 
