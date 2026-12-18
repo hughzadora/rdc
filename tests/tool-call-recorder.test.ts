@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { homedir, tmpdir } from "node:os";
+import { join } from "node:path";
 import { createToolCallRecorder } from "../src/tunnel/tool-call-recorder.js";
 import type { ActivityEvent } from "../src/contracts/events.js";
 
@@ -101,6 +103,42 @@ describe("tool call recorder", () => {
       outcome: "interrupted_unknown",
     });
     expect(recorder.pendingCount()).toBe(0);
+  });
+
+  test("masks the home directory and sensitive descendants with or without HOME override", () => {
+    const home = join(tmpdir(), "rdc-home-fixture");
+    for (const { path, expected } of [
+      { path: home, expected: "~" },
+      { path: join(home, "project/file"), expected: "~/project/file" },
+      { path: join(home, ".env/private"), expected: "~/[redacted]" },
+    ]) {
+      const { recorder, events } = harness({ home });
+      recorder.receive({
+        id: "home",
+        method: "tools/call",
+        params: { name: "read_file", arguments: { path } },
+      });
+      expect(events[0]?.target).toBe(expected);
+      recorder.close();
+    }
+  });
+
+  test("falls back to the OS home directory when HOME is unset", () => {
+    const previous = process.env.HOME;
+    try {
+      delete process.env.HOME;
+      const { recorder, events } = harness();
+      recorder.receive({
+        id: "home-fallback",
+        method: "tools/call",
+        params: { name: "read_file", arguments: { path: `${homedir()}/project/file` } },
+      });
+      expect(events[0]?.target).toBe("~/project/file");
+      recorder.close();
+    } finally {
+      if (previous === undefined) delete process.env.HOME;
+      else process.env.HOME = previous;
+    }
   });
 
   test("emits a monotonic loss marker after journal drops", () => {

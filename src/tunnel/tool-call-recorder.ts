@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { homedir } from "node:os";
 import { appendActivity } from "../storage/activity.js";
 import type { ActivityEvent } from "../contracts/events.js";
 
@@ -22,6 +23,7 @@ export type RecorderOptions = {
   generation?: string;
   timeoutMs?: number;
   capacity?: number;
+  home?: string;
   now?: () => number;
   schedule?: (callback: () => void, delayMs: number) => ReturnType<typeof setTimeout>;
   cancel?: (timer: ReturnType<typeof setTimeout>) => void;
@@ -33,7 +35,7 @@ function printableToolName(name: string): string {
   return /^[A-Za-z0-9_-]{1,64}$/.test(name) ? name : "unknown-tool";
 }
 
-function safeTarget(arguments_: unknown): string | undefined {
+function safeTarget(arguments_: unknown, home: string): string | undefined {
   if (arguments_ === null || typeof arguments_ !== "object" || Array.isArray(arguments_))
     return undefined;
   const fields = arguments_ as Record<string, unknown>;
@@ -42,8 +44,8 @@ function safeTarget(arguments_: unknown): string | undefined {
     const value = fields[key];
     if (typeof value !== "string" || value.length === 0) continue;
     let safe = value.replaceAll(/[\r\n\t\0]/g, "?").slice(0, 512);
-    const home = process.env.HOME;
-    if (home && safe.startsWith(`${home}/`)) safe = `~/${safe.slice(home.length + 1)}`;
+    if (safe === home) safe = "~";
+    else if (safe.startsWith(`${home}/`)) safe = `~/${safe.slice(home.length + 1)}`;
     safe = safe.replace(
       /(^|[/\\])(?:\.env(?:\.[^/\\]*)?|credentials?|secrets?|tokens?|auth)(?:[/\\].*)?$/i,
       (_match, separator: string) => `${separator}[redacted]`,
@@ -58,6 +60,7 @@ export function createToolCallRecorder(options: RecorderOptions = {}) {
   const generation = options.generation ?? randomUUID();
   const timeoutMs = options.timeoutMs ?? 15 * 60 * 1000;
   const capacity = options.capacity ?? 1024;
+  const home = options.home ?? process.env.HOME ?? homedir();
   const now = options.now ?? (() => performance.now());
   const schedule = options.schedule ?? ((callback, delay) => setTimeout(callback, delay));
   const cancel = options.cancel ?? clearTimeout;
@@ -115,7 +118,7 @@ export function createToolCallRecorder(options: RecorderOptions = {}) {
         return;
       const name = printableToolName(message.params.name);
       const callId = randomUUID();
-      const target = safeTarget(message.params.arguments);
+      const target = safeTarget(message.params.arguments, home);
       const call = { name, callId, jsonRpcId: message.id, ...(target ? { target } : {}) };
       record({
         schemaVersion: 1,

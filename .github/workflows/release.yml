@@ -225,14 +225,14 @@ jobs:
               gh release upload "$TAG" "$asset" --repo "$GH_REPO"
             fi
             if [[ "$remote_digest" == unavailable || "$remote_digest" == missing ]]; then
-              for attempt in 1 2 3 4 5; do
-                printf 'Checking uploaded asset digest (attempt %s/5).\n' "$attempt"
+              for attempt in $(seq 1 20); do
+                printf 'Checking uploaded asset digest (attempt %s/20).\n' "$attempt"
                 release_assets=$(gh api "$release_path/$draft")
                 remote_digest=$(jq -r --arg name "$asset" \
                   '[.assets[] | select(.name == $name and .state == "uploaded")] | first | .digest // "unavailable"' \
                   <<< "$release_assets")
                 [[ "$remote_digest" != unavailable ]] && break
-                sleep 2
+                sleep 1
               done
             fi
             if [[ "$remote_digest" != "$local_digest" ]]; then

@@ -39,6 +39,6 @@ describe("release version and source policy", () => {
     expect(release).toContain('if [[ "$remote_digest" == missing ]]');
     expect(release).toContain('if [[ "$remote_digest" != "$local_digest" ]]');
     expect(release).toContain("refusing to replace it");
-    expect(release).toContain("for attempt in 1 2 3 4 5");
+    expect(release).toContain("for attempt in $(seq 1 20)");
   });
 });
