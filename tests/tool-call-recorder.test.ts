@@ -141,6 +141,42 @@ describe("tool call recorder", () => {
     }
   });
 
+  test("normalizes trailing slashes and avoids rewriting unrelated paths for root HOME", () => {
+    const home = join(tmpdir(), "rdc-home-trailing");
+    for (const { target, expected } of [
+      { target: home, expected: "~" },
+      { target: `${home}/project/file`, expected: "~/project/file" },
+    ]) {
+      const { recorder, events } = harness({ home: `${home}/` });
+      recorder.receive({
+        id: "trailing-home",
+        method: "tools/call",
+        params: { name: "read_file", arguments: { path: target } },
+      });
+      expect(events[0]?.target).toBe(expected);
+      recorder.close();
+    }
+    const { recorder, events } = harness({ home: "/" });
+    recorder.receive({
+      id: "root-home",
+      method: "tools/call",
+      params: { name: "read_file", arguments: { path: "/var/log/app" } },
+    });
+    expect(events[0]?.target).toBe("/var/log/app");
+    recorder.close();
+  });
+
+  test("treats an empty configured home as unset", () => {
+    const { recorder, events } = harness({ home: "" });
+    recorder.receive({
+      id: "empty-home",
+      method: "tools/call",
+      params: { name: "read_file", arguments: { path: `${homedir()}/project/file` } },
+    });
+    expect(events[0]?.target).toBe("~/project/file");
+    recorder.close();
+  });
+
   test("emits a monotonic loss marker after journal drops", () => {
     const events: ActivityEvent[] = [];
     let allow = false;

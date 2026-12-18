@@ -44,8 +44,10 @@ function safeTarget(arguments_: unknown, home: string): string | undefined {
     const value = fields[key];
     if (typeof value !== "string" || value.length === 0) continue;
     let safe = value.replaceAll(/[\r\n\t\0]/g, "?").slice(0, 512);
-    if (safe === home) safe = "~";
-    else if (safe.startsWith(`${home}/`)) safe = `~/${safe.slice(home.length + 1)}`;
+    if (home !== "" && home !== "/") {
+      if (safe === home) safe = "~";
+      else if (safe.startsWith(`${home}/`)) safe = `~/${safe.slice(home.length + 1)}`;
+    }
     safe = safe.replace(
       /(^|[/\\])(?:\.env(?:\.[^/\\]*)?|credentials?|secrets?|tokens?|auth)(?:[/\\].*)?$/i,
       (_match, separator: string) => `${separator}[redacted]`,
@@ -60,7 +62,9 @@ export function createToolCallRecorder(options: RecorderOptions = {}) {
   const generation = options.generation ?? randomUUID();
   const timeoutMs = options.timeoutMs ?? 15 * 60 * 1000;
   const capacity = options.capacity ?? 1024;
-  const home = options.home ?? process.env.HOME ?? homedir();
+  const rawHome = options.home ?? process.env.HOME ?? homedir();
+  const normalizedHome = rawHome.replace(/\/+$/, "");
+  const home = normalizedHome || (rawHome === "/" ? "/" : homedir().replace(/\/+$/, ""));
   const now = options.now ?? (() => performance.now());
   const schedule = options.schedule ?? ((callback, delay) => setTimeout(callback, delay));
   const cancel = options.cancel ?? clearTimeout;
