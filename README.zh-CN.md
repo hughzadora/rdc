@@ -223,14 +223,6 @@ dest="$HOME/.local/share/rdc/$version"
 - 托管服务需要可用的 systemd 用户管理器。
 - 不要从源码检出安装 RDC。
 
-### 使用 mise 安装
-
-> **示例（未实测）** — 必须固定精确版本，因为 mise 的共享发布镜像可能滞后 GitHub，且 `minimum_release_age` 窗口可能隐藏全新发布（`src/application/entrypoint.ts:53-58`）。
-
-```sh
-mise use -g github:hughzadora/rdc@0.0.107
-```
-
 ### 安装 Bun 包
 
 > **示例（未实测）** — 发布产物 `rdc-<version>.tgz`（`.github/workflows/release.yml:91`）；需要 Bun >=1.4.0（`package.json:81-84`）；不发布到 npm Registry（`AGENTS.md:16-17`）。
@@ -481,7 +473,7 @@ rdc --verbose <command>
 
 ### 升级
 
-1. 先安装新版本：`mise use -g github:hughzadora/rdc@<version>`（精确版本）或重跑独立安装脚本。
+1. 先使用独立安装脚本安装精确的新版本。
 2. 运行 `rdc upgrade` — 暂存新 CLI、快照实时状态、切换、验证全新 `/readyz`、提交凭证、保留 `upgrade-backup`。
 3. 升级验证通过前保留旧二进制（`docs/design.md:107-108`）。
 4. 使用原包管理器安装精确目标版本，或重跑独立安装脚本，然后运行 `rdc upgrade`。

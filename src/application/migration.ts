@@ -13,10 +13,23 @@ function legacyRoots(): string[] {
   return [join(home, ".mcp-cli"), join(home, ".rdc")];
 }
 
+function legacySources(): string[] {
+  const roots = legacyRoots();
+  return roots
+    .filter((candidate) => existsSync(join(candidate, "installation.json")))
+    .sort((left, right) => {
+      const leftTime = lstatSync(join(left, "installation.json")).mtimeMs;
+      const rightTime = lstatSync(join(right, "installation.json")).mtimeMs;
+      // The most recently written receipt identifies the active legacy root;
+      // equal timestamps retain the established ~/.mcp-cli precedence.
+      return rightTime - leftTime || roots.indexOf(left) - roots.indexOf(right);
+    });
+}
+
 function migrationRequired(): boolean {
   if (process.env.RDC_SETUP_STAGED === "1") return false;
   if (existsSync(join(dataRoot(), "installation.json"))) return false;
-  return legacyRoots().some((root) => existsSync(join(root, "installation.json")));
+  return legacySources().length > 0;
 }
 
 type CopyOutcome = "copied" | "raced" | "skipped";
@@ -52,9 +65,8 @@ function copyRegularFile(source: string, destination: string): CopyOutcome {
  */
 export function migrateStateRoot(): void {
   if (!migrationRequired()) return;
-  const sources = legacyRoots();
-  const legacy = sources.find((candidate) => existsSync(join(candidate, "installation.json")));
-  if (!legacy) return;
+  const sources = legacySources();
+  if (sources.length === 0) return;
   const root = dataRoot();
   try {
     mkdirSync(root, { recursive: true, mode: 0o700 });
@@ -74,16 +86,20 @@ export function migrateStateRoot(): void {
   for (const name of ["auth.json", "installation.json", "health-url"]) {
     const destination = join(root, name);
     if (existsSync(destination)) continue;
-    const source = join(legacy, name);
-    if (!existsSync(source)) continue;
-    try {
-      const outcome = copyRegularFile(source, destination);
-      if (outcome === "skipped")
-        process.stderr.write(`RDC migration: skipped ${source} (not a regular file).\n`);
-    } catch (error) {
-      process.stderr.write(
-        `RDC migration: could not copy ${source} (${error instanceof Error ? error.message : String(error)}); it retries on the next launch.\n`,
-      );
+    for (const sourceRoot of sources) {
+      const source = join(sourceRoot, name);
+      if (!existsSync(source)) continue;
+      try {
+        const outcome = copyRegularFile(source, destination);
+        if (outcome === "skipped")
+          process.stderr.write(`RDC migration: skipped ${source} (not a regular file).\n`);
+        if (outcome !== "skipped") break;
+      } catch (error) {
+        process.stderr.write(
+          `RDC migration: could not copy ${source} (${error instanceof Error ? error.message : String(error)}); it retries on the next launch.\n`,
+        );
+        break;
+      }
     }
   }
 }

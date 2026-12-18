@@ -146,7 +146,9 @@ and `uninstall`. Previous command paths have these migrations:
 names, local outcomes, durations and coarse error metadata; it never stores tool
 arguments, results, secrets or file contents. `logs --follow` reads the local
 systemd journal and tears down its reader when the caller exits or its output
-closes. `logs --json` emits NDJSON. Local completion means the local Tunnel
+closes. `logs --json` emits NDJSON. Recognized sensitive path roots and private-key
+filenames are recorded only as `[sensitive path]`; targets remain requested
+metadata, not proof of filesystem access. Local completion means the local Tunnel
 client completed the MCP exchange; it does not establish downstream delivery
 or an external Plugin invocation.
 
@@ -161,8 +163,12 @@ RDC stores state in `${XDG_STATE_HOME:-~/.local/state}/rdc`, configuration in
 `${XDG_CONFIG_HOME:-~/.config}`, and a managed Tunnel client in
 `${XDG_DATA_HOME:-~/.local/share}/rdc`. On first launch, the migration copies
 only RDC-owned `auth.json`, `installation.json` and `health-url` files from
-`~/.mcp-cli` and `~/.rdc`. Copies are exclusive and forced to mode `0600`;
-existing destinations are preserved, source roots and historical logs remain
+`~/.mcp-cli` and `~/.rdc`. When both roots contain receipts, the root with the
+most recently modified `installation.json` is preferred; ties retain the
+established `~/.mcp-cli` precedence. Each owned file falls back independently
+to the other root when absent or not a regular file, while existing destinations
+are never overwritten. Copies are exclusive and forced to mode `0600`; source
+roots and historical logs remain
 untouched, and staged lifecycle verification skips migration. The old roots are
 kept for rollback. RDC's filesystem layer uses Node sync APIs for
 permission-checked and atomic writes (`wx` plus rename, `O_NOFOLLOW` appends and

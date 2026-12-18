@@ -7,6 +7,7 @@ import {
   readFileSync,
   rmSync,
   statSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -82,23 +83,45 @@ describe("state-root migration", () => {
   });
 
   test.serial(
-    "prefers .mcp-cli when both legacy roots exist and never overwrites destination conflicts",
+    "prefers current .rdc files, falls back per-file to .mcp-cli, and never overwrites destination conflicts",
     () => {
-      stage({}, ".mcp-cli");
-      const other = join(home, ".rdc");
-      mkdirSync(other, { mode: 0o700 });
+      const older = stage({}, ".mcp-cli");
+      const current = join(home, ".rdc");
+      mkdirSync(current, { mode: 0o700 });
       writeFileSync(
-        join(other, "installation.json"),
-        '{"product":"rdc","version":"legacy-rdc"}\\n',
+        join(current, "installation.json"),
+        '{"product":"rdc","version":"current-rdc"}\n',
       );
+      writeFileSync(join(current, "health-url"), "http://127.0.0.1:10/current\n");
+      utimesSync(join(current, "installation.json"), new Date(), new Date(Date.now() + 2_000));
       const root = join(home, ".local", "state", "rdc");
       mkdirSync(root, { recursive: true, mode: 0o700 });
-      writeFileSync(join(root, "auth.json"), "destination-auth\\n", { mode: 0o600 });
+      writeFileSync(join(root, "auth.json"), "destination-auth\n", { mode: 0o600 });
       const migratedRoot = runMigrated();
       expect(migratedRoot).toBe(root);
-      expect(readFileSync(join(root, "installation.json"), "utf8")).toContain("0.0.100");
-      expect(readFileSync(join(root, "auth.json"), "utf8")).toBe("destination-auth\\n");
-      expect(readFileSync(join(other, "installation.json"), "utf8")).toContain("legacy-rdc");
+      expect(readFileSync(join(root, "installation.json"), "utf8")).toContain("current-rdc");
+      expect(readFileSync(join(root, "auth.json"), "utf8")).toBe("destination-auth\n");
+      expect(readFileSync(join(root, "health-url"), "utf8")).toContain("current");
+      expect(existsSync(join(current, "auth.json"))).toBe(false);
+      expect(readFileSync(join(older, "auth.json"), "utf8")).toContain('"version":1');
+      expect(readFileSync(join(older, "installation.json"), "utf8")).toContain("0.0.100");
+    },
+  );
+
+  test.serial(
+    "falls back to the older root for an owned file missing from the current root",
+    () => {
+      const older = stage({}, ".mcp-cli");
+      const current = join(home, ".rdc");
+      mkdirSync(current, { mode: 0o700 });
+      writeFileSync(join(current, "installation.json"), '{"product":"rdc","version":"new"}\n');
+      writeFileSync(join(current, "health-url"), "http://127.0.0.1:10/current\n");
+      utimesSync(join(current, "installation.json"), new Date(), new Date(Date.now() + 2_000));
+      const root = runMigrated();
+      expect(readFileSync(join(root, "installation.json"), "utf8")).toContain('"new"');
+      expect(readFileSync(join(root, "auth.json"), "utf8")).toContain('"version":1');
+      expect(readFileSync(join(root, "health-url"), "utf8")).toContain("current");
+      expect(existsSync(join(older, "auth.json"))).toBe(true);
     },
   );
 

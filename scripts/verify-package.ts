@@ -93,11 +93,14 @@ try {
   });
   if (!result.success || result.stdout.toString().trim() !== pkg.version)
     fail(`Standalone executable failed without a runtime: ${result.stderr.toString()}`);
-  const protocol = Bun.spawnSync(["bun", "test", "tests/mcp-guard.test.ts", "-t", "standalone"], {
-    cwd: root,
-    env: { ...process.env, RDC_TEST_BINARY: standalone },
-    timeout: 40000,
-  });
+  const protocol = Bun.spawnSync(
+    ["bun", "test", "tests/mcp-guard.test.ts", "-t", "consumer-smoke:compiled"],
+    {
+      cwd: root,
+      env: { ...process.env, RDC_TEST_BINARY: standalone },
+      timeout: 40000,
+    },
+  );
   if (!protocol.success) fail(`Standalone MCP test failed: ${protocol.stderr.toString()}`);
   process.stderr.write(
     `Extracted ${pkg.name}@${pkg.version} verified without Bun or node_modules.\n`,
@@ -150,7 +153,7 @@ try {
       fail(`Isolated Bun consumer help failed: ${helpOutput.stderr}`);
     const guard = join(consumer, "node_modules", pkg.name, "dist/bin/mcp-guard.js");
     const smoke = Bun.spawnSync(
-      ["bun", "test", "tests/mcp-guard.test.ts", "-t", "script rejects"],
+      ["bun", "test", "tests/mcp-guard.test.ts", "-t", "consumer-smoke:script"],
       {
         cwd: root,
         env: { ...process.env, RDC_TEST_GUARD: guard },

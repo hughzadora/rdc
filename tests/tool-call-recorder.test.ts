@@ -123,6 +123,28 @@ describe("tool call recorder", () => {
     }
   });
 
+  test("masks SSH keys, cloud credential roots, and private-key filenames", () => {
+    const home = join(tmpdir(), "rdc-sensitive-targets");
+    for (const path of [
+      join(home, ".ssh", "id_ed25519"),
+      join(home, ".aws", "credentials"),
+      join(home, "keys", "private-key.pem"),
+      join(home, ".gnupg", "secring.gpg"),
+    ]) {
+      const { recorder, events } = harness({ home });
+      recorder.receive({
+        id: "sensitive",
+        method: "tools/call",
+        params: { name: "read_file", arguments: { path } },
+      });
+      expect(events[0]?.target).toBe("[sensitive path]");
+      expect(JSON.stringify(events)).not.toContain("id_ed25519");
+      expect(JSON.stringify(events)).not.toContain("credentials");
+      expect(JSON.stringify(events)).not.toContain("private-key");
+      recorder.close();
+    }
+  });
+
   test("falls back to the OS home directory when HOME is unset", () => {
     const previous = process.env.HOME;
     try {

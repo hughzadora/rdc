@@ -43,6 +43,20 @@ function safeTarget(arguments_: unknown, home: string): string | undefined {
   for (const key of ["path", "file_path", "directory_path", "cwd", "root"]) {
     const value = fields[key];
     if (typeof value !== "string" || value.length === 0) continue;
+    const segments = value.split(/[\\/]/).filter(Boolean);
+    if (
+      /(?:^|[/\\])(?:\.ssh|\.gnupg|\.aws|\.azure|\.kube|\.docker|\.password-store)(?:[/\\]|$)/i.test(
+        value,
+      ) ||
+      /(?:^|[/\\])\.config[/\\]gcloud(?:[/\\]|$)/i.test(value) ||
+      /(?:^|[/\\])\.local[/\\]share[/\\]keyrings(?:[/\\]|$)/i.test(value) ||
+      /(?:^|[._-])(?:private[-_]?key|id_(?:rsa|ed25519)|authorized_keys|known_hosts)(?:$|[._-])/i.test(
+        segments.at(-1) ?? "",
+      )
+    ) {
+      targets.push("[sensitive path]");
+      continue;
+    }
     let safe = value.replaceAll(/[\r\n\t\0]/g, "?").slice(0, 512);
     if (home !== "" && home !== "/") {
       if (safe === home) safe = "~";

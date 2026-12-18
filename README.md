@@ -223,14 +223,6 @@ dest="$HOME/.local/share/rdc/$version"
 - Managed services require a working systemd user manager.
 - Do not install RDC from a source checkout.
 
-### Install with mise
-
-> **Example (not measured)** — pin the exact version because mise's shared release mirror can lag behind GitHub and the `minimum_release_age` window can hide a brand-new release (`src/application/entrypoint.ts:53-58`).
-
-```sh
-mise use -g github:hughzadora/rdc@0.0.107
-```
-
 ### Install the Bun package
 
 > **Example (not measured)** — release asset `rdc-<version>.tgz` (`.github/workflows/release.yml:91`); requires Bun >=1.4.0 (`package.json:81-84`); not published to the npm Registry (`AGENTS.md:16-17`).
@@ -481,7 +473,7 @@ Only a working systemd user manager (`AGENTS.md:47-48`).
 
 ### Upgrade
 
-1. Install the new release first: `mise use -g github:hughzadora/rdc@<version>` (exact version) or rerun the standalone installer.
+1. Install the exact new release first with the standalone installer.
 2. Run `rdc upgrade` — stages the new CLI, snapshots live state, cuts over, verifies fresh `/readyz`, commits receipt, keeps `upgrade-backup`.
 3. Keep the previous binary installed until the upgrade is verified (`docs/design.md:107-108`).
 4. Install the exact target release with the same package manager or rerun the standalone installer, then use `rdc upgrade`.
