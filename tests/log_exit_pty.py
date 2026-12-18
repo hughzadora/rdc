@@ -49,16 +49,17 @@ def main() -> int:
         child.kill()
         child.wait()
         os.close(master)
-        raise AssertionError("rdc log did not start journalctl")
+        raise AssertionError("rdc logs --follow did not start journalctl")
     reader = int(pid_file.read_text())
     time.sleep(0.3)
     os.close(master)
+    os.kill(child.pid, signal.SIGHUP)
     try:
         code = child.wait(timeout=5)
     except subprocess.TimeoutExpired:
         os.killpg(os.getpgid(child.pid), signal.SIGKILL)
         child.wait()
-        raise AssertionError("rdc log kept running after its terminal closed") from None
+        raise AssertionError("rdc logs --follow kept running after its terminal closed") from None
     try:
         os.kill(reader, 0)
     except ProcessLookupError:

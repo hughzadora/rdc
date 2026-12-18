@@ -142,14 +142,14 @@ done
 as_user "systemctl --user is-active remote-commander.service" | grep -q '^active$' || fail 'service not active after lifecycle'
 as_user "$cli status" > "$work/status.out" 2>&1 || true
 grep -q "Service version: $release_version" "$work/status.out" || fail 'status does not report service version'
-as_user "$cli autostart enable" >/dev/null 2>&1 || fail 'autostart enable'
-as_user "$cli autostart status" > "$work/autostart.out" 2>&1 || fail 'autostart status'
+as_user "$cli enable" >/dev/null 2>&1 || fail 'autostart enable'
+as_user "$cli status" > "$work/autostart.out" 2>&1 || fail 'autostart status'
 grep -qi 'enabled' "$work/autostart.out" || fail 'autostart not enabled'
-as_user "$cli autostart disable" >/dev/null 2>&1 || fail 'autostart disable'
+as_user "$cli disable" >/dev/null 2>&1 || fail 'autostart disable'
 log "stop/start/restart/status/autostart passed"
 
 log "== Card 3b: autostart in a new user session =="
-as_user "$cli autostart enable" >/dev/null 2>&1 || fail 'autostart enable'
+as_user "$cli enable" >/dev/null 2>&1 || fail 'autostart enable'
 loginctl terminate-user "$user_name" >/dev/null 2>&1 || fail 'terminate the user session'
 started=false
 for _ in $(seq 1 30); do

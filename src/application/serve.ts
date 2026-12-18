@@ -5,7 +5,7 @@ import { readAuth } from "../storage/auth.js";
 import { authPath, healthUrlPath, readInstallation } from "./installation.js";
 
 export async function serve(profile: string): Promise<number> {
-  const key = readAuth(authPath);
+  const key = readAuth(authPath());
   if (!key) throw new Error("Tunnel runtime API key is missing.");
   const resolution = resolveTunnelClient({
     recorded: readInstallation()?.tunnelClient?.path ?? null,
@@ -24,7 +24,7 @@ export async function serve(profile: string): Promise<number> {
         "--health.listen-addr",
         "127.0.0.1:0",
         "--health.url-file",
-        healthUrlPath,
+        healthUrlPath(),
       ],
       {
         detached: true,

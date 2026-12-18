@@ -20,8 +20,10 @@ const MAX_READ_BYTES = 512 * 1024;
 const DATE_FILE = /^activity-(\d{4}-\d{2}-\d{2})(?:-(\d+))?\.jsonl$/;
 
 function stateRoot(): string {
-  const value = process.env.RDC_HOME;
-  return value?.startsWith("/") ? value : join(homedir(), ".mcp-cli");
+  const override = process.env.RDC_HOME;
+  if (override?.startsWith("/")) return override;
+  const stateHome = process.env.XDG_STATE_HOME;
+  return join(stateHome?.startsWith("/") ? stateHome : join(homedir(), ".local", "state"), "rdc");
 }
 
 function localDate(now: Date): string {
@@ -119,8 +121,9 @@ export function readActivity(root = stateRoot(), limit = 50): ActivityEvent[] | 
           try {
             const parsed = ActivityEventSchema.safeParse(JSON.parse(line));
             if (parsed.success) events.push(parsed.data);
-          } catch {
-            // A partial line at a bounded tail is not an event.
+          } catch (error) {
+            // Malformed or partial lines are excluded from retained history.
+            if (!(error instanceof SyntaxError)) return null;
           }
           if (events.length >= limit) break;
         }

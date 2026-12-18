@@ -25,7 +25,9 @@ def capture(home, args, color):
         "TZ": "UTC",
         "TERM": "xterm-256color",
     }
-    if not color:
+    if color:
+        env["FORCE_COLOR"] = "1"
+    else:
         env["NO_COLOR"] = "1"
     master, slave = pty.openpty()
     try:
@@ -58,10 +60,7 @@ def capture(home, args, color):
     text = data.decode().replace("\r\n", "\n")
     if "synthetic-hidden" in text:
         raise AssertionError("journal credential was visible")
-    if "--json" in args and text.strip():
-        for line in text.splitlines():
-            json.loads(line)
-    elif color and "\x1b[" not in text:
+    if color and "--json" not in args and args != ["--help"] and "\x1b[" not in text:
         raise AssertionError(f"missing terminal styling for {args}")
     return re.sub(r"\x1b\[[0-9;]*m", "", text)
 

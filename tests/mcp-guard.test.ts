@@ -32,7 +32,7 @@ function startServer(
       cwd: home,
       env: {
         HOME: home,
-        RDC_HOME: join(home, ".mcp-cli"),
+        RDC_HOME: join(home, ".local/state/rdc"),
         PATH: "/usr/bin:/bin",
         DESKTOP_COMMANDER_DISABLE_TELEMETRY: "1",
       },
@@ -138,7 +138,7 @@ describe("MCP tool-argument guard", () => {
 
           const unknownTool = await mcp.request("tools/call", {
             name: "rdc_test_unknown_tool",
-            arguments: {},
+            arguments: { path: join(home, "project", ".env", "private-value") },
           });
           expect(unknownTool.result?.isError).toBe(true);
 
@@ -151,12 +151,20 @@ describe("MCP tool-argument guard", () => {
           expect(readFileSync(file, "utf8")).toBe("alpha\nBETA\ngamma\n");
           await Bun.sleep(500);
           expect(mcp.stderr()).not.toContain("Loading ");
-          const activityDirectory = join(home, ".mcp-cli", "activity");
+          const activityDirectory = join(home, ".local/state/rdc", "activity");
           const log = readdirSync(activityDirectory).find((name) => name.startsWith("activity-"));
           const events = (await Bun.file(join(activityDirectory, log!)).text())
             .trim()
             .split("\n")
-            .map((line) => JSON.parse(line) as { outcome: string; tool?: string; target?: string });
+            .map(
+              (line) =>
+                JSON.parse(line) as {
+                  seq: number;
+                  outcome: string;
+                  tool?: string;
+                  target?: string;
+                },
+            );
           expect(
             events.some(
               (event) => event.tool === "edit_block" && event.outcome === "local_succeeded",
@@ -173,7 +181,14 @@ describe("MCP tool-argument guard", () => {
             ),
           ).toBe(true);
           expect(JSON.stringify(events)).toContain("~/sample.txt");
+          expect(JSON.stringify(events)).toContain("~/project/[redacted]");
+          expect(JSON.stringify(events)).not.toContain(".env");
+          expect(JSON.stringify(events)).toContain("~/project/");
+          expect(JSON.stringify(events)).not.toContain("private-value");
           expect(JSON.stringify(events)).not.toContain(home);
+          expect(
+            events.every((event, index) => index === 0 || events[index - 1]!.seq < event.seq),
+          ).toBe(true);
           expect(JSON.stringify(events)).not.toContain("BETA");
 
           // stderr carries one metadata-only summary line per completed call;

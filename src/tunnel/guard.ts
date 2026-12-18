@@ -32,8 +32,10 @@ function safeTarget(arguments_: unknown): string | undefined {
     const home = process.env.HOME || homedir();
     if (safe === home) safe = "~";
     else if (safe.startsWith(`${home}/`)) safe = `~/${safe.slice(home.length + 1)}`;
-    if (/(^|[/\\])(?:\.env|credentials?|secrets?|tokens?|auth)(?:[/\\.]|$)/i.test(safe))
-      safe = safe.replace(/[^/\\]+$/u, "[redacted]");
+    safe = safe.replace(
+      /(^|[/\\])(?:\.env(?:\.[^/\\]*)?|credentials?|secrets?|tokens?|auth)(?:[/\\].*)?$/i,
+      (_match, separator: string) => `${separator}[redacted]`,
+    );
     if (!targets.includes(safe)) targets.push(safe);
     if (targets.length === 4) break;
   }
@@ -86,28 +88,125 @@ async function observeTools(): Promise<void> {
     let sequence = 0;
     const calls = new Map<
       string | number,
-      { name: string; start: number; callId: string; target?: string }
+      {
+        name: string;
+        start: number;
+        callId: string;
+        target?: string;
+        jsonRpcId: string | number;
+        timer: ReturnType<typeof setTimeout>;
+      }
     >();
+    const recordUnknown = (
+      call: {
+        name: string;
+        callId: string;
+        target?: string;
+        jsonRpcId: string | number;
+      },
+      errorCode: string,
+      phase: "rejected" | "completed" = "completed",
+    ): void => {
+      record({
+        schemaVersion: 1,
+        timestamp: new Date().toISOString(),
+        source: "mcp",
+        generation,
+        callId: call.callId,
+        jsonRpcId: call.jsonRpcId,
+        tool: call.name,
+        phase,
+        outcome: phase === "rejected" ? "rejected" : "interrupted_unknown",
+        errorCode,
+        deliveryEvidence: "none",
+        ...(call.target ? { target: call.target } : {}),
+      });
+    };
+    let droppedEvents = 0;
+    const record = (event: Omit<ActivityEvent, "seq">): void => {
+      if (droppedEvents > 0) {
+        const loss: ActivityEvent = {
+          schemaVersion: 1,
+          timestamp: new Date().toISOString(),
+          source: "mcp",
+          generation,
+          seq: ++sequence,
+          phase: "delivery",
+          outcome: "delivery_unknown",
+          errorCode: "activity_events_dropped",
+          progressCount: droppedEvents,
+          deliveryEvidence: "unobserved",
+        };
+        if (appendActivity(loss)) droppedEvents = 0;
+      }
+      if (!appendActivity({ ...event, seq: ++sequence })) droppedEvents += 1;
+    };
+    const recordDeliveryUnknown = (call: {
+      name: string;
+      callId: string;
+      jsonRpcId: string | number;
+      target?: string;
+    }): void => {
+      record({
+        schemaVersion: 1,
+        timestamp: new Date().toISOString(),
+        source: "mcp",
+        generation,
+        callId: call.callId,
+        jsonRpcId: call.jsonRpcId,
+        tool: call.name,
+        phase: "delivery",
+        outcome: "delivery_unknown",
+        errorCode: "transport_send_failed",
+        deliveryEvidence: "unobserved",
+        ...(call.target ? { target: call.target } : {}),
+      });
+    };
     const receive = transport.onmessage;
     const send = transport.send.bind(transport);
     transport.onmessage = (message, extra) => {
       if ("id" in message && "method" in message && message.method === "tools/call") {
-        const name = message.params?.name;
-        if (typeof name === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(name) && calls.size < 1024) {
+        const requestedName = message.params?.name;
+        if (typeof requestedName === "string" && requestedName.length > 0) {
+          const name = printableToolName(requestedName);
           const callId = randomUUID();
           const target = safeTarget(message.params?.arguments);
-          calls.set(message.id, {
+          const call = {
             name,
-            start: performance.now(),
             callId,
+            jsonRpcId: message.id,
             ...(target ? { target } : {}),
-          });
-          const event: ActivityEvent = {
+          };
+          const previous = calls.get(message.id);
+          if (previous) {
+            clearTimeout(previous.timer);
+            calls.delete(message.id);
+            recordUnknown(previous, "duplicate_request_id", "rejected");
+            recordUnknown(call, "duplicate_request_id", "rejected");
+          } else if (calls.size >= 1024) {
+            recordUnknown(call, "pending_capacity", "rejected");
+          } else {
+            const timer = setTimeout(
+              () => {
+                const pending = calls.get(message.id);
+                if (pending?.callId !== callId) return;
+                calls.delete(message.id);
+                recordUnknown(pending, "pending_timeout");
+              },
+              15 * 60 * 1000,
+            );
+            timer.unref();
+            calls.set(message.id, {
+              ...call,
+              start: performance.now(),
+              timer,
+            });
+          }
+          const event: Omit<ActivityEvent, "seq"> = {
             schemaVersion: 1,
             timestamp: new Date().toISOString(),
             source: "mcp",
             generation,
-            seq: ++sequence,
             callId,
             jsonRpcId: message.id,
             tool: name,
@@ -116,24 +215,28 @@ async function observeTools(): Promise<void> {
             deliveryEvidence: "none",
             ...(target ? { target } : {}),
           };
-          appendActivity(event);
+          record(event);
         }
       }
       receive?.(message, extra);
     };
     transport.send = (message, options) => {
+      let completedCall:
+        | { name: string; callId: string; jsonRpcId: string | number; target?: string }
+        | undefined;
       if ("id" in message && message.id !== undefined && !("method" in message)) {
         const call = calls.get(message.id);
         if (call) {
+          completedCall = call;
+          clearTimeout(call.timer);
           calls.delete(message.id);
           const ok = "result" in message && !message.result.isError;
           const elapsed = Math.round(performance.now() - call.start);
-          appendActivity({
+          record({
             schemaVersion: 1,
             timestamp: new Date().toISOString(),
             source: "mcp",
             generation,
-            seq: ++sequence,
             callId: call.callId,
             jsonRpcId: message.id,
             tool: call.name,
@@ -148,7 +251,15 @@ async function observeTools(): Promise<void> {
           );
         }
       }
-      return send(message, options);
+      try {
+        return send(message, options).catch((error: unknown) => {
+          if (completedCall) recordDeliveryUnknown(completedCall);
+          throw error;
+        });
+      } catch (error) {
+        if (completedCall) recordDeliveryUnknown(completedCall);
+        throw error;
+      }
     };
     return connect(transport);
   };

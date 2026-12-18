@@ -7,8 +7,8 @@ import { guide, paint, symbols, toneForSymbol, type Tone } from "./theme.js";
  * How the renderer is allowed to decorate its output.
  *
  * - `pretty` is an interactive terminal: symbols, guides, and spinners.
- * - `plain` is a pipe or a workspace sink: the same messages, no glyphs, so
- *   scripted output and the workspace stay stable.
+ * - `plain` is a pipe or a CLI sink: the same messages, no glyphs, so
+ *   scripted output and the CLI stay stable.
  * - `raw` is machine output (`status --json`): only the payload, ever.
  */
 export type UiMode = "pretty" | "plain" | "raw";
@@ -16,8 +16,7 @@ export type UiMode = "pretty" | "plain" | "raw";
 export type UiOptions = {
   mode?: UiMode;
   verbose?: boolean;
-  /** A workspace owns the terminal and receives chunks instead of stdout. */
-  sink?: (chunk: string) => void;
+  /** A CLI owns the terminal and receives chunks instead of stdout. */
 };
 
 export type ToolSummary = {
@@ -137,7 +136,6 @@ async function prompted<T>(prompt: Promise<T>): Promise<T | null> {
 export class Ui {
   readonly mode: UiMode;
   readonly verbose: boolean;
-  readonly #sink: ((chunk: string) => void) | null;
   #queue: Promise<void> = Promise.resolve();
   #spinner: ReturnType<typeof clack.spinner> | null = null;
   #spinnerLabel: string | null = null;
@@ -149,7 +147,6 @@ export class Ui {
     // 部分伪终端未设置窗口大小，Clack 在零列时会逐字换行。
     if (this.mode === "pretty" && process.stdout.columns === 0) process.stdout.columns = 80;
     this.verbose = options.verbose ?? false;
-    this.#sink = options.sink ?? null;
     installTerminalGuards();
   }
 
@@ -325,8 +322,7 @@ export class Ui {
     const command = report.command ? ` ${paint(`\`${report.command}\``, "accent")}` : "";
     // Diagnostics go to stderr so a pipe can keep stdout machine-readable.
     const emit = (chunk: string): void => {
-      if (this.#sink) this.#sink(chunk);
-      else process.stderr.write(chunk);
+      process.stderr.write(chunk);
     };
     if (this.mode !== "pretty") {
       emit(
@@ -474,10 +470,6 @@ export class Ui {
   }
 
   #emit(chunk: string): void {
-    if (this.#sink) {
-      this.#sink(chunk);
-      return;
-    }
     // A closed terminal is not a failure: the user closed the window or the
     // reader went away. Rendering stops instead of throwing from a write.
     if (this.#gone) return;
@@ -565,7 +557,7 @@ export function ui(): Ui {
   return instance;
 }
 
-/** Replace the renderer (the workspace and tests install their own). */
+/** Replace the renderer (the CLI and tests install their own). */
 export function setUi(next: Ui | null): void {
   instance = next;
 }

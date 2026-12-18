@@ -148,13 +148,13 @@ async function currentSnapshot(): Promise<Snapshot> {
   if (!command) throw new Error("Cannot safely parse the installed RDC service command.");
   const state = runtimeState();
   const executable = receipt.serviceExecutable ?? unitExecutable(command);
-  const health = existsSync(healthUrlPath) ? readFileSync(healthUrlPath) : null;
+  const health = existsSync(healthUrlPath()) ? readFileSync(healthUrlPath()) : null;
   if (state.running && !processMatches(state.pid, executable))
     throw new Error("The running process does not match the installed RDC service executable.");
   if (state.running && !(await isReady(health)))
     throw new Error("The running RDC service is not ready; refusing to replace it.");
   return {
-    receipt: readFileSync(statePath),
+    receipt: readFileSync(statePath()),
     unit,
     health,
     autostart: autostart(),
@@ -185,11 +185,14 @@ function saveRecovery(snapshot: Snapshot, destination: string): void {
 }
 
 function stageCurrentCli(old: Snapshot, stage: string): { unit: Buffer; receipt: Buffer } {
-  mkdirSync(join(stage, "home", ".rdc"), { recursive: true, mode: 0o700 });
+  mkdirSync(join(stage, "home", ".local", "state", "rdc"), { recursive: true, mode: 0o700 });
   mkdirSync(join(stage, "home", ".config", "systemd", "user"), { recursive: true, mode: 0o700 });
   const stageHome = join(stage, "home");
-  if (existsSync(authPath)) cpSync(authPath, join(stageHome, ".rdc", "auth.json"));
-  writeFileSync(join(stageHome, ".rdc", "installation.json"), old.receipt, { mode: 0o600 });
+  if (existsSync(authPath()))
+    cpSync(authPath(), join(stageHome, ".local", "state", "rdc", "auth.json"));
+  writeFileSync(join(stageHome, ".local", "state", "rdc", "installation.json"), old.receipt, {
+    mode: 0o600,
+  });
   const oldReceipt = JSON.parse(old.receipt.toString("utf8")) as Record<string, unknown>;
   const profileDir = join(configHome, "tunnel-client");
   const profile = APP_SCHEMA.profileName.safeParse(oldReceipt.profile).data;
@@ -205,7 +208,7 @@ function stageCurrentCli(old: Snapshot, stage: string): { unit: Buffer; receipt:
     HOME: stageHome,
     XDG_CONFIG_HOME: join(stageHome, ".config"),
     XDG_DATA_HOME: join(stageHome, ".local", "share"),
-    RDC_HOME: join(stageHome, ".rdc"),
+    XDG_STATE_HOME: join(stageHome, ".local", "state"),
     RDC_SETUP_STAGED: "1",
     ...(typeof client?.path === "string" ? { RDC_TUNNEL_CLIENT: client.path } : {}),
   };
@@ -225,7 +228,7 @@ function stageCurrentCli(old: Snapshot, stage: string): { unit: Buffer; receipt:
       `Could not stage the new RDC service configuration (setup exit ${setup.code}: ${setup.stderr.trim()}).`,
     );
   const nextUnit = join(stageHome, ".config", "systemd", "user", unitName);
-  const nextReceipt = join(stageHome, ".rdc", "installation.json");
+  const nextReceipt = join(stageHome, ".local", "state", "rdc", "installation.json");
   if (!existsSync(nextUnit) || !existsSync(nextReceipt))
     throw new Error("Staging did not produce a service and receipt.");
   return { unit: readFileSync(nextUnit), receipt: readFileSync(nextReceipt) };
@@ -237,7 +240,7 @@ async function waitForNewService(previousHealth: Buffer | null): Promise<void> {
   while (Date.now() < deadline) {
     const state = runtimeState();
     const runningVersion = serviceVersion();
-    const health = existsSync(healthUrlPath) ? readFileSync(healthUrlPath) : null;
+    const health = existsSync(healthUrlPath()) ? readFileSync(healthUrlPath()) : null;
     if (
       state.running &&
       runningVersion === version &&
@@ -277,7 +280,7 @@ async function restore(snapshot: Snapshot, reason: string, operation = "Upgrade"
     {
       label: "restore installation receipt",
       run: async (): Promise<boolean> => {
-        writeAtomic(statePath, snapshot.receipt);
+        writeAtomic(statePath(), snapshot.receipt);
         return true;
       },
     },
@@ -304,7 +307,7 @@ async function restore(snapshot: Snapshot, reason: string, operation = "Upgrade"
       while (Date.now() < deadline) {
         const state = runtimeState();
         const exec = parseExecStart(snapshot.unit.toString("utf8"));
-        const currentHealth = existsSync(healthUrlPath) ? readFileSync(healthUrlPath) : null;
+        const currentHealth = existsSync(healthUrlPath()) ? readFileSync(healthUrlPath()) : null;
         if (
           state.running &&
           exec &&
@@ -350,7 +353,7 @@ export async function upgrade(): Promise<number> {
     requireSuccess(["daemon-reload"], systemctl("daemon-reload"));
     requireSuccess(["restart", unitName], systemctl("restart", unitName));
     await waitForNewService(old.health);
-    writeAtomic(statePath, staged.receipt);
+    writeAtomic(statePath(), staged.receipt);
     writeFileSync(join(pendingBackup, "committed"), `${version}\n`, { mode: 0o600 });
     const priorBackup = join(dataRoot(), `upgrade-backup-prior-${process.pid}`);
     if (existsSync(backupRoot)) renameSync(backupRoot, priorBackup);
@@ -404,7 +407,7 @@ export async function rollback(): Promise<number> {
     requireSuccess(["stop", unitName], systemctl("stop", unitName));
     writeAtomic(unitPath, previous.unit);
     requireSuccess(["daemon-reload"], systemctl("daemon-reload"));
-    writeAtomic(statePath, previous.receipt);
+    writeAtomic(statePath(), previous.receipt);
     requireSuccess(
       [previous.autostart ? "enable" : "disable", unitName],
       systemctl(previous.autostart ? "enable" : "disable", unitName),
@@ -420,7 +423,7 @@ export async function rollback(): Promise<number> {
       while (Date.now() < deadline) {
         const runtime = runtimeState();
         const exec = parseExecStart(previous.unit.toString("utf8"));
-        const health = existsSync(healthUrlPath) ? readFileSync(healthUrlPath) : null;
+        const health = existsSync(healthUrlPath()) ? readFileSync(healthUrlPath()) : null;
         if (
           runtime.running &&
           exec &&

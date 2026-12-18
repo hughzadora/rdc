@@ -50,7 +50,7 @@ case "$2" in
   is-enabled) printf 'disabled\\n'; exit 1 ;;
   show) printf 'loaded\\n'; exit 0 ;;
   is-active) printf 'inactive\\n'; exit 0 ;;
-  start|restart) printf 'http://127.0.0.1:${port}\\n' > "$HOME/.mcp-cli/health-url"; exit 0 ;;
+  start|restart) printf 'http://127.0.0.1:${port}\\n' > "$HOME/.local/state/rdc/health-url"; exit 0 ;;
   *) exit 0 ;;
 esac
 `,
@@ -148,9 +148,9 @@ describe("CLI contract", () => {
       '#!/bin/sh\nif [ "$2" = "is-enabled" ]; then exit 1; fi\nif [ "$2" = "is-active" ]; then printf "active\\n"; fi\nprintf "diagnostic\\n"\nprintf "warning\\n" >&2\nexit 0\n',
       { mode: 0o700 },
     );
-    mkdirSync(join(dir, ".mcp-cli"));
+    mkdirSync(join(dir, ".local", "state", "rdc"), { recursive: true });
     writeFileSync(
-      join(dir, ".mcp-cli", "installation.json"),
+      join(dir, ".local", "state", "rdc", "installation.json"),
       JSON.stringify({
         product: "rdc",
         version: "0.2.5",
@@ -194,9 +194,9 @@ describe("CLI contract", () => {
     const tools = join(dir, "tools");
     mkdirSync(tools);
     writeFileSync(join(tools, "systemctl"), "#!/bin/sh\nexit 1\n", { mode: 0o700 });
-    mkdirSync(join(dir, ".mcp-cli"));
+    mkdirSync(join(dir, ".local", "state", "rdc"), { recursive: true });
     writeFileSync(
-      join(dir, ".mcp-cli", "installation.json"),
+      join(dir, ".local", "state", "rdc", "installation.json"),
       JSON.stringify({ product: "rdc", version: "0.3.0", profile: "profile" }),
     );
     try {
@@ -226,7 +226,7 @@ describe("CLI contract", () => {
       '#!/bin/sh\nprintf "%s\\n" "$2" >> "$RDC_TEST_SYSTEMCTL_CALLS"\nif [ "$2" = "is-enabled" ]; then printf "disabled\\n"; exit 1; fi\nprintf "active\\n"\nexit 0\n',
       { mode: 0o700 },
     );
-    mkdirSync(join(dir, ".mcp-cli"));
+    mkdirSync(join(dir, ".local", "state", "rdc"), { recursive: true });
     const server = createServer((request, response) => {
       if (request.url === "/readyz") response.writeHead(200).end("ready");
       else if (request.url === "/health/control-plane")
@@ -245,9 +245,12 @@ describe("CLI contract", () => {
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("Health server did not bind TCP.");
-    writeFileSync(join(dir, ".mcp-cli", "health-url"), `http://127.0.0.1:${address.port}\n`);
     writeFileSync(
-      join(dir, ".mcp-cli", "installation.json"),
+      join(dir, ".local", "state", "rdc", "health-url"),
+      `http://127.0.0.1:${address.port}\n`,
+    );
+    writeFileSync(
+      join(dir, ".local", "state", "rdc", "installation.json"),
       JSON.stringify({
         product: "rdc",
         version: "0.2.5",
@@ -304,21 +307,21 @@ describe("CLI contract", () => {
     mkdirSync(tools);
     writeFileSync(
       join(tools, "tunnel-client"),
-      '#!/bin/sh\n[ "$1" = "--version" ] && exit 0\n[ "$1" = "doctor" ] || exit 9\nprintf "%s\\n" "$@" > "$RDC_TEST_ARGS_FILE"\n[ "$CONTROL_PLANE_API_KEY" = synthetic-key ]\n',
+      '#!/bin/sh\n[ "$1" = "--version" ] && exit 0\n[ "$1" = "doctor" ] || exit 9\nprintf "%s\\n" "$@" > "$RDC_TEST_ARGS_FILE"\n[ "$CONTROL_PLANE_API_KEY" = synthetic-key ] || exit 8\nfor arg do [ "$arg" = "--json" ] && printf \'{"result":"PASS","checks":[]}\\n\'; done\n',
       { mode: 0o700 },
     );
-    mkdirSync(join(dir, ".mcp-cli"), { mode: 0o700 });
+    mkdirSync(join(dir, ".local", "state", "rdc"), { recursive: true, mode: 0o700 });
     writeFileSync(
-      join(dir, ".mcp-cli", "installation.json"),
+      join(dir, ".local", "state", "rdc", "installation.json"),
       JSON.stringify({ product: "rdc", version: "0.3.0", profile: "reused" }),
     );
     writeFileSync(
-      join(dir, ".mcp-cli", "auth.json"),
+      join(dir, ".local", "state", "rdc", "auth.json"),
       JSON.stringify({ version: 1, controlPlaneApiKey: "synthetic-key" }),
       { mode: 0o600 },
     );
     try {
-      const result = spawnSync(process.execPath, [cli, "doctor"], {
+      const result = spawnSync(process.execPath, [cli, "doctor", "--json"], {
         encoding: "utf8",
         env: {
           ...process.env,
@@ -333,6 +336,13 @@ describe("CLI contract", () => {
       expect(args.slice(0, 4)).toEqual(["doctor", "--profile", "reused", "--mcp.command"]);
       expect(args[4]).toContain("mcp-guard.js");
       expect(args[4]).toContain("--no-onboarding");
+      expect(args.at(-1)).toBe("--json");
+      const report = JSON.parse(result.stdout) as {
+        tunnel: { result: string };
+        healthEndpoints: Record<string, { status: string }>;
+      };
+      expect(report.tunnel.result).toBe("PASS");
+      expect(report.healthEndpoints["/health/queue"]?.status).toBe("not-initialized");
       expect(result.stdout + result.stderr).not.toContain("synthetic-key");
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -376,7 +386,7 @@ esac
       const log = (count: string) =>
         spawnSync(process.execPath, [cli, "logs", "--lines", count], {
           encoding: "utf8",
-          env: { ...env, HOME: dir, RDC_HOME: join(dir, ".mcp-cli") },
+          env: { ...env, HOME: dir, RDC_HOME: join(dir, ".local", "state", "rdc") },
           cwd: dir,
         });
       expect(log("0").status).toBe(0);
@@ -497,7 +507,7 @@ setInterval(() => {}, 1000);
       });
       expect(login.status).toBe(0);
       expect(login.stdout + login.stderr).not.toContain("synthetic-env-key");
-      expect(readFileSync(join(dir, ".mcp-cli", "auth.json"), "utf8")).toContain(
+      expect(readFileSync(join(dir, ".local", "state", "rdc", "auth.json"), "utf8")).toContain(
         "synthetic-env-key",
       );
       const replace = spawnSync(process.execPath, [cli, "auth", "login", "--yes"], {
@@ -507,7 +517,7 @@ setInterval(() => {}, 1000);
       });
       expect(replace.status).toBe(0);
       expect(replace.stdout + replace.stderr).not.toContain("synthetic-rotated-key");
-      expect(readFileSync(join(dir, ".mcp-cli", "auth.json"), "utf8")).toContain(
+      expect(readFileSync(join(dir, ".local", "state", "rdc", "auth.json"), "utf8")).toContain(
         "synthetic-rotated-key",
       );
     } finally {
@@ -532,7 +542,7 @@ setInterval(() => {}, 1000);
         env,
       });
       expect(rejected.status).toBe(2);
-      expect(readFileSync(join(dir, ".mcp-cli", "auth.json"), "utf8")).toContain(
+      expect(readFileSync(join(dir, ".local", "state", "rdc", "auth.json"), "utf8")).toContain(
         "rdc-first-test-key",
       );
       const replace = spawnSync(process.execPath, [cli, "auth", "login", "--yes"], {
@@ -540,7 +550,7 @@ setInterval(() => {}, 1000);
         env: { ...env, RDC_API_KEY: "rdc-second-test-key" },
       });
       expect(replace.status).toBe(0);
-      expect(readFileSync(join(dir, ".mcp-cli", "auth.json"), "utf8")).toContain(
+      expect(readFileSync(join(dir, ".local", "state", "rdc", "auth.json"), "utf8")).toContain(
         "rdc-second-test-key",
       );
     } finally {
@@ -628,7 +638,7 @@ setInterval(() => {}, 1000);
       expect(unit).toContain(`RDC_TUNNEL_CLIENT="${tunnel}"`);
       expect(unit).toContain(`RDC_SERVICE_VERSION="${version}"`);
       const receipt = JSON.parse(
-        readFileSync(join(dir, ".mcp-cli", "installation.json"), "utf8"),
+        readFileSync(join(dir, ".local", "state", "rdc", "installation.json"), "utf8"),
       ) as {
         autostart: boolean;
         tunnelClient: { path: string };
@@ -641,7 +651,7 @@ setInterval(() => {}, 1000);
       expect(existsSync(join(dir, ".config", "systemd", "user", "remote-commander.service"))).toBe(
         false,
       );
-      expect(existsSync(join(dir, ".mcp-cli", "auth.json"))).toBe(false);
+      expect(existsSync(join(dir, ".local", "state", "rdc", "auth.json"))).toBe(false);
     } finally {
       server.close();
       rmSync(dir, { recursive: true, force: true });
@@ -670,7 +680,7 @@ setInterval(() => {}, 1000);
       expect(existsSync(join(dir, ".config", "systemd", "user", "remote-commander.service"))).toBe(
         true,
       );
-      expect(existsSync(join(dir, ".mcp-cli", "installation.json"))).toBe(true);
+      expect(existsSync(join(dir, ".local", "state", "rdc", "installation.json"))).toBe(true);
       const invoked = readFileSync(calls, "utf8");
       expect(invoked).toContain("show");
       expect(invoked).not.toContain("daemon-reload");
@@ -707,7 +717,7 @@ setInterval(() => {}, 1000);
       expect(init).toContain("--profile created");
       expect(init).toContain("--tunnel-id tunnel_acceptance");
       const receipt = JSON.parse(
-        readFileSync(join(dir, ".mcp-cli", "installation.json"), "utf8"),
+        readFileSync(join(dir, ".local", "state", "rdc", "installation.json"), "utf8"),
       ) as {
         profile: string;
         ownedProfiles: string[];

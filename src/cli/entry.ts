@@ -72,6 +72,7 @@ export async function runCli(args: string[], options: RunOptions = {}): Promise<
             return value;
           })
           .option("--tool <name>", "Filter by MCP tool name")
+          .option("--call-id <id>", "Filter by local activity call ID")
           .option("--json", "Write NDJSON")
           .option("--details", "Include safe target summaries");
         break;

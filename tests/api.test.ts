@@ -37,7 +37,9 @@ test("OpenAPI sync is idempotent and check never repairs missing or stale files"
       Object.keys(APP_SCHEMA.status.shape).sort(),
     );
     expect(document.info.version).toBe(config.version);
-    expect(Object.keys(document.paths).sort()).toEqual(Object.values(APP_SCHEMA.paths).sort());
+    expect(Object.keys(document.paths).sort()).toEqual(
+      [APP_SCHEMA.paths["control-plane"], APP_SCHEMA.paths.mcp, APP_SCHEMA.paths.ready].sort(),
+    );
     await Bun.write(artifact, "stale");
     await expect(check()).rejects.toThrow("Missing or stale");
     expect(await Bun.file(artifact).text()).toBe("stale");

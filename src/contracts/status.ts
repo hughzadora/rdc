@@ -16,14 +16,14 @@ const StatusSchema = z.object({
   mcpDiscovery: z.string(),
   discoveredTools: z.array(z.string()),
   /**
-   * Completed tool calls RDC observed on its own MCP channel, read from the
-   * private session log. A stdio channel skips the startup `tools/list` probe,
-   * so `discoveredTools` can stay empty while these calls succeed.
+   * Completed tool calls in the bounded private activity window. This count is
+   * retained evidence, not a lifetime total. A stdio channel skips the startup
+   * `tools/list` probe, so `discoveredTools` can stay empty while calls succeed.
    */
   observedToolCalls: z
     .object({
       names: z.array(z.string()),
-      total: z.number().int().nonnegative(),
+      retainedCount: z.number().int().nonnegative(),
       last: z
         .object({
           name: z.string(),
@@ -45,9 +45,13 @@ export const APP_SCHEMA = {
     artifact: "docs/openapi.json",
   },
   paths: {
+    health: "/healthz",
+    ready: "/readyz",
     "control-plane": "/health/control-plane",
     mcp: "/health/mcp",
-    ready: "/readyz",
+    "response-delivery": "/health/response-delivery",
+    dispatcher: "/health/dispatcher",
+    queue: "/health/queue",
   },
   status: StatusSchema.meta({ id: "Status", description: "rdc status --json" }),
   profileName: z

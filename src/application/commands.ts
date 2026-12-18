@@ -11,7 +11,7 @@ import { APP_SCHEMA, type Status } from "../contracts/status.js";
 import { readAuth, removeAuth, writeAuth } from "../storage/auth.js";
 type ToolCallEvidence = {
   names: string[];
-  total: number;
+  retainedCount: number;
   last: { name: string; ok: boolean; elapsedMs: number; at: string } | null;
 };
 import { compensate } from "./compensation.js";
@@ -61,6 +61,7 @@ export type CommandOptions = {
   level?: string;
   source?: string;
   tool?: string;
+  callId?: string;
   details?: boolean;
 };
 export type CommandDefinition = {
@@ -88,7 +89,7 @@ const nonInteractiveContext = new AsyncLocalStorage<boolean>();
  * Everything the CLI prints goes through the renderer.
  *
  * `stderr` stays separate because it carries upstream diagnostics and prompts;
- * the renderer owns `stdout`. A workspace sink still receives every chunk, so
+ * the renderer owns `stdout`. A prompt sink still receives every chunk, so
  * the interactive view keeps working.
  */
 function writeOutput(chunk: string, stream: NodeJS.WriteStream = process.stdout): void {
@@ -103,7 +104,7 @@ function currentSignal(): AbortSignal | undefined {
 }
 
 /**
- * The interactive workspace owns the terminal input; a plain CLI invocation
+ * The interactive prompt owns the terminal input; a plain CLI invocation
  * must leave stdin paused so the process can exit after a prompt.
  */
 function hostOwnsTerminalInput(): boolean {
@@ -113,7 +114,7 @@ function hostOwnsTerminalInput(): boolean {
 /**
  * A shell invocation without a terminal is non-interactive: it must carry its
  * answers as options and read credentials from the environment. A terminal, or
- * the optional workspace, may still answer a prompt.
+ * the optional prompt, may still answer a prompt.
  */
 function nonInteractive(): boolean {
   return (
@@ -224,13 +225,13 @@ function requireTarget(): void {
  *
  * The prompt is fail-closed: a cancellation never resolves with the partial
  * input, and the terminal keeps the mode and flow state it had before the
- * prompt, so the workspace input still works afterwards.
+ * prompt, so the prompt input still works afterwards.
  */
 async function readHidden(prompt: string): Promise<string> {
   if (!process.stdin.isTTY)
     throw new Error("Set RDC_API_KEY in the environment before non-interactive login.");
   // Capture ownership now: the abort listener runs in the aborting caller's
-  // async context, where the workspace's terminal flag is not visible.
+  // async context, where the prompt's terminal flag is not visible.
   const ownsTerminal = hostOwnsTerminalInput();
   process.stderr.write(prompt);
   const wasRaw = process.stdin.isRaw === true;
@@ -296,17 +297,20 @@ async function login(options: CommandOptions = {}): Promise<number> {
   const value = provided ?? (await readHidden("Tunnel runtime API key: "));
   throwIfAborted();
   if (!value.trim()) throw new Error("Tunnel runtime API key cannot be empty.");
-  if (readAuth(authPath) && !(await confirm("Replace the saved Tunnel runtime API key?", options)))
+  if (
+    readAuth(authPath()) &&
+    !(await confirm("Replace the saved Tunnel runtime API key?", options))
+  )
     return 0;
-  writeAuth(authPath, value);
+  writeAuth(authPath(), value);
   if (standalonePretty()) ui().log("运行时密钥已保存（权限 0600）", { tone: "success" });
-  else writeOutput(`Saved Tunnel runtime API key to ${authPath} (0600).\n`);
+  else writeOutput(`Saved Tunnel runtime API key to ${authPath()} (0600).\n`);
   return 0;
 }
 
 async function healthComponent(name: "control-plane" | "mcp") {
   try {
-    const base = (await Bun.file(healthUrlPath).text()).trim();
+    const base = (await Bun.file(healthUrlPath()).text()).trim();
     const url = new URL(base);
     if (url.protocol !== "http:" || !["127.0.0.1", "[::1]", "::1"].includes(url.hostname))
       return null;
@@ -328,7 +332,7 @@ async function healthComponent(name: "control-plane" | "mcp") {
  */
 async function probeReady(previousUrl?: string): Promise<boolean> {
   try {
-    const currentUrl = (await Bun.file(healthUrlPath).text()).trim();
+    const currentUrl = (await Bun.file(healthUrlPath()).text()).trim();
     if (previousUrl !== undefined && currentUrl === previousUrl.trim()) return false;
     const url = new URL(currentUrl);
     if (url.protocol !== "http:" || !["127.0.0.1", "[::1]", "::1"].includes(url.hostname))
@@ -366,7 +370,7 @@ function toolCallEvidence(events: ActivityEvent[]): ToolCallEvidence | null {
   const latest = calls.at(-1)!;
   return {
     names: [...new Set([...calls].reverse().map((event) => event.tool as string))].slice(0, 12),
-    total: calls.length,
+    retainedCount: calls.length,
     last: {
       name: latest.tool!,
       ok: latest.outcome === "local_succeeded",
@@ -566,7 +570,7 @@ function pollState(result: Status, plain: boolean): string {
 function observedCallsSummary(calls: ToolCallEvidence | null): string {
   if (!calls?.last) return "Calls: none recorded yet";
   const { name, ok, elapsedMs, at } = calls.last;
-  const more = calls.total > 1 ? ` of ${calls.total}` : "";
+  const more = calls.retainedCount > 1 ? ` among ${calls.retainedCount} retained events` : "";
   return `Calls: last ${name} ${ok ? "ok" : "failed"} ${elapsedMs}ms at ${at}${more}`;
 }
 
@@ -575,8 +579,8 @@ function observedCallsText(calls: ToolCallEvidence | null): string {
   if (!calls?.last) return "尚无记录";
   const { name, ok, elapsedMs, at } = calls.last;
   const outcome = ok ? "成功" : "失败";
-  const total = calls.total > 1 ? `  累计 ${calls.total} 次` : "";
-  return `最近 ${toolTitle(name)} (${name}) ${outcome} ${formatDuration(elapsedMs)} · ${at}${total}`;
+  const count = calls.retainedCount > 1 ? `  最近记录 ${calls.retainedCount} 条` : "";
+  return `最近 ${toolTitle(name)} (${name}) ${outcome} ${formatDuration(elapsedMs)} · ${at}${count}`;
 }
 
 /**
@@ -597,30 +601,79 @@ function tunnelClient(): TunnelClient | null {
   return { source: resolution.source, path: resolution.path };
 }
 
-async function doctor(): Promise<number> {
+type HealthProbe = {
+  status: "observed" | "unsupported" | "unavailable" | "not-initialized";
+  httpStatus: number | null;
+};
+
+async function localHealthReport(): Promise<Record<string, HealthProbe>> {
+  const paths = Object.values(APP_SCHEMA.paths);
+  let base: URL;
+  try {
+    base = new URL((await Bun.file(healthUrlPath()).text()).trim());
+    if (base.protocol !== "http:" || !["127.0.0.1", "[::1]", "::1"].includes(base.hostname))
+      throw new Error("invalid loopback health URL");
+  } catch {
+    return Object.fromEntries(
+      paths.map((path) => [path, { status: "not-initialized", httpStatus: null }]),
+    );
+  }
+  const results = await Promise.all(
+    paths.map(async (path): Promise<[string, HealthProbe]> => {
+      try {
+        const response = await fetch(new URL(path, base), {
+          redirect: "error",
+          signal: AbortSignal.timeout(800),
+        });
+        return [
+          path,
+          {
+            status:
+              response.status === 404 ? "unsupported" : response.ok ? "observed" : "unavailable",
+            httpStatus: response.status,
+          },
+        ];
+      } catch {
+        return [path, { status: "unavailable", httpStatus: null }];
+      }
+    }),
+  );
+  return Object.fromEntries(results);
+}
+
+async function doctor(options: CommandOptions = {}): Promise<number> {
   requireTarget();
   const record = readInstallation();
-  const key = readAuth(authPath);
+  const key = readAuth(authPath());
   const client = tunnelClient();
   if (!client) throw new Error("Official tunnel-client is unavailable.");
   const checked = await execute(client.path, ["--version"], process.env, false);
   if (checked.code !== 0) throw new Error("Official tunnel-client is unavailable.");
-  if (!record || !key) {
-    if (standalonePretty())
-      ui().log("Tunnel 客户端可用。运行 rdc setup 完成配置。", { tone: "warning" });
-    else writeOutput("Tunnel client is available; RDC is not yet configured.\n");
-    return 0;
-  }
-  return (
-    await execute(
+  let tunnelResult: RunResult = { code: 0, stdout: "" };
+  if (record && key) {
+    const doctorArgs = ["doctor", "--profile", record.profile, "--mcp.command", mcpServerCommand()];
+    if (options.json) doctorArgs.push("--json");
+    tunnelResult = await execute(
       client.path,
-      ["doctor", "--profile", record.profile, "--mcp.command", mcpServerCommand()],
-      {
-        ...process.env,
-        CONTROL_PLANE_API_KEY: key,
-      },
-    )
-  ).code;
+      doctorArgs,
+      { ...process.env, CONTROL_PLANE_API_KEY: key },
+      options.json !== true,
+    );
+  }
+  const endpoints = await localHealthReport();
+  if (options.json) {
+    let tunnel: unknown = null;
+    try {
+      tunnel = tunnelResult.stdout ? JSON.parse(tunnelResult.stdout) : null;
+    } catch {
+      tunnel = { parseError: true };
+    }
+    writeOutput(`${JSON.stringify({ tunnel, healthEndpoints: endpoints }, null, 2)}\n`);
+  } else {
+    if (!record || !key) writeOutput("Tunnel client is available; RDC is not yet configured.\n");
+    writeOutput(`RDC local health endpoints: ${JSON.stringify(endpoints)}\n`);
+  }
+  return tunnelResult.code;
 }
 
 function removeUnchangedProfile(
@@ -675,13 +728,13 @@ async function ensureTunnelClient(): Promise<TunnelClient> {
 
 async function setup(options: CommandOptions = {}): Promise<number> {
   requireTarget();
-  if (!readAuth(authPath)) {
+  if (!readAuth(authPath())) {
     const key =
       process.env.RDC_API_KEY ??
       (nonInteractive() ? undefined : await readHidden("Tunnel runtime API key: "));
     if (!key) throw new Error("Set RDC_API_KEY in the environment before non-interactive setup.");
     throwIfAborted();
-    writeAuth(authPath, key);
+    writeAuth(authPath(), key);
     writeOutput("Saved Tunnel runtime API key.\n");
   }
   const banner = standalonePretty();
@@ -759,7 +812,7 @@ async function setup(options: CommandOptions = {}): Promise<number> {
       ["doctor", "--profile", profile, "--mcp.command", mcpServerCommand()],
       {
         ...process.env,
-        CONTROL_PLANE_API_KEY: readAuth(authPath) ?? "",
+        CONTROL_PLANE_API_KEY: readAuth(authPath()) ?? "",
       },
     );
   } catch (error) {
@@ -812,8 +865,8 @@ async function setup(options: CommandOptions = {}): Promise<number> {
     } catch (error) {
       if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
     }
-    previousReceipt = existsSync(statePath) ? readFileSync(statePath) : null;
-    previousHealthUrl = existsSync(healthUrlPath) ? readFileSync(healthUrlPath) : null;
+    previousReceipt = existsSync(statePath()) ? readFileSync(statePath()) : null;
+    previousHealthUrl = existsSync(healthUrlPath()) ? readFileSync(healthUrlPath()) : null;
     previousAutostart = prior ? await autostartState() : "disabled";
     if (previousAutostart === "unknown")
       throw new Error(
@@ -840,7 +893,7 @@ async function setup(options: CommandOptions = {}): Promise<number> {
       if ((await platformService.reload(15_000)) !== 0)
         throw new Error("Could not reload the user service manager.");
       healthUrlCleared = true;
-      rmSync(healthUrlPath, { force: true });
+      rmSync(healthUrlPath(), { force: true });
       serviceActionAttempted = true;
       const started = await platformService.action(wasRunning ? "restart" : "start", 15_000);
       if (started !== 0) throw new Error("The RDC service did not start.");
@@ -919,10 +972,10 @@ async function setup(options: CommandOptions = {}): Promise<number> {
         label: "the previous health address",
         run: async () => {
           if (!healthUrlCleared) return false;
-          if (wasRunning) rmSync(healthUrlPath, { force: true });
+          if (wasRunning) rmSync(healthUrlPath(), { force: true });
           else if (previousHealthUrl)
-            writeFileSync(healthUrlPath, previousHealthUrl, { mode: 0o600 });
-          else rmSync(healthUrlPath, { force: true });
+            writeFileSync(healthUrlPath(), previousHealthUrl, { mode: 0o600 });
+          else rmSync(healthUrlPath(), { force: true });
           return true;
         },
       },
@@ -940,8 +993,8 @@ async function setup(options: CommandOptions = {}): Promise<number> {
       {
         label: "the previous installation receipt",
         run: async () => {
-          if (previousReceipt) writeFileSync(statePath, previousReceipt, { mode: 0o600 });
-          else rmSync(statePath, { force: true });
+          if (previousReceipt) writeFileSync(statePath(), previousReceipt, { mode: 0o600 });
+          else rmSync(statePath(), { force: true });
           return true;
         },
       },
@@ -971,7 +1024,7 @@ async function setup(options: CommandOptions = {}): Promise<number> {
 }
 
 async function chooseProfile(names: string[], options: CommandOptions = {}): Promise<string> {
-  const chosen = options.profile ?? process.env.RDC_SETUP_PROFILE;
+  const chosen = options.profile;
   if (chosen && names.includes(chosen)) return chosen;
   if (!process.stdin.isTTY || nonInteractive())
     throw new Error("Pass --profile=<name> when more than one Tunnel profile exists.");
@@ -990,7 +1043,7 @@ async function serviceAction(action: "start" | "stop" | "restart"): Promise<numb
   const record = readInstallation();
   if (!record) throw new Error("RDC is not set up. Run `rdc setup`.");
   if (action !== "stop") {
-    const key = readAuth(authPath);
+    const key = readAuth(authPath());
     if (!key) throw new Error("Tunnel runtime API key is missing; run `rdc auth login`.");
     const client = tunnelClient();
     if (!client) throw new Error("Official tunnel-client is unavailable.");
@@ -1139,7 +1192,7 @@ async function uninstall(options: CommandOptions = {}): Promise<number> {
 }
 
 async function logout(options: CommandOptions = {}): Promise<number> {
-  if (!readAuth(authPath)) {
+  if (!readAuth(authPath())) {
     if (standalonePretty()) ui().log("没有已保存的运行时密钥", { tone: "muted" });
     else writeOutput("No Tunnel runtime API key is saved.\n");
     return 0;
@@ -1165,7 +1218,7 @@ async function logout(options: CommandOptions = {}): Promise<number> {
         throw new Error("Could not disable RDC autostart; the runtime API key was preserved.");
       disabled = true;
     }
-    removeAuth(authPath);
+    removeAuth(authPath());
   } catch (error) {
     const { restored, errors } = await compensate([
       {
@@ -1187,7 +1240,7 @@ async function logout(options: CommandOptions = {}): Promise<number> {
         },
       },
     ]);
-    const key = existsSync(authPath)
+    const key = existsSync(authPath())
       ? "The runtime API key was preserved."
       : "The runtime API key could not be removed.";
     if (errors.length > 0)
@@ -1237,6 +1290,7 @@ const commands: CommandDefinition[] = [
       const filtered = events.filter((event) => {
         if (options.source && event.source !== options.source) return false;
         if (options.tool && event.tool !== options.tool) return false;
+        if (options.callId && event.callId !== options.callId) return false;
         if (
           options.level === "error" &&
           !["local_failed", "rejected", "delivery_rejected"].includes(event.outcome)
@@ -1253,12 +1307,12 @@ const commands: CommandDefinition[] = [
         return true;
       });
       if (options.json) {
-        for (const event of filtered) writeOutput(`${JSON.stringify(event)}\\n`);
+        for (const event of filtered) writeOutput(`${JSON.stringify(event)}\n`);
       } else {
         for (const event of filtered) {
           const detail = options.details && event.target ? ` ${event.target}` : "";
           writeOutput(
-            `${event.timestamp} ${event.outcome} ${event.tool ?? event.source}${detail} [${event.callId ?? "unmatched"}]\\n`,
+            `${event.timestamp} ${event.outcome} ${event.tool ?? event.source}${detail} [${event.callId ?? "unmatched"}]\n`,
           );
         }
       }
@@ -1271,7 +1325,7 @@ const commands: CommandDefinition[] = [
     name: "auth status",
     description: "Show key configuration state",
     run: async () => {
-      const configured = readAuth(authPath) !== null;
+      const configured = readAuth(authPath()) !== null;
       if (standalonePretty()) {
         ui().intro("Tunnel runtime key", configured ? "configured" : "not configured");
         ui().fields([

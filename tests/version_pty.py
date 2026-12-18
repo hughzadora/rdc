@@ -53,7 +53,7 @@ def write_client(path):
 
 
 def build_home(root, tools, version):
-    data = os.path.join(root, ".mcp-cli")
+    data = os.path.join(root, ".local", "state", "rdc")
     os.makedirs(data, 0o700)
     with open(os.path.join(data, "auth.json"), "w", encoding="utf-8") as auth:
         json.dump({"version": 1, "controlPlaneApiKey": "synthetic-version-key"}, auth)

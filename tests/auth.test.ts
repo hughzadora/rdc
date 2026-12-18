@@ -7,11 +7,11 @@ import { readAuth, removeAuth, writeAuth } from "../src/storage/auth.js";
 describe("auth store", () => {
   test("restricts permissions and never follows an auth-file symlink", () => {
     const dir = mkdtempSync(join(tmpdir(), "rdc-auth-"));
-    const path = join(dir, ".mcp-cli", "auth.json");
+    const path = join(dir, ".local/state/rdc", "auth.json");
     const outside = join(dir, "outside.json");
     try {
       writeAuth(path, "test-runtime-key");
-      expect(statSync(join(dir, ".mcp-cli")).mode & 0o777).toBe(0o700);
+      expect(statSync(join(dir, ".local/state/rdc")).mode & 0o777).toBe(0o700);
       expect(statSync(path).mode & 0o777).toBe(0o600);
       expect(readAuth(path)).toBe("test-runtime-key");
       rmSync(path);
@@ -26,8 +26,8 @@ describe("auth store", () => {
   test("refuses malformed records and an empty key", () => {
     const dir = mkdtempSync(join(tmpdir(), "rdc-auth-invalid-"));
     try {
-      const path = join(dir, ".mcp-cli", "auth.json");
-      mkdirSync(join(dir, ".mcp-cli"), { mode: 0o700 });
+      const path = join(dir, ".local/state/rdc", "auth.json");
+      mkdirSync(join(dir, ".local/state/rdc"), { recursive: true, mode: 0o700 });
       writeFileSync(path, JSON.stringify({ version: 2, controlPlaneApiKey: "x" }), { mode: 0o600 });
       expect(() => readAuth(path)).toThrow(/unsupported format/);
       expect(() => writeAuth(path, "  ")).toThrow(/cannot be empty/);

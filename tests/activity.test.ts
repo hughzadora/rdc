@@ -1,8 +1,16 @@
 import { describe, expect, test } from "bun:test";
-import { chmodSync, lstatSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import {
+  chmodSync,
+  lstatSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { appendActivity } from "../src/storage/activity.js";
+import { appendActivity, readActivity } from "../src/storage/activity.js";
 import type { ActivityEvent } from "../src/contracts/events.js";
 
 const event = (overrides: Partial<ActivityEvent> = {}): ActivityEvent => ({
@@ -48,6 +56,33 @@ describe("private activity history", () => {
       expect(appendActivity(event({ seq: 2 }), root)).toBe(false);
     } finally {
       rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("reads the bounded recent window and treats a missing store as empty", () => {
+    const root = mkdtempSync(join(tmpdir(), "rdc-activity-read-"));
+    const missing = join(root, "missing");
+    try {
+      expect(readActivity(missing)).toEqual([]);
+      appendActivity(event({ seq: 1 }), root);
+      appendActivity(event({ seq: 2, phase: "completed", outcome: "local_succeeded" }), root);
+      expect(readActivity(root, 1)?.map(({ seq }) => seq)).toEqual([2]);
+      expect(readActivity(root)?.map(({ seq }) => seq)).toEqual([1, 2]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("rejects symlinked history directories and reports unreadable history", () => {
+    const root = mkdtempSync(join(tmpdir(), "rdc-activity-symlink-"));
+    const external = mkdtempSync(join(tmpdir(), "rdc-activity-external-"));
+    try {
+      symlinkSync(external, join(root, "activity"));
+      expect(appendActivity(event(), root)).toBe(false);
+      expect(readActivity(root)).toBeNull();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+      rmSync(external, { recursive: true, force: true });
     }
   });
 

@@ -72,3 +72,11 @@ consumer: build
     bun scripts/audit.ts
 
 ci: check test consumer
+
+release-ci:
+    just check
+    just build
+    bun test
+    just pty
+    bun run check:package
+    bun scripts/audit.ts

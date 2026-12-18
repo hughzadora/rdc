@@ -104,7 +104,11 @@ try {
   );
   if (process.env.RDC_RELEASE_DIR) {
     const provenance = {
+      repository: "hughzadora/rdc",
+      sourceSha: process.env.RDC_SOURCE_SHA ?? "0".repeat(40),
       version: pkg.version,
+      tag: `v${pkg.version}`,
+      ciRunId: process.env.RDC_CI_RUN_ID ?? "0",
       tarball: { name: `${pkg.name}-${pkg.version}.tgz`, sha256: tarballDigest },
       archive: { name: `${pkg.name}-${pkg.version}-linux-x64.tar.gz`, sha256: actualArchiveDigest },
     };

@@ -4,318 +4,108 @@ on:
   workflow_run:
     workflows: [RDC CI]
     types: [completed]
-  workflow_dispatch:
+    branches: [main]
 
-permissions:
-  actions: read
-  contents: read
-  pull-requests: read
+permissions: {}
 
 concurrency:
-  group: ${{ (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.event == 'push') && 'rdc-auto-release-main' || format('rdc-auto-release-{0}', github.run_id) }}
+  group: rdc-auto-release-main
   cancel-in-progress: false
 
 jobs:
-  inspect:
-    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main' }}
+  tag-main:
+    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main' }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     permissions:
       actions: read
-      contents: read
-      pull-requests: read
-    outputs:
-      action: ${{ steps.inspect.outputs.action }}
-      tag: ${{ steps.inspect.outputs.tag }}
-      target_sha: ${{ steps.inspect.outputs.target_sha }}
-      ci_run_id: ${{ steps.inspect.outputs.ci_run_id }}
-    steps:
-      - name: Find the earliest verified source PR awaiting release
-        id: inspect
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        with:
-          script: |
-            const { owner, repo } = context.repo;
-            const semver = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
-            const compareVersions = (left, right) => {
-              for (let i = 1; i <= 3; i++) {
-                const a = left[i];
-                const b = right[i];
-                if (a.length !== b.length) return a.length - b.length;
-                if (a !== b) return a < b ? -1 : 1;
-              }
-              return 0;
-            };
-            const { data: mainRef } = await github.rest.git.getRef({ owner, repo, ref: 'heads/main' });
-            const mainSha = mainRef.object.sha;
-            const tags = await github.paginate(github.rest.repos.listTags, { owner, repo, per_page: 100 });
-            const versionTags = tags.filter(tag => semver.test(tag.name))
-              .sort((left, right) => compareVersions(semver.exec(right.name), semver.exec(left.name)));
-            const tagAnchors = new Map();
-            for (const candidate of versionTags) {
-              const { data: candidateCommit } = await github.rest.repos.getCommit({ owner, repo, ref: candidate.commit.sha });
-              const managed = candidateCommit.commit.message.split('\n')[0] === `chore(release): prepare ${candidate.name}`;
-              const candidateAnchor = managed ? candidateCommit.parents[0]?.sha : candidateCommit.sha;
-              if (candidateAnchor) tagAnchors.set(candidateAnchor, { candidate, candidateCommit, managed });
-            }
-            const mainHistory = [];
-            const mainHistorySet = new Set();
-            let historyCursor = mainSha;
-            let selected = null;
-            for (let count = 0; historyCursor; count++) {
-              if (count >= 5000) throw new Error('main first-parent history exceeded 5,000 commits.');
-              mainHistory.push(historyCursor);
-              mainHistorySet.add(historyCursor);
-              if (tagAnchors.has(historyCursor)) {
-                selected = tagAnchors.get(historyCursor);
-                break;
-              }
-              const { data: historyCommit } = await github.rest.repos.getCommit({ owner, repo, ref: historyCursor });
-              historyCursor = historyCommit.parents[0]?.sha;
-            }
-            const latestTag = selected?.candidate ?? null;
-            const tagCommit = selected?.candidateCommit ?? null;
-            const anchor = latestTag ? (selected.managed ? tagCommit.parents[0]?.sha : tagCommit.sha) : null;
-            if (latestTag) {
-              let release = null;
-              try {
-                ({ data: release } = await github.rest.repos.getReleaseByTag({ owner, repo, tag: latestTag.name }));
-              } catch (error) {
-                if (error.status !== 404) throw error;
-              }
-              if (release && !release.draft) {
-                const version = latestTag.name.slice(1);
-                const expectedAssets = [
-                  `rdc-${version}.tgz`, `rdc-${version}.tgz.sha256`,
-                  `rdc-${version}-linux-x64.tar.gz`, `rdc-${version}-linux-x64.tar.gz.sha256`,
-                ];
-                const verifiedAssets = new Set(release.assets
-                  .filter(asset => asset.state === 'uploaded' && asset.digest)
-                  .map(asset => asset.name));
-                const missingAssets = expectedAssets.filter(name => !verifiedAssets.has(name));
-                if (missingAssets.length) {
-                  throw new Error(`Published release ${latestTag.name} is missing verified assets: ${missingAssets.join(', ')}.`);
-                }
-              }
-              if (!release || release.draft) {
-                const isManagedRelease = tagCommit.commit.message.split('\n')[0] === `chore(release): prepare ${latestTag.name}`;
-                if (!isManagedRelease || !anchor) {
-                  core.setOutput('action', 'none');
-                  core.info(`Latest tag ${latestTag.name} is not a trusted RDC-managed release; skipping recovery.`);
-                  return;
-                }
-                let historyCursor = mainSha;
-                for (let count = 0; historyCursor && historyCursor !== anchor; count++) {
-                  if (count >= 5000) throw new Error('main first-parent history exceeded 5,000 commits while validating release recovery.');
-                  const { data: historyCommit } = await github.rest.repos.getCommit({ owner, repo, ref: historyCursor });
-                  historyCursor = historyCommit.parents[0]?.sha;
-                }
-                if (historyCursor !== anchor) {
-                  throw new Error(`Incomplete release ${latestTag.name} is not anchored on main first-parent history.`);
-                }
-                const sourceMergeSha = tagCommit.parents[0]?.sha;
-                if (!sourceMergeSha) throw new Error(`Managed release ${latestTag.name} has no source merge commit.`);
-                const sourceRuns = await github.paginate(github.rest.actions.listWorkflowRunsForRepo, {
-                  owner, repo, head_sha: sourceMergeSha, per_page: 100,
-                });
-                const sourceCiRun = sourceRuns.find(run => run.name === 'RDC CI' && run.event === 'push' &&
-                  run.head_branch === 'main' && run.conclusion === 'success');
-                if (!sourceCiRun) throw new Error(`Cannot resume ${latestTag.name}: source commit ${sourceMergeSha} has no successful RDC CI run.`);
-                core.setOutput('action', 'publish-existing');
-                core.setOutput('tag', latestTag.name);
-                core.setOutput('target_sha', tagCommit.sha);
-                core.setOutput('ci_run_id', String(sourceCiRun.id));
-                core.info(`Resuming incomplete release ${latestTag.name}.`);
-                return;
-              }
-            }
-            const commits = anchor ? mainHistory.slice(0, mainHistory.indexOf(anchor)) : mainHistory;
-            if (anchor && !mainHistorySet.has(anchor)) throw new Error(`Latest release anchor ${anchor} is not on main first-parent history.`);
-            commits.reverse();
-            for (const sha of commits) {
-              const prs = await github.paginate(github.rest.repos.listPullRequestsAssociatedWithCommit, {
-                owner, repo, commit_sha: sha, per_page: 100,
-              });
-              const pr = prs.find(item => item.merged_at && item.base.ref === 'main' && item.merge_commit_sha === sha);
-              if (!pr) continue;
-              const files = await github.paginate(github.rest.pulls.listFiles, {
-                owner, repo, pull_number: pr.number, per_page: 100,
-              });
-              const { data: fullPr } = await github.rest.pulls.get({ owner, repo, pull_number: pr.number });
-              if (files.length >= 3000 && fullPr.changed_files > files.length) {
-                throw new Error(`PR #${pr.number} exceeds GitHub's 3,000-file API limit; refusing to overlook a possible src change.`);
-              }
-              const touchesSource = files.some(file =>
-                file.filename.startsWith('src/') || file.previous_filename?.startsWith('src/'),
-              );
-              if (!touchesSource) continue;
-              // Release the verified tip of main, not the PR's own merge commit.
-              // A release-triggering src change is often followed by non-src
-              // fixes (tests, scripts, manifests) that the assets must contain;
-              // building the PR tree would drop them and can ship a tree whose
-              // gate never passed. main HEAD is what CI verified most recently.
-              const runs = await github.paginate(github.rest.actions.listWorkflowRunsForRepo, {
-                owner, repo, head_sha: mainSha, per_page: 100,
-              });
-              const successfulRun = runs.find(run => run.name === 'RDC CI' && run.event === 'push' &&
-                run.head_branch === 'main' && run.conclusion === 'success');
-              if (!successfulRun) {
-                core.info(`main HEAD ${mainSha} has no successful RDC CI; waiting before releasing PR #${pr.number}.`);
-                continue;
-              }
-              core.setOutput('action', 'prepare');
-              core.setOutput('target_sha', mainSha);
-              core.setOutput('ci_run_id', String(successfulRun.id));
-              core.info(`Queued PR #${pr.number} is the earliest source change awaiting release; building verified main HEAD ${mainSha}.`);
-              return;
-            }
-            core.setOutput('action', 'none');
-            core.info('No verified src changes are waiting for release.');
-
-  prepare-release:
-    needs: inspect
-    if: ${{ needs.inspect.outputs.action == 'prepare' }}
-    runs-on: ubuntu-24.04
-    permissions:
       contents: write
     outputs:
-      tag: ${{ steps.prepare.outputs.tag }}
-      target_sha: ${{ steps.prepare.outputs.target_sha }}
+      tag: ${{ steps.release.outputs.tag }}
+      target_sha: ${{ steps.release.outputs.target_sha }}
+      ci_run_id: ${{ steps.release.outputs.ci_run_id }}
     steps:
-      - name: Create version commit and reserve its tag
-        id: prepare
+      - name: Validate the successful main CI candidate and reserve its release tag
+        id: release
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          TARGET_SHA: ${{ needs.inspect.outputs.target_sha }}
+          CI_RUN_ID: ${{ github.event.workflow_run.id }}
+          CI_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          CI_HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          CI_EVENT: ${{ github.event.workflow_run.event }}
+          CI_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
         with:
           script: |
             const { owner, repo } = context.repo;
-            const targetSha = process.env.TARGET_SHA;
-            const getFile = async path => {
-              const { data } = await github.rest.repos.getContent({ owner, repo, path, ref: targetSha });
-              if (Array.isArray(data) || data.type !== 'file') throw new Error(`Expected file: ${path}`);
-              return Buffer.from(data.content, 'base64').toString('utf8');
-            };
-            const packageContent = await getFile('package.json');
-            const readmeEn = await getFile('README.md');
-            const readmeZh = await getFile('README.zh-CN.md');
-            const packageJson = JSON.parse(packageContent);
-            const parseVersion = value => /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(value);
-            const currentPackageVersion = parseVersion(packageJson.version);
-            if (!currentPackageVersion) throw new Error('package.json must declare a stable numeric semver version.');
-            const findReleaseCommit = async currentTags => {
-              for (const candidate of currentTags) {
-                if (!/^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(candidate.name)) continue;
-                const { data: commit } = await github.rest.repos.getCommit({ owner, repo, ref: candidate.commit.sha });
-                if (commit.parents[0]?.sha === targetSha && commit.commit.message.split('\n')[0] === `chore(release): prepare ${candidate.name}`) {
-                  return { tag: candidate.name, sha: candidate.commit.sha };
-                }
-              }
-              return null;
-            };
-            let tags = await github.paginate(github.rest.repos.listTags, { owner, repo, per_page: 100 });
-            const prior = await findReleaseCommit(tags);
-            if (prior) {
-              core.setOutput('tag', prior.tag);
-              core.setOutput('target_sha', prior.sha);
-              core.info(`Reusing ${prior.tag} for a repeated queue run.`);
-              return;
+            const runId = Number(process.env.CI_RUN_ID);
+            const targetSha = process.env.CI_HEAD_SHA;
+            if (!/^[0-9a-f]{40}$/.test(targetSha) || process.env.CI_HEAD_BRANCH !== 'main' ||
+                process.env.CI_EVENT !== 'push' || process.env.CI_CONCLUSION !== 'success') {
+              throw new Error('Release requires a successful RDC CI push run on main.');
             }
-            // Release units follow SemVer from 0.0.100: allocation walks the
-            // v0.0.N tag line only, takes the highest published patch with a
-            // floor of 99, and adds one. New packages start at 0.0.100; the
-            // minor and major versions never move during development. The
-            // package.json manifest is not a released version and does not
-            // participate in allocation.
-            const parseTag = name => /^v0\.0\.(0|[1-9]\d*)$/.exec(name);
-            const patches = tags.map(tag => parseTag(tag.name)?.[1]).filter(Boolean).map(BigInt);
-            const highest = patches.reduce((left, right) => (right > left ? right : left), 99n);
-            const version = `0.0.${(highest + 1n).toString()}`;
+            const { data: run } = await github.rest.actions.getWorkflowRun({ owner, repo, run_id: runId });
+            if (run.name !== 'RDC CI' || run.event !== 'push' || run.head_branch !== 'main' ||
+                run.head_sha !== targetSha || run.status !== 'completed' || run.conclusion !== 'success') {
+              throw new Error('The source CI run does not verify the requested main commit.');
+            }
+            const { data: ancestry } = await github.rest.repos.compareCommits({ owner, repo, base: 'main', head: targetSha });
+            if (!['ahead', 'identical'].includes(ancestry.status)) {
+              throw new Error(`Verified candidate ${targetSha} is no longer on main history.`);
+            }
+            const { data: manifest } = await github.rest.repos.getContent({ owner, repo, path: 'package.json', ref: targetSha });
+            if (Array.isArray(manifest) || manifest.type !== 'file') throw new Error('package.json is not a file.');
+            const packageJson = JSON.parse(Buffer.from(manifest.content, 'base64').toString('utf8'));
+            const version = packageJson.version;
+            if (typeof version !== 'string' || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version)) {
+              throw new Error('package.json must declare a stable numeric SemVer release version.');
+            }
             const tag = `v${version}`;
-            const installCommand = `version=${version}`;
-            const installPattern = /version=(?:VERSION|\d+\.\d+\.\d+)/g;
-            // The mise example pins an exact release, so it has to follow the
-            // allocated version instead of pointing at the previous release.
-            const misePattern = /github:hughzadora\/rdc@0\.0\.\d+/g;
-            const miseCommand = `github:hughzadora/rdc@${version}`;
-            packageJson.version = version;
-            const versionedPackage = `${JSON.stringify(packageJson, null, 2)}\n`;
-            const versionedReadmeEn = readmeEn
-              .replace(/version-\d+\.\d+\.\d+-blue/g, `version-${version}-blue`)
-              .replace(/Version \d+\.\d+\.\d+ from the declared version source/g, `Version ${version} from the declared version source`)
-              .replace(installPattern, installCommand)
-              .replace(misePattern, miseCommand);
-            const versionedReadmeZh = readmeZh
-              .replace(/version-\d+\.\d+\.\d+-blue/g, `version-${version}-blue`)
-              .replace(/Version \d+\.\d+\.\d+ from the declared version source/g, `Version ${version} from the declared version source`)
-              .replace(installPattern, installCommand)
-              .replace(misePattern, miseCommand);
-            if (!versionedReadmeEn.includes(`version-${version}-blue`) ||
-                !versionedReadmeEn.includes(installCommand) ||
-                !versionedReadmeZh.includes(`version-${version}-blue`) ||
-                !versionedReadmeZh.includes(installCommand)) {
-              throw new Error('Generated release metadata does not consistently reference the allocated version in both READMEs.');
-            }
-            JSON.parse(versionedPackage);
-            const entries = [];
-            for (const [path, content] of Object.entries({
-              'package.json': versionedPackage,
-              'README.md': versionedReadmeEn,
-              'README.zh-CN.md': versionedReadmeZh,
-            })) {
-              const { data: blob } = await github.rest.git.createBlob({ owner, repo, content, encoding: 'utf-8' });
-              entries.push({ path, mode: '100644', type: 'blob', sha: blob.sha });
-            }
-            const { data: baseCommit } = await github.rest.git.getCommit({ owner, repo, commit_sha: targetSha });
-            const { data: tree } = await github.rest.git.createTree({ owner, repo, base_tree: baseCommit.tree.sha, tree: entries });
-            const { data: releaseCommit } = await github.rest.git.createCommit({
-              owner, repo, message: `chore(release): prepare ${tag}`, tree: tree.sha, parents: [targetSha],
-              author: { name: 'github-actions[bot]', email: '41898282+github-actions[bot]@users.noreply.github.com' },
-              committer: { name: 'github-actions[bot]', email: '41898282+github-actions[bot]@users.noreply.github.com' },
-            });
-            const { data: annotatedTag } = await github.rest.git.createTag({
-              owner, repo, tag, message: `RDC ${version}`, object: releaseCommit.sha, type: 'commit',
-            });
+            let tagRef = null;
             try {
-              await github.rest.git.createRef({ owner, repo, ref: `refs/tags/${tag}`, sha: annotatedTag.sha });
+              ({ data: tagRef } = await github.rest.git.getRef({ owner, repo, ref: `tags/${tag}` }));
             } catch (error) {
-              if (error.status !== 422) throw error;
-              const currentTags = await github.paginate(github.rest.repos.listTags, { owner, repo, per_page: 100 });
-              const concurrent = await findReleaseCommit(currentTags);
-              if (!concurrent) throw error;
-              core.setOutput('tag', concurrent.tag);
-              core.setOutput('target_sha', concurrent.sha);
-              core.info(`Reusing ${concurrent.tag} after a concurrent retry.`);
-              return;
+              if (error.status !== 404) throw error;
+            }
+            if (tagRef) {
+              let object = tagRef.object;
+              while (object.type === 'tag') {
+                const { data: annotated } = await github.rest.git.getTag({ owner, repo, tag_sha: object.sha });
+                object = annotated.object;
+              }
+              if (object.type !== 'commit' || object.sha !== targetSha) {
+                throw new Error(`Existing release tag ${tag} does not resolve to verified main ${targetSha}.`);
+              }
+              core.info(`Reusing ${tag}, already anchored to verified main ${targetSha}.`);
+            } else {
+              const { data: annotated } = await github.rest.git.createTag({
+                owner, repo, tag, message: `RDC ${version}`, object: targetSha, type: 'commit',
+              });
+              try {
+                await github.rest.git.createRef({ owner, repo, ref: `refs/tags/${tag}`, sha: annotated.sha });
+              } catch (error) {
+                if (error.status !== 422) throw error;
+                const { data: concurrent } = await github.rest.git.getRef({ owner, repo, ref: `tags/${tag}` });
+                let object = concurrent.object;
+                while (object.type === 'tag') {
+                  const { data: annotatedTag } = await github.rest.git.getTag({ owner, repo, tag_sha: object.sha });
+                  object = annotatedTag.object;
+                }
+                if (object.type !== 'commit' || object.sha !== targetSha) throw error;
+              }
+              core.info(`Created ${tag} directly on verified main ${targetSha}.`);
             }
             core.setOutput('tag', tag);
-            core.setOutput('target_sha', releaseCommit.sha);
-            core.info(`Created version commit ${releaseCommit.sha} and tag ${tag}.`);
+            core.setOutput('target_sha', targetSha);
+            core.setOutput('ci_run_id', String(runId));
 
   publish:
-    needs: [inspect, prepare-release]
-    if: ${{ always() && needs.inspect.result == 'success' && (needs.inspect.outputs.action == 'prepare' && needs.prepare-release.result == 'success' || needs.inspect.outputs.action == 'publish-existing' && needs.prepare-release.result == 'skipped') }}
+    needs: tag-main
+    if: ${{ needs.tag-main.result == 'success' }}
     uses: ./.github/workflows/release.yml
     with:
-      tag: ${{ needs.inspect.outputs.action == 'publish-existing' && needs.inspect.outputs.tag || needs.prepare-release.outputs.tag }}
-      target_sha: ${{ needs.inspect.outputs.action == 'publish-existing' && needs.inspect.outputs.target_sha || needs.prepare-release.outputs.target_sha }}
+      tag: ${{ needs.tag-main.outputs.tag }}
+      target_sha: ${{ needs.tag-main.outputs.target_sha }}
+      ci_run_id: ${{ needs.tag-main.outputs.ci_run_id }}
     permissions:
+      actions: read
       contents: write
-
-  continue-queue:
-    needs: [inspect, prepare-release, publish]
-    if: ${{ always() && (needs.publish.result == 'success') }}
-    runs-on: ubuntu-24.04
-    permissions:
-      actions: write
-    steps:
-      - name: Dispatch the next release queue pass
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        with:
-          script: |
-            await github.rest.actions.createWorkflowDispatch({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              workflow_id: 'auto-release.yml',
-              ref: 'main',
-            });
-            core.info('Queued another pass to release the next verified source PR.');
