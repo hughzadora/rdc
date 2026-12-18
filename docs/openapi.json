@@ -91,18 +91,6 @@
               "null"
             ]
           },
-          "cliSource": {
-            "type": "string",
-            "enum": [
-              "mise",
-              "npm",
-              "standalone",
-              "source"
-            ]
-          },
-          "upgradeHint": {
-            "type": "string"
-          },
           "serviceVersion": {
             "type": [
               "string",
@@ -166,7 +154,7 @@
                       "type": "string"
                     }
                   },
-                  "total": {
+                  "retainedCount": {
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 9007199254740991
@@ -207,7 +195,7 @@
                 },
                 "required": [
                   "names",
-                  "total",
+                  "retainedCount",
                   "last"
                 ],
                 "additionalProperties": false
@@ -221,8 +209,6 @@
         "required": [
           "installed",
           "version",
-          "cliSource",
-          "upgradeHint",
           "serviceVersion",
           "profile",
           "profileManagedByRdc",

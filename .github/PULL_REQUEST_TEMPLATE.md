@@ -6,9 +6,10 @@
 
 ## Validation
 
-- [ ] The local pre-push hook completed `uv run --locked just ci` before push.
-- [ ] Manual checks (if applicable):
+- Checks run and actual results:
+- Hosted CI run and exact candidate SHA:
+- Independent review (if required):
 
-## Lifecycle and data impact
+## Lifecycle, data impact, and recovery
 
-<!-- Note changes to credentials, profiles, ~/.rdc, services, or releases. -->
+<!-- Note changes to credentials, profiles, user state, services, releases, and recovery. -->

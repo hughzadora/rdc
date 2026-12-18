@@ -38,7 +38,7 @@ async function serverWithReadyz(
 
 function setupFixture(home: string, url: string, wasRunning: boolean): NodeJS.ProcessEnv {
   const config = join(home, ".config");
-  const data = join(home, ".mcp-cli");
+  const data = join(home, ".local/state/rdc");
   const tools = join(home, "tools");
   mkdirSync(join(config, "systemd", "user"), { recursive: true });
   mkdirSync(join(config, "tunnel-client"), { recursive: true });
@@ -57,7 +57,7 @@ function setupFixture(home: string, url: string, wasRunning: boolean): NodeJS.Pr
     systemctl,
     `#!/bin/sh
 state='${stateFile}'
-start_service() { unit="$HOME/.config/systemd/user/remote-commander.service"; unit_version=$(grep 'RDC_SERVICE_VERSION=' "$unit" | cut -d '"' -f2); printf '{"active":true,"enabled":%s,"version":"%s"}\\n' "$(grep -q '"enabled":true' "$state" && echo true || echo false)" "$unit_version" > "$state"; printf '%s?instance=%s\\n' '${url}' "$(date +%s%N)" > "$HOME/.mcp-cli/health-url"; }
+start_service() { unit="$HOME/.config/systemd/user/remote-commander.service"; unit_version=$(grep 'RDC_SERVICE_VERSION=' "$unit" | cut -d '"' -f2); printf '{"active":true,"enabled":%s,"version":"%s"}\\n' "$(grep -q '"enabled":true' "$state" && echo true || echo false)" "$unit_version" > "$state"; printf '%s?instance=%s\\n' '${url}' "$(date +%s%N)" > "$HOME/.local/state/rdc/health-url"; }
 case "$2" in
  is-enabled) if grep -q '"enabled":true' "$state"; then echo enabled; exit 0; else echo disabled; exit 1; fi ;;
  is-active) if grep -q '"active":true' "$state"; then echo active; else echo inactive; fi ;;
@@ -137,7 +137,7 @@ describe("distributable upgrade lifecycle", () => {
     const { server, url } = await readyServer();
     try {
       const env = setupFixture(home, url, true);
-      const data = join(home, ".mcp-cli");
+      const data = join(home, ".local/state/rdc");
       const before = readdirSync(data).sort();
       const unit = join(home, ".config", "systemd", "user", "remote-commander.service");
       const installed = readFileSync(unit);
@@ -162,7 +162,7 @@ describe("distributable upgrade lifecycle", () => {
     try {
       const env = setupFixture(home, url, true);
       const unitPath = join(home, ".config", "systemd", "user", "remote-commander.service");
-      const receiptPath = join(home, ".mcp-cli", "installation.json");
+      const receiptPath = join(home, ".local/state/rdc", "installation.json");
       const unitBefore = readFileSync(unitPath);
       const receiptBefore = readFileSync(receiptPath);
       const result = await runCli(["upgrade"], env);
@@ -195,7 +195,7 @@ describe("distributable upgrade lifecycle", () => {
           active: true,
           version: "0.0.2",
         });
-        expect(readFileSync(join(home, ".mcp-cli", "installation.json"), "utf8")).toContain(
+        expect(readFileSync(join(home, ".local/state/rdc", "installation.json"), "utf8")).toContain(
           '"serviceVersion":"0.0.2"',
         );
       } finally {
@@ -222,7 +222,7 @@ describe("distributable upgrade lifecycle", () => {
             ),
           ).toContain(`ExecStart="${cli}" "__serve" "existing"`);
           expect(upgrade.output).toContain(`Upgraded RDC service to ${version}`);
-          expect(readFileSync(join(home, ".mcp-cli", "auth.json"), "utf8")).toContain(
+          expect(readFileSync(join(home, ".local/state/rdc", "auth.json"), "utf8")).toContain(
             "synthetic-upgrade-key",
           );
           expect(JSON.parse(readFileSync(join(home, "manager-state.json"), "utf8"))).toMatchObject({

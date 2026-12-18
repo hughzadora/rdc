@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "actions": {
+    "actions/checkout": {
+      "sha": "3d3c42e5aac5ba805825da76410c181273ba90b1",
+      "version": "v7.0.1",
+      "runtime": "node24",
+      "metadata": "https://github.com/actions/checkout/blob/3d3c42e5aac5ba805825da76410c181273ba90b1/action.yml"
+    },
+    "oven-sh/setup-bun": {
+      "sha": "0c5077e51419868618aeaa5fe8019c62421857d6",
+      "version": "v2.2.0",
+      "runtime": "node24",
+      "metadata": "https://github.com/oven-sh/setup-bun/blob/0c5077e51419868618aeaa5fe8019c62421857d6/action.yml"
+    },
+    "astral-sh/setup-uv": {
+      "sha": "36300bab3f61b84e19f32b6bd26b7897f3c7e951",
+      "version": "v10.4.2",
+      "runtime": "node24",
+      "metadata": "https://github.com/astral-sh/setup-uv/blob/36300bab3f61b84e19f32b6bd26b7897f3c7e951/action.yml"
+    },
+    "actions/github-script": {
+      "sha": "3a2844b7e9c422d3c10d287c895573f7108da1b3",
+      "version": "v9.0.0",
+      "runtime": "node24",
+      "metadata": "https://github.com/actions/github-script/blob/3a2844b7e9c422d3c10d287c895573f7108da1b3/action.yml"
+    },
+    "actions/upload-artifact": {
+      "sha": "cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+      "version": "v7.0.2",
+      "runtime": "node24",
+      "metadata": "https://github.com/actions/upload-artifact/blob/cf430e030ddbb5b0abf93d22962f4752f3646cd9/action.yml"
+    },
+    "actions/download-artifact": {
+      "sha": "9000827ccba6bdab643e8b6fd33ac0654aef8333",
+      "version": "v8.0.2",
+      "runtime": "node24",
+      "metadata": "https://github.com/actions/download-artifact/blob/9000827ccba6bdab643e8b6fd33ac0654aef8333/action.yml"
+    }
+  }
+}

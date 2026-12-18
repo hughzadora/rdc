@@ -1,130 +1,109 @@
-import { Command, CommanderError, Option } from "commander";
-import { commandRegistry, runCommand, type RunOptions } from "../application/commands.js";
-import { ui } from "../core/ui/index.js";
+import { Command, CommanderError, InvalidArgumentError } from "commander";
+import {
+  commandRegistry,
+  runCommand,
+  type CommandOptions,
+  type RunOptions,
+} from "../application/commands.js";
 import { version } from "../../app-metadata.js";
 
 export async function runCli(args: string[], options: RunOptions = {}): Promise<number> {
-  if (
-    !options.onOutput &&
-    ui().mode === "pretty" &&
-    args.length === 1 &&
-    ["--help", "-h"].includes(args[0]!)
-  ) {
-    args = ["help"];
-  }
-  const program = new Command();
-  program
+  const program = new Command()
     .name("rdc")
     .description("Desktop Commander over OpenAI Secure MCP Tunnel")
-    .version(version);
-  program
-    .option("-v, --verbose", "Show diagnostic events on stderr")
-    .option("--demo", "Preview RDC without contacting a Tunnel");
-  if (options.onOutput) {
-    program
-      .exitOverride()
-      .configureOutput({ writeOut: options.onOutput, writeErr: options.onOutput });
-  }
+    .version(version)
+    .option("-v, --verbose", "Write diagnostic events to stderr")
+    .option("--no-color", "Disable color output")
+    .exitOverride();
+  const writeOut = options.onOutput ?? ((text: string) => process.stdout.write(text));
+  const writeErr = options.onOutput ?? ((text: string) => process.stderr.write(text));
+  program.configureOutput({ writeOut, writeErr });
   let code = 0;
+  const parents = new Map<string, Command>();
   for (const definition of commandRegistry()) {
-    const [group, sub] = definition.name.split(" ") as [string, string?];
+    const words = definition.name.split(" ");
     let parent = program;
-    if (sub) {
-      parent = program.commands.find((entry) => entry.name() === group) ?? program.command(group);
-      if (!parent.description())
-        parent.description(`${group[0]!.toUpperCase()}${group.slice(1)} commands`);
+    if (words.length === 2) {
+      const group = words[0]!;
+      parent = parents.get(group) ?? program.command(group).description(`${group} operations`);
+      parents.set(group, parent);
     }
     const command = parent
-      .command(sub ?? group)
+      .command(words.at(-1)!)
       .description(definition.description)
       .allowExcessArguments(false);
-    const run = (commandArgs: string[] = []) => runCommand(definition.name, commandArgs, options);
     switch (definition.name) {
-      case "status":
-        command.option("--json").action(async ({ json }: { json?: boolean }) => {
-          code = await run(json ? ["--json"] : []);
-        });
-        break;
-      case "log":
-        command
-          .option("-n, --lines <count>", "Recent service log entries to show")
-          .option("--no-follow", "Print the recent service logs once")
-          .action(async ({ lines, follow }: { lines?: string; follow: boolean }) => {
-            const logArgs = [
-              ...(lines === undefined ? [] : [lines]),
-              ...(follow ? [] : ["--no-follow"]),
-            ];
-            code = await run(logArgs);
-          });
-        break;
-      case "auth login":
-        command
-          .option("--env <name>", "Read the key from a named environment variable")
-          .option("--yes", "Replace the saved key without asking");
-        if (!options.onOutput) command.argument("[api-key]");
-        command.action(async (...actionArgs: unknown[]) => {
-          const [key, flags] = options.onOutput ? [undefined, actionArgs[0]] : actionArgs;
-          const { env, yes } = flags as { env?: string; yes?: boolean };
-          const value = env ? process.env[env] : (key as string | undefined);
-          if (env && !value) throw new Error(`Environment variable ${env} is not set.`);
-          code = await run([...(value === undefined ? [] : [value]), ...(yes ? ["--yes"] : [])]);
-        });
-        break;
-      case "auth logout":
-        command.option("--yes", "Stop RDC and remove the saved key without asking");
-        command.action(async ({ yes }: { yes?: boolean }) => {
-          code = await run(yes ? ["--yes"] : []);
-        });
-        break;
       case "setup":
         command
-          .option("--yes", "Accept the setup confirmations")
-          .option("--profile <name>", "Select or create this Tunnel profile")
-          .option("--tunnel-id <id>", "OpenAI Tunnel ID used when creating a profile")
-          .addOption(new Option("--autostart").default(undefined))
-          .addOption(new Option("--no-autostart").default(undefined))
-          .action(
-            async ({
-              yes,
-              profile,
-              tunnelId,
-              autostart,
-            }: {
-              yes?: boolean;
-              profile?: string;
-              tunnelId?: string;
-              autostart?: boolean;
-            }) => {
-              code = await run([
-                ...(yes ? ["--yes"] : []),
-                ...(profile ? [`--profile=${profile}`] : []),
-                ...(tunnelId ? [`--tunnel-id=${tunnelId}`] : []),
-                ...(autostart === true ? ["--autostart"] : []),
-                ...(autostart === false ? ["--no-autostart"] : []),
-              ]);
-            },
-          );
+          .option("--yes")
+          .option("--profile <name>")
+          .option("--tunnel-id <id>")
+          .option("--no-autostart")
+          .option("--autostart");
         break;
+      case "status":
+      case "doctor":
+        command.option("--json");
+        break;
+      case "logs":
+        command
+          .option("-n, --lines <count>", "Number of activity events", (value) => {
+            if (!/^\d+$/.test(value))
+              throw new InvalidArgumentError("must be an integer from 0 to 10000");
+            const lines = Number(value);
+            if (!Number.isSafeInteger(lines) || lines > 10000)
+              throw new InvalidArgumentError("must be an integer from 0 to 10000");
+            return lines;
+          })
+          .option("-f, --follow", "Follow the systemd journal")
+          .option("--since <time>", "Filter events since an ISO timestamp", (value) => {
+            if (!Number.isFinite(Date.parse(value)))
+              throw new InvalidArgumentError("must be a valid date or ISO timestamp");
+            return value;
+          })
+          .option("--level <level>", "Filter by error, success, or info", (value) => {
+            if (!["error", "success", "info"].includes(value))
+              throw new InvalidArgumentError("must be error, success, or info");
+            return value;
+          })
+          .option("--source <source>", "Filter by event source", (value) => {
+            if (!["mcp", "tunnel", "systemd", "rdc"].includes(value))
+              throw new InvalidArgumentError("must be mcp, tunnel, systemd, or rdc");
+            return value;
+          })
+          .option("--tool <name>", "Filter by MCP tool name")
+          .option("--call-id <id>", "Filter by local activity call ID")
+          .option("--json", "Write NDJSON")
+          .option("--details", "Include safe target summaries");
+        break;
+      case "auth login":
+      case "auth logout":
       case "uninstall":
-        command.option("--yes", "Remove RDC without asking");
-        command.action(async ({ yes }: { yes?: boolean }) => {
-          code = await run(yes ? ["--yes"] : []);
-        });
+        command.option("--yes");
         break;
       default:
-        command.action(async () => {
-          code = await run();
-        });
+        break;
     }
+    command.action(async () => {
+      const parsed = command.optsWithGlobals<CommandOptions & { color?: boolean }>();
+      if (parsed.color === false) process.env.NO_COLOR = "1";
+      const commandOptions = Object.fromEntries(
+        Object.entries(parsed).filter(([key]) => !["verbose", "color"].includes(key)),
+      ) as CommandOptions;
+      await options.beforeCommand?.(parsed);
+      code = await runCommand(definition.name, commandOptions, options);
+    });
+  }
+  if (args.length === 0) {
+    program.outputHelp();
+    return 0;
   }
   try {
     await program.parseAsync(args, { from: "user" });
     return code;
   } catch (error) {
-    if (error instanceof CommanderError && options.onOutput) return error.exitCode;
+    if (error instanceof CommanderError)
+      return error.code === "commander.helpDisplayed" || error.code === "commander.version" ? 0 : 2;
     throw error;
-  } finally {
-    // A short command exits before the log queue drains on its own.
-    if (!options.onOutput) await ui().flushLog();
   }
 }

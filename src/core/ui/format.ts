@@ -25,8 +25,3 @@ export function truncate(value: string, limit: number = MAX_VALUE_LENGTH): strin
   if (characters.length <= limit) return characters.join("");
   return `${characters.slice(0, limit - 3).join("")}...`;
 }
-
-/** `42 行`. */
-export function formatLines(count: number): string {
-  return `${count} 行`;
-}

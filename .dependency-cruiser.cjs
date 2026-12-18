@@ -35,7 +35,7 @@ module.exports = {
       severity: "error",
       name: "adapters-are-leaves",
       from: { path: "^src/(platform|storage|tunnel)" },
-      to: { path: "^src/(application|contracts|tui|cli|bin)" },
+      to: { path: "^src/(application|tui|cli|bin)" },
     },
     {
       severity: "error",

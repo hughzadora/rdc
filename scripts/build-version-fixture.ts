@@ -4,7 +4,7 @@
  * with the same command as `bun run compile`; only package.json's version
  * differs. It is a test tool, not a release artifact.
  */
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync, symlinkSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -19,13 +19,18 @@ try {
   for (const name of ["src", "app-metadata.ts", "tsconfig.json", "bun.lock"]) {
     cpSync(join(root, name), join(staging, name), { recursive: true });
   }
-  symlinkSync(join(root, "node_modules"), join(staging, "node_modules"), "dir");
   const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as Record<
     string,
     unknown
   >;
   pkg.version = version;
   writeFileSync(join(staging, "package.json"), `${JSON.stringify(pkg, null, 2)}\n`);
+  const install = Bun.spawnSync(["bun", "install", "--frozen-lockfile", "--ignore-scripts"], {
+    cwd: staging,
+    stdout: "inherit",
+    stderr: "inherit",
+  });
+  if (install.exitCode !== 0) process.exit(install.exitCode);
   const result = Bun.spawnSync(["bun", join(root, "scripts", "compile.ts")], {
     cwd: staging,
     stdout: "inherit",

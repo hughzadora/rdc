@@ -16,6 +16,9 @@ run *args:
 check-actions:
     bash scripts/tools/check-actions.sh
 
+action-pins:
+    bun run action-pins
+
 hooks-install:
     bun run hooks:install
 
@@ -32,9 +35,10 @@ check:
     bun run check:api
     uv run --locked ruff check tests
     uv run --locked tombi lint --offline pyproject.toml uv.lock
-    uv run --locked rumdl check AGENTS.md THIRD_PARTY_NOTICES.md docs .github
+    uv run --locked rumdl check AGENTS.md INDEX.md THIRD_PARTY_NOTICES.md docs .github
     uv run --locked typos
     uv run --locked shellcheck scripts/*.sh scripts/tools/*.sh bin/rdc
+    just action-pins
     bash scripts/tools/install-gitleaks.sh
     .tools/bin/gitleaks dir . --no-banner --redact
     uv run --locked bun run check:quality
@@ -45,13 +49,10 @@ build:
 
 pty:
     uv run --locked python tests/terminal_pty.py
-    uv run --locked python tests/workspace_pty.py .
     uv run --locked python tests/setup_rollback_pty.py .
     uv run --locked python tests/tunnel_client_pty.py .
     uv run --locked python tests/uninstall_rollback_pty.py .
     uv run --locked python tests/credential_pty.py .
-    uv run --locked python tests/demo_exit_pty.py
-    uv run --locked python tests/workspace_exit_pty.py
     uv run --locked python tests/log_exit_pty.py
     bun run test:version
 
@@ -71,3 +72,11 @@ consumer: build
     bun scripts/audit.ts
 
 ci: check test consumer
+
+release-ci:
+    just check
+    just build
+    bun test
+    just pty
+    bun run check:package
+    bun scripts/audit.ts

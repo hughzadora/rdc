@@ -180,6 +180,13 @@
       "reason": "Transitive through Desktop Commander PDF tooling; blocked by upstream pins."
     },
     {
+      "package": "semver",
+      "advisory": "GHSA-rfgr-cjwv-66j6",
+      "severity": "moderate",
+      "status": "upstream-blocked",
+      "reason": "The affected 7.8.5 copy is transitive through Desktop Commander PDF tooling. Inspection found no semver range parser in RDC or Desktop Commander's exposed tool implementation; md-to-pdf uses semver only in its CLI to check the fixed runtime version, not caller-supplied ranges. The advisory affects unbounded crafted range strings, which the exposed path does not accept. Requalify if upstream exposes semver range parsing."
+    },
+    {
       "package": "zod",
       "advisory": "GHSA-mrhx-c7xc-m3w5",
       "severity": "high",

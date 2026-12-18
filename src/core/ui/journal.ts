@@ -473,7 +473,7 @@ export function journalView(options: JournalViewOptions = {}): JournalView {
     if (folded.transport) parts.push(`${folded.transport} 条命令转发`);
     if (folded.frames) parts.push(`${folded.frames} 条 MCP 协议帧`);
     if (parts.length === 0) return repeatedLine;
-    return `${repeatedLine}${paint(`… 已折叠 ${parts.join("、")}（rdc log -v 显示全部）`, "muted")}\n`;
+    return `${repeatedLine}${paint(`… 已折叠 ${parts.join("、")}（rdc logs --details 显示全部）`, "muted")}\n`;
   };
 
   return view;
