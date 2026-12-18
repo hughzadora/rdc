@@ -4,6 +4,7 @@ import {
   lstatSync,
   mkdtempSync,
   readFileSync,
+  writeFileSync,
   readdirSync,
   rmSync,
   symlinkSync,
@@ -83,6 +84,21 @@ describe("private activity history", () => {
     } finally {
       rmSync(root, { recursive: true, force: true });
       rmSync(external, { recursive: true, force: true });
+    }
+  });
+
+  test("ignores a partial JSONL tail and reports unsafe history as unavailable", () => {
+    const root = mkdtempSync(join(tmpdir(), "rdc-activity-tail-"));
+    try {
+      appendActivity(event({ seq: 1 }), root);
+      const directory = join(root, "activity");
+      const file = join(directory, readdirSync(directory)[0]!);
+      writeFileSync(file, `${readFileSync(file, "utf8")}{partial`);
+      expect(readActivity(root)?.map(({ seq }) => seq)).toEqual([1]);
+      chmodSync(file, 0o644);
+      expect(readActivity(root)).toBeNull();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
     }
   });
 

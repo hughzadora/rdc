@@ -1,0 +1,128 @@
+import { describe, expect, test } from "bun:test";
+import { createToolCallRecorder } from "../src/tunnel/tool-call-recorder.js";
+import type { ActivityEvent } from "../src/contracts/events.js";
+
+function harness(options: Parameters<typeof createToolCallRecorder>[0] = {}) {
+  const events: ActivityEvent[] = [];
+  const recorder = createToolCallRecorder({
+    generation: "generation-test",
+    append: (event) => {
+      events.push(event);
+      return true;
+    },
+    ...options,
+  });
+  return { recorder, events };
+}
+
+const request = (id: string | number) => ({
+  id,
+  method: "tools/call",
+  params: { name: "read_file", arguments: {} },
+});
+
+describe("tool call recorder", () => {
+  test("matches concurrent numeric and string IDs independently and records out-of-order results", () => {
+    let clock = 10;
+    const { recorder, events } = harness({ now: () => clock });
+    recorder.receive(request(1));
+    recorder.receive(request("1"));
+    clock = 30;
+    recorder.respond({ id: "1", result: {} });
+    clock = 45;
+    recorder.respond({ id: 1, result: { isError: true } });
+    expect(
+      events
+        .filter((event) => event.phase === "completed")
+        .map((event) => [event.jsonRpcId, event.outcome, event.elapsedMs]),
+    ).toEqual([
+      ["1", "local_succeeded", 20],
+      [1, "local_failed", 35],
+    ]);
+  });
+
+  test("rejects duplicate IDs, ignores late responses, and preserves distinct string IDs", () => {
+    const { recorder, events } = harness();
+    recorder.receive(request(3));
+    recorder.receive(request(3));
+    recorder.receive(request("3"));
+    recorder.respond({ id: 3, result: {} });
+    recorder.respond({ id: "3", result: {} });
+    expect(events.filter((event) => event.errorCode === "duplicate_request_id")).toHaveLength(2);
+    expect(events.filter((event) => event.phase === "completed")).toHaveLength(1);
+    expect(recorder.pendingCount()).toBe(0);
+  });
+
+  test("records timeout and ignores the late response", async () => {
+    let timeoutCallback: (() => void) | undefined;
+    const { recorder, events } = harness({
+      timeoutMs: 15 * 60 * 1000,
+      schedule: (callback) => {
+        timeoutCallback = callback;
+        return 1 as unknown as ReturnType<typeof setTimeout>;
+      },
+      cancel: () => {},
+    });
+    recorder.receive(request("late"));
+    timeoutCallback!();
+    recorder.respond({ id: "late", result: {} });
+    expect(
+      events.some(
+        (event) => event.errorCode === "pending_timeout" && event.outcome === "interrupted_unknown",
+      ),
+    ).toBe(true);
+    expect(
+      events.filter(
+        (event) => event.outcome === "local_succeeded" || event.outcome === "local_failed",
+      ),
+    ).toHaveLength(0);
+  });
+
+  test("rejects calls at the configured pending capacity", () => {
+    const { recorder, events } = harness({ capacity: 1 });
+    recorder.receive(request(1));
+    recorder.receive(request(2));
+    expect(recorder.pendingCount()).toBe(1);
+    expect(
+      events.some(
+        (event) => event.errorCode === "pending_capacity" && event.outcome === "rejected",
+      ),
+    ).toBe(true);
+    recorder.close();
+  });
+
+  test("marks child closure as unknown under its generation", () => {
+    const { recorder, events } = harness({ generation: "child-generation" });
+    recorder.receive(request(1));
+    recorder.close();
+    expect(events.at(-1)).toMatchObject({
+      generation: "child-generation",
+      errorCode: "child_restarted",
+      outcome: "interrupted_unknown",
+    });
+    expect(recorder.pendingCount()).toBe(0);
+  });
+
+  test("emits a monotonic loss marker after journal drops", () => {
+    const events: ActivityEvent[] = [];
+    let allow = false;
+    const recorder = createToolCallRecorder({
+      generation: "generation-loss",
+      append: (event) => {
+        if (allow) events.push(event);
+        return allow;
+      },
+    });
+    recorder.receive(request(1));
+    allow = true;
+    recorder.receive(request(2));
+    const seq = events.map(({ seq }) => seq);
+    expect(
+      events.some(
+        (event) => event.errorCode === "activity_events_dropped" && event.progressCount === 1,
+      ),
+    ).toBe(true);
+    expect(seq.every((value, index) => index === 0 || seq[index - 1]! < value)).toBe(true);
+    recorder.close();
+  });
+});

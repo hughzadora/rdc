@@ -20,9 +20,12 @@ immutable `v<version>` tag directly on that commit. Release tooling builds once
 from that SHA and publishes the same tested assets. Checksums and provenance
 identify the repository, source commit, version, tag and artifact digests. A
 repeated publication verifies existing tag and assets and refuses mismatches.
-Historical releases with missing or incomplete assets require operator review;
-the automatic publisher does not rewrite their tags or rebuild their artifacts.
-Follow the versioned archive and checksum instructions in the README.
+An interrupted draft publication resumes by skipping matching uploaded assets and
+uploading missing assets; unexpected or mismatched assets fail closed and are
+never replaced. Historical published releases with missing or incomplete assets
+require operator review; the automatic publisher does not rewrite their tags or
+rebuild their artifacts. Follow the versioned archive and checksum instructions
+in the README.
 
 ## Commands and modules
 

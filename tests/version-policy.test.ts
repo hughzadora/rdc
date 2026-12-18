@@ -36,5 +36,9 @@ describe("release version and source policy", () => {
     expect(release).toContain('test "$object_sha" = "$TARGET_SHA"');
     expect(release).toContain("actions/download-artifact@");
     expect(release).toContain("actions/upload-artifact@");
+    expect(release).toContain('if [[ "$remote_digest" == missing ]]');
+    expect(release).toContain('if [[ "$remote_digest" != "$local_digest" ]]');
+    expect(release).toContain("refusing to replace it");
+    expect(release).toContain("for attempt in 1 2 3 4 5");
   });
 });

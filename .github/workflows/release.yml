@@ -207,15 +207,37 @@ jobs:
             draft=$(gh api "$release_path" -f "tag_name=$TAG" -f "target_commitish=$TARGET_SHA" \
               -F draft=true -F generate_release_notes=true --jq .id)
           fi
-          existing_assets=$(gh api "$release_path/$draft" --jq '[.assets[].name]')
-          if [[ "$existing_assets" != '[]' ]]; then
-            printf 'Draft release %s already contains assets; refusing to replace or mix artifacts.\n' "$TAG" >&2
-            exit 1
-          fi
-          gh release upload "$TAG" "${assets[@]}" --repo "$GH_REPO"
+          release_assets=$(gh api "$release_path/$draft")
+          expected_assets=$(printf '%s\n' "${assets[@]}" | jq -R . | jq -s .)
+          jq -e --argjson expected "$expected_assets" \
+            'all(.assets[]; (.name as $name | ($expected | index($name)) != null))' \
+            <<< "$release_assets" >/dev/null || {
+              printf 'Draft release %s contains an unexpected asset; refusing to mix artifacts.\n' "$TAG" >&2
+              exit 1
+            }
           for asset in "${assets[@]}"; do
-            digest=$(sha256sum -- "$asset")
-            gh api "$release_path/$draft" | jq -e --arg name "$asset" --arg digest "sha256:${digest%% *}" \
-              '.assets | any(.name == $name and .state == "uploaded" and .digest == $digest)' >/dev/null
+            local_digest=$(sha256sum -- "$asset")
+            local_digest="sha256:${local_digest%% *}"
+            remote_digest=$(jq -r --arg name "$asset" \
+              '[.assets[] | select(.name == $name)] | if length == 0 then "missing" else .[0].digest // "unavailable" end' \
+              <<< "$release_assets")
+            if [[ "$remote_digest" == missing ]]; then
+              gh release upload "$TAG" "$asset" --repo "$GH_REPO"
+            fi
+            if [[ "$remote_digest" == unavailable || "$remote_digest" == missing ]]; then
+              for attempt in 1 2 3 4 5; do
+                printf 'Checking uploaded asset digest (attempt %s/5).\n' "$attempt"
+                release_assets=$(gh api "$release_path/$draft")
+                remote_digest=$(jq -r --arg name "$asset" \
+                  '[.assets[] | select(.name == $name and .state == "uploaded")] | first | .digest // "unavailable"' \
+                  <<< "$release_assets")
+                [[ "$remote_digest" != unavailable ]] && break
+                sleep 2
+              done
+            fi
+            if [[ "$remote_digest" != "$local_digest" ]]; then
+              printf 'Draft release asset %s does not match this verified build; refusing to replace it.\n' "$asset" >&2
+              exit 1
+            fi
           done
           gh api --method PATCH "$release_path/$draft" -F draft=false --jq .html_url
