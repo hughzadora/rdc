@@ -131,6 +131,12 @@ describe("MCP tool-argument guard", () => {
           expect(rejected.result?.isError).toBe(true);
           expect(rejected.result?.content?.[0]?.text).toContain("RDC rejected");
 
+          const unknownTool = await mcp.request("tools/call", {
+            name: "rdc_test_unknown_tool",
+            arguments: {},
+          });
+          expect(unknownTool.result?.isError).toBe(true);
+
           const edited = await mcp.request("tools/call", {
             name: "edit_block",
             arguments: { file_path: file, old_string: "beta", new_string: "BETA" },
@@ -143,6 +149,7 @@ describe("MCP tool-argument guard", () => {
           const [log] = new Bun.Glob(".mcp-cli/logs/session-*.log").scanSync({ cwd: home });
           const debug = await Bun.file(join(home, log!)).text();
           expect(debug).toContain("tools/result edit_block ok");
+          expect(debug).toContain("tools/result rdc_test_unknown_tool failed");
           expect(debug).toContain("tools/result read_multiple_files failed");
           expect(debug).not.toContain(file);
           expect(debug).not.toContain("BETA");
@@ -151,6 +158,7 @@ describe("MCP tool-argument guard", () => {
           // paths, arguments and response bodies stay out of the journal stream.
           const stderr = mcp.stderr();
           expect(stderr).toContain("rdc-mcp: tool=edit_block ok elapsed=");
+          expect(stderr).toContain("rdc-mcp: tool=rdc_test_unknown_tool failed elapsed=");
           expect(stderr).toContain("rdc-mcp: tool=read_multiple_files failed elapsed=");
           expect(stderr).not.toContain(file);
           expect(stderr).not.toContain("BETA");

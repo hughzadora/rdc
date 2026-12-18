@@ -1,5 +1,4 @@
 import { SessionLog } from "../core/ui/logfile.js";
-import { toolTitle } from "../core/ui/tool-summary.js";
 
 /**
  * The total number of array elements and object keys a single tool call may
@@ -67,7 +66,7 @@ async function observeTools(): Promise<void> {
     transport.onmessage = (message, extra) => {
       if ("id" in message && "method" in message && message.method === "tools/call") {
         const name = message.params?.name;
-        if (typeof name === "string" && toolTitle(name) !== name && calls.size < 1024) {
+        if (typeof name === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(name) && calls.size < 1024) {
           calls.set(message.id, { name, start: performance.now() });
           log.append("DEBUG", `tools/call ${name}`);
         }
