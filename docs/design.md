@@ -189,6 +189,8 @@ The standalone archive includes the binary, notices, manifest and lockfile.
 `scripts/verify-package.ts` verifies both archives in isolated consumers and
 records their hashes in `provenance.json`. `scripts/audit.ts` checks the
 resolved Bun consumer and the standalone build's production lock entries.
+The Linux standalone archive normalizes member order, timestamps and ownership;
+package verification rebuilds it and requires the archive digest to match.
 Before publication, the workflow verifies the source SHA, tag peel, provenance
 and checksum sidecars.
 

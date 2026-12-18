@@ -16,7 +16,15 @@ function legacyRoots(): string[] {
 function legacySources(): string[] {
   const roots = legacyRoots();
   return roots
-    .filter((candidate) => existsSync(join(candidate, "installation.json")))
+    .filter((candidate) => {
+      try {
+        const receipt = lstatSync(join(candidate, "installation.json"));
+        return receipt.isFile() && !receipt.isSymbolicLink();
+      } catch (error) {
+        if (error instanceof Error && "code" in error && error.code === "ENOENT") return false;
+        throw error;
+      }
+    })
     .sort((left, right) => {
       const leftTime = lstatSync(join(left, "installation.json")).mtimeMs;
       const rightTime = lstatSync(join(right, "installation.json")).mtimeMs;

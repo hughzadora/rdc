@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  symlinkSync,
   readFileSync,
   rmSync,
   statSync,
@@ -124,6 +125,22 @@ describe("state-root migration", () => {
       expect(existsSync(join(older, "auth.json"))).toBe(true);
     },
   );
+
+  test.serial("ignores a newer symlink receipt when selecting the legacy source", () => {
+    const active = stage({}, ".mcp-cli");
+    const invalid = join(home, ".rdc");
+    mkdirSync(invalid, { mode: 0o700 });
+    const externalReceipt = join(home, "external-receipt.json");
+    writeFileSync(externalReceipt, '{"product":"rdc","version":"external"}\\n', { mode: 0o600 });
+    symlinkSync(externalReceipt, join(invalid, "installation.json"));
+    writeFileSync(join(invalid, "auth.json"), "inactive-auth\\n", { mode: 0o600 });
+    utimesSync(join(invalid, "installation.json"), new Date(), new Date(Date.now() + 4_000));
+    const root = runMigrated();
+    expect(readFileSync(join(root, "installation.json"), "utf8")).toContain("0.0.100");
+    expect(readFileSync(join(root, "auth.json"), "utf8")).toContain('"version":1');
+    expect(readFileSync(join(root, "auth.json"), "utf8")).not.toContain("inactive-auth");
+    expect(existsSync(join(active, "auth.json"))).toBe(true);
+  });
 
   test.serial(
     "leaves historical session logs untouched and does not copy them into activity history",

@@ -69,6 +69,16 @@ try {
   if (actualTarballDigest !== tarballDigest)
     fail("Bun consumer verification changed the release tarball bytes.");
   const actualArchiveDigest = createHash("sha256").update(readFileSync(archive)).digest("hex");
+  const repeatOutput = mkdtempSync(join(tmpdir(), "rdc-package-repeat-"));
+  try {
+    run(["bash", join(root, "scripts", "package-linux.sh"), repeatOutput], root);
+    const repeatedArchive = join(repeatOutput, `${pkg.name}-${pkg.version}-linux-x64.tar.gz`);
+    const repeatedDigest = createHash("sha256").update(readFileSync(repeatedArchive)).digest("hex");
+    if (repeatedDigest !== actualArchiveDigest)
+      fail("Standalone package archive is not byte-reproducible.");
+  } finally {
+    rmSync(repeatOutput, { recursive: true, force: true });
+  }
   const standaloneConsumer = join(extract, "standalone-consumer");
   mkdirSync(standaloneConsumer);
   const unpack = spawnSync(
