@@ -61,7 +61,7 @@ esac
         RDC_TUNNEL_CLIENT=tunnel,
         RDC_TEST_SYSTEMCTL_CALLS=calls,
         RDC_TEST_MODE="compfail",
-        RDC_PROFILE="existing",
+        RDC_SETUP_PROFILE="existing",
         PATH=f"{tools}:{os.environ.get('PATH', '')}",
         NO_COLOR="1",
     )
@@ -291,50 +291,6 @@ esac
             process.kill(); process.wait()
         os.close(master)
 
-    cancel_calls = os.path.join(home, "cancel-systemctl.calls")
-    os.remove(os.path.join(home, "start-entered"))
-    cancel_env = dict(env, RDC_TEST_MODE="cancel", RDC_TEST_SYSTEMCTL_CALLS=cancel_calls)
-    master, slave = pty.openpty()
-    process = subprocess.Popen(
-        ["bun", "dist/bin/rdc.js"], cwd=cwd, env=cancel_env,
-        stdin=slave, stdout=slave, stderr=slave, close_fds=True,
-    )
-    os.close(slave)
-    output = bytearray()
-    try:
-        wait_for(b"Type / to discover commands")
-        os.write(master, b"/setup")
-        wait_for(b"/setup\r\n")
-        os.write(master, b"\r")
-        wait_for("Running /setup…".encode())
-        wait_for(b"Register and start the RDC user service")
-        os.write(master, b"y\n")
-        wait_for(b"Start RDC with the user manager")
-        os.write(master, b"n\n")
-        marker = os.path.join(home, "start-entered")
-        deadline = time.monotonic() + 5
-        while not os.path.exists(marker) and time.monotonic() < deadline:
-            drain(0.1)
-        if not os.path.exists(marker):
-            raise AssertionError("workspace setup did not enter the delayed service-manager command")
-        os.write(master, b"\x1b")
-        wait_for(b"/setup cancelled", timeout=12)
-        deadline = time.monotonic() + 5
-        while process.poll() is None and time.monotonic() < deadline:
-            drain(0.1)
-        lines = Path(cancel_calls).read_text(encoding="utf-8").splitlines()
-        if "--user stop remote-commander.service" not in lines:
-            raise AssertionError(f"cancelled setup did not attempt service compensation: {lines!r}")
-        if "--user daemon-reload" not in lines:
-            raise AssertionError(f"cancelled setup did not reload the restored unit: {lines!r}")
-        if not os.path.isfile(os.path.join(data_root, "auth.json")):
-            raise AssertionError("cancelled setup removed saved auth")
-        print("Workspace cancellation during manager start triggered bounded setup rollback")
-    finally:
-        if process.poll() is None:
-            process.kill(); process.wait()
-        os.close(master)
-
     with open(os.path.join(data_root, "installation.json"), "w", encoding="utf-8") as receipt:
         json.dump({"product": "rdc", "version": "0.3.0", "profile": "existing"}, receipt)
     os.chmod(os.path.join(data_root, "installation.json"), 0o600)
@@ -368,7 +324,7 @@ esac
             process.wait()
         os.close(master)
 
-    for outcome in ("decline", "cancel", "unavailable", "edited", "replaced"):
+    for outcome in ("decline", "unavailable", "edited", "replaced"):
         with tempfile.TemporaryDirectory(prefix="profile-case-", dir=home) as profile_home:
             config = os.path.join(profile_home, ".config")
             profiles = os.path.join(config, "tunnel-client")
@@ -389,26 +345,19 @@ esac
                 HOME=profile_home,
                 XDG_CONFIG_HOME=config,
                 TUNNEL_CLIENT_PROFILE_DIR=profiles,
-                RDC_PROFILE="new-profile",
                 RDC_TEST_NEW_PROFILE="1",
                 RDC_TEST_SYSTEMCTL_UNAVAILABLE="1" if outcome in ("unavailable", "edited", "replaced") else "0",
                 RDC_TEST_SYSTEMCTL_CALLS=manager_calls,
             )
-            workspace = outcome == "cancel"
             master, slave = pty.openpty()
             process = subprocess.Popen(
-                ["bun", "dist/bin/rdc.js", *([] if workspace else ["setup"])],
+                ["bun", "dist/bin/rdc.js", "setup", "--profile=new-profile"],
                 cwd=cwd, env=profile_env, stdin=slave, stdout=slave, stderr=slave,
                 close_fds=True,
             )
             os.close(slave)
             output = bytearray()
             try:
-                if workspace:
-                    wait_for(b"Type / to discover commands")
-                    os.write(master, b"/setup")
-                    wait_for(b"Configure the local RDC service")
-                    os.write(master, b"\r")
                 wait_for(b"Existing OpenAI Tunnel ID: ")
                 os.write(master, b"tunnel_fixture\r")
                 wait_for(b"Register and start the RDC user service")
@@ -423,10 +372,7 @@ esac
                     with open(profile + ".replacement", "wb") as stream:
                         stream.write(initialized)
                     os.replace(profile + ".replacement", profile)
-                if workspace:
-                    os.write(master, b"\x1b")
-                    wait_for(b"/setup cancelled")
-                elif outcome == "decline":
+                if outcome == "decline":
                     os.write(master, b"n\n")
                     if process.wait(timeout=5) != 0:
                         raise AssertionError("declining registration did not exit successfully")

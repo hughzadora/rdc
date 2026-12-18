@@ -49,13 +49,10 @@ build:
 
 pty:
     uv run --locked python tests/terminal_pty.py
-    uv run --locked python tests/workspace_pty.py .
     uv run --locked python tests/setup_rollback_pty.py .
     uv run --locked python tests/tunnel_client_pty.py .
     uv run --locked python tests/uninstall_rollback_pty.py .
     uv run --locked python tests/credential_pty.py .
-    uv run --locked python tests/demo_exit_pty.py
-    uv run --locked python tests/workspace_exit_pty.py
     uv run --locked python tests/log_exit_pty.py
     bun run test:version
 

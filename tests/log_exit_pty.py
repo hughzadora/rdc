@@ -29,7 +29,7 @@ def main() -> int:
     env = dict(os.environ, PATH=f"{directory}:{os.environ['PATH']}", TERM="xterm-256color")
     master, slave = pty.openpty()
     child = subprocess.Popen(
-        [str(RDC), "log", "-n", "0"],
+        [str(RDC), "logs", "--follow", "-n", "0"],
         env=env,
         stdin=slave,
         stdout=slave,

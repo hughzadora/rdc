@@ -207,7 +207,6 @@ function stageCurrentCli(old: Snapshot, stage: string): { unit: Buffer; receipt:
     XDG_DATA_HOME: join(stageHome, ".local", "share"),
     RDC_HOME: join(stageHome, ".rdc"),
     RDC_SETUP_STAGED: "1",
-    RDC_PROFILE: profile,
     ...(typeof client?.path === "string" ? { RDC_TUNNEL_CLIENT: client.path } : {}),
   };
   const setup = run(
@@ -216,6 +215,7 @@ function stageCurrentCli(old: Snapshot, stage: string): { unit: Buffer; receipt:
       ...(entrypoint() === process.execPath ? [] : [entrypoint()]),
       "setup",
       "--yes",
+      `--profile=${profile}`,
       old.autostart ? "--autostart" : "--no-autostart",
     ],
     env,

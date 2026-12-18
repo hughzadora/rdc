@@ -1,6 +1,5 @@
 import * as clack from "@clack/prompts";
 import { isTerminalGone, redactRecord } from "./redact.js";
-import { SessionLog } from "./logfile.js";
 import { formatDuration, truncate } from "./format.js";
 import { guide, paint, symbols, toneForSymbol, type Tone } from "./theme.js";
 
@@ -81,7 +80,7 @@ function stdinClosed(): Promise<null> {
  * Bun reports a failed write to a closed terminal as an `error` event on the
  * stream rather than a throw from `write`, so the listener is what keeps the
  * process alive — and it has to be installed for every mode, because a pipe
- * output or a demo started after the window closed writes in `plain` mode too.
+ * output after the window closed writes in `plain` mode too.
  *
  * Installed once, and only for the terminal-gone codes; a real I/O fault still
  * surfaces.
@@ -139,7 +138,6 @@ export class Ui {
   readonly mode: UiMode;
   readonly verbose: boolean;
   readonly #sink: ((chunk: string) => void) | null;
-  readonly #log: SessionLog;
   #queue: Promise<void> = Promise.resolve();
   #spinner: ReturnType<typeof clack.spinner> | null = null;
   #spinnerLabel: string | null = null;
@@ -152,13 +150,7 @@ export class Ui {
     if (this.mode === "pretty" && process.stdout.columns === 0) process.stdout.columns = 80;
     this.verbose = options.verbose ?? false;
     this.#sink = options.sink ?? null;
-    this.#log = new SessionLog();
     installTerminalGuards();
-  }
-
-  /** The path of the session log, shown when a command fails. */
-  get logPath(): string {
-    return this.#log.path;
   }
 
   /** Write one chunk of already-formatted text. */
@@ -352,9 +344,8 @@ export class Ui {
     });
   }
 
-  /** 详细信息仅用于终端，避免把路径、参数或错误正文写入会话日志。 */
+  /** Write redacted diagnostic details to stderr when verbose mode is enabled. */
   verboseEvent(event: string, payload?: unknown): void {
-    this.#log.append("DEBUG", event);
     if (!this.verbose) return;
     const clean = redactRecord(payload);
     const detail =
@@ -409,10 +400,9 @@ export class Ui {
     });
   }
 
-  /** Wait until every queued log line is on disk. */
+  /** Wait until every queued terminal write has completed. */
   async flushLog(): Promise<void> {
     await this.#drain();
-    await this.#log.flush();
   }
 
   /** Close the spinner and the guide so no line is left hanging. */
@@ -429,7 +419,6 @@ export class Ui {
       }
     });
     await this.#queue;
-    await this.#log.flush();
   }
 
   /** @internal Used by step handles. */

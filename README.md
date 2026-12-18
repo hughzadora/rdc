@@ -61,7 +61,7 @@ In one sentence: **a Linux x86-64 CLI that runs the official Desktop Commander M
 | **OpenAI Secure MCP Tunnel** | Official control-plane connection from your machine to the OpenAI control plane; carries MCP traffic over a managed channel | A private, authenticated pipe between your host and the control plane |
 | **tunnel-client** | Official OpenAI executable that maintains the Tunnel connection; RDC downloads, verifies, and runs it | The dialer that keeps the pipe open |
 | **Tunnel profile** | A local YAML file that selects a Tunnel ID and the MCP server command; RDC can own or reuse it | A named connection preset |
-| **Runtime key** | `RDC_API_KEY` / `CONTROL_PLANE_API_KEY`; stored plaintext at `~/.mcp-cli/auth.json` (0600 under 0700) | The credential the Tunnel client uses to authenticate |
+| **Runtime key** | `RDC_API_KEY`; stored plaintext at `~/.mcp-cli/auth.json` (0600 under 0700) | The credential the Tunnel client uses to authenticate |
 | **systemd user service** | `remote-commander.service`; runs under your user manager, carries absolute paths and version markers | The long-lived process that keeps the Tunnel + Desktop Commander alive |
 | **Local readiness vs external Plugin call** | `/readyz`, `/health/control-plane`, `/health/mcp` report local state only; they do not confirm a Plugin invoked a tool | Your service can be "ready" while no external Plugin has called anything |
 
@@ -176,7 +176,7 @@ rdc status
 | `Set RDC_API_KEY in the environment before non-interactive setup.` | Key not exported | `export RDC_API_KEY="..."` before `rdc setup --yes` |
 | `Official tunnel-client is unavailable.` | Download/verify failed or no client on PATH | Check network; `rdc doctor` reports `config_source`, `profile_load`, … |
 | `rdc` not found | Binary not on PATH | Ensure `~/.local/bin` is on PATH; check `command -v rdc` |
-| Local ready no but service running | `/readyz` not responding yet | `rdc doctor` + `rdc log --lines 250 --no-follow` |
+| Local ready no but service running | `/readyz` not responding yet | `rdc doctor` + `rdc logs --lines 250` |
 
 ---
 
@@ -251,8 +251,8 @@ rdc --version
 
 | Parameter | Value | Why |
 |---|---|---|
-| `RDC_API_KEY` / `CONTROL_PLANE_API_KEY` | Runtime key for Tunnel | Shell commands read it; never in unit/profile (`src/application/commands.ts:272,649-650`) |
-| `RDC_PROFILE` | Select profile non-interactively | Used when multiple profiles exist (`src/application/commands.ts:678-679,951`) |
+| `RDC_API_KEY` | Runtime key for Tunnel | Shell commands read it; never in unit/profile (`src/application/commands.ts:272,649-650`) |
+| `--profile` | Select profile non-interactively | Used when multiple profiles exist (`src/application/commands.ts:678-679,951`) |
 | `RDC_TUNNEL_CLIENT` | Override tunnel-client resolution | Bypasses configured/recorded/managed/PATH order (`src/tunnel/resolve.ts:81`) |
 | `TUNNEL_CLIENT_PROFILE_DIR` | Custom profile directory | Used by `setup` when creating a profile (`src/application/commands.ts:696`) |
 | `XDG_CONFIG_HOME` | Unit directory base | `${XDG_CONFIG_HOME:-~/.config}/systemd/user/` (`src/application/commands.ts:120-121`) |
@@ -355,25 +355,16 @@ Measured numbers (from `docs/v0.0.100-acceptance.md` v0.0.100 on-host verificati
 | `rdc start` | — | Start registered service |
 | `rdc stop` | — | Stop registered service |
 | `rdc restart` | — | Restart registered service |
-| `rdc log` | `-n, --lines <count>` (default 100, max 10000), `--no-follow` | Follow or print service journal |
+| `rdc logs` | `-n, --lines <count>` (default 50, max 10000), `--follow`, `--since`, `--level`, `--source`, `--tool`, `--json`, `--details` | Read private local activity events; `--follow` follows the systemd journal |
+| `rdc enable` / `rdc disable` | — | Enable or disable service autostart |
 | `rdc uninstall` | `--yes` | Remove RDC service and RDC-owned data |
 | `rdc auth status` | — | Show key configuration state |
-| `rdc auth login` | `[api-key]`, `--env <name>`, `--yes` | Save Tunnel runtime key |
+| `rdc auth login` | hidden prompt or `RDC_API_KEY`, `--yes` | Save Tunnel runtime key; positional secrets are rejected |
 | `rdc auth logout` | `--yes` | Stop service and remove runtime key |
-| `rdc autostart status` | — | Show autostart state |
-| `rdc autostart enable` | — | Enable service autostart |
-| `rdc autostart disable` | — | Disable service autostart |
-| `rdc help` | — | Show grouped commands |
-| `rdc` (no args) | — | Open interactive workspace (TTY only) |
+| `rdc` (no args) | — | Print help without changing local state |
 | Global: `-v, --verbose` | — | Show diagnostic events on stderr |
-| Global: `--demo` | — | Preview RDC without contacting a Tunnel |
-| Global: `--version`, `-h` | — | Version and help |
-
-### Interactive workspace
-
-- Bare `rdc` on a TTY opens the workspace.
-- `/` opens menu; arrows move selection; Tab completes; Enter runs; Esc clears.
-- Without TTY, bare `rdc` prints a hint.
+| Global: `--no-color` / `NO_COLOR` | — | Disable terminal color |
+| Global: `--version`, `--help` | — | Version and help |
 
 ### Choosing a command (decision tree)
 
@@ -382,21 +373,20 @@ flowchart TD
     Goal{What do you need?}
     Goal -- first run --> Setup[rdc setup --yes]
     Goal -- daily state --> Status[rdc status / rdc status --json]
-    Goal -- logs --> Log[rdc log [--lines n] [--no-follow]]
+    Goal -- logs --> Log[rdc logs [--lines n] [--follow] [--json]]
     Goal -- service control --> Svc[rdc start / stop / restart]
-    Goal -- autostart --> Auto[rdc autostart status / enable / disable]
+    Goal -- autostart --> Auto[rdc enable / disable]
     Goal -- key management --> Auth[rdc auth login / status / logout]
     Goal -- new version --> Upgrade[rdc upgrade then rdc rollback if needed]
     Goal -- remove --> Uninstall[rdc uninstall --yes]
-    Goal -- interactive --> Work[bare rdc + /]
 ```
 
 ### Output modes
 
-- `pretty` (default on TTY): colored, structured sections, spinners.
-- `plain` (non-TTY or piped): plain text, one line per entry.
-- `--json` (on `status`): machine-readable object per `src/contracts/status.ts`.
-- `rdc log -v` prints every raw journal entry; piped output keeps one timestamp per entry (`docs/design.md:145,158-159`).
+- TTY output may use color; `--no-color` and `NO_COLOR` disable it.
+- Piped and `--json` output stays free of ANSI decoration.
+- `status --json` writes a JSON object. `logs --json` writes one activity event per NDJSON line.
+- `logs --follow` follows the systemd journal; the default `logs` view reads the bounded private activity store.
 - Any sample output shown in this document is labeled **Example (not measured)**.
 
 ---
@@ -413,7 +403,7 @@ flowchart TD
     NotFound -- no --> SetupFail{setup fails?}
     SetupFail -- yes --> Fix2[tunnel-client present? systemctl --user works? rdc doctor]
     SetupFail -- no --> NotReady{not ready?}
-    NotReady -- yes --> Fix3[rdc doctor; rdc log --lines 250 --no-follow]
+    NotReady -- yes --> Fix3[rdc doctor; rdc logs --lines 250]
     NotReady -- no --> PluginMiss{Plugin call missing?}
     PluginMiss -- yes --> Fix4[confirm in authorized Plugin client; rdc status only reports local state]
     PluginMiss -- no --> NonInteract{non-interactive error?}
@@ -440,7 +430,7 @@ flowchart TD
 rdc status
 rdc status --json
 rdc doctor
-rdc log --lines 250 --no-follow
+rdc logs --lines 250
 rdc --verbose <command>
 ```
 

@@ -61,7 +61,7 @@
 | **OpenAI Secure MCP Tunnel** | 从你的机器到 OpenAI 控制平面的官方控制连接；在托管通道上承载 MCP 流量 | 你的主机与控制平面之间的私有、认证管道 |
 | **tunnel-client** | 官方 OpenAI 可执行文件，维护 Tunnel 连接；RDC 下载、验证并运行它 | 保持管道打开的拨号器 |
 | **Tunnel 配置文件** | 选择 Tunnel ID 和 MCP 服务器命令的本地 YAML 文件；RDC 可拥有或复用 | 命名的连接预设 |
-| **运行时密钥** | `RDC_API_KEY` / `CONTROL_PLANE_API_KEY`；以纯文本存储在 `~/.mcp-cli/auth.json`（0600 在 0700 目录下） | Tunnel 客户端用于认证的凭据 |
+| **运行时密钥** | `RDC_API_KEY`；以纯文本存储在 `~/.mcp-cli/auth.json`（0600 在 0700 目录下） | Tunnel 客户端用于认证的凭据 |
 | **systemd 用户服务** | `remote-commander.service`；在你的用户管理器下运行，携带绝对路径和版本标记 | 维持 Tunnel + Desktop Commander 存活的长期进程 |
 | **本地就绪 vs 外部 Plugin 调用** | `/readyz`、`/health/control-plane`、`/health/mcp` 仅报告本地状态；不确认 Plugin 调用了工具 | 你的服务可能 "ready"，但外部 Plugin 尚未调用任何工具 |
 
@@ -176,7 +176,7 @@ rdc status
 | `Set RDC_API_KEY in the environment before non-interactive setup.` | 未导出密钥 | `export RDC_API_KEY="..."` 后再运行 `rdc setup --yes` |
 | `Official tunnel-client is unavailable.` | 下载/验证失败或 PATH 无客户端 | 检查网络；`rdc doctor` 报告 `config_source`、`profile_load` 等 |
 | `rdc` not found | 二进制不在 PATH | 确保 `~/.local/bin` 在 PATH；检查 `command -v rdc` |
-| Local ready no 但 service running | `/readyz` 尚未响应 | `rdc doctor` + `rdc log --lines 250 --no-follow` |
+| Local ready no 但 service running | `/readyz` 尚未响应 | `rdc doctor` + `rdc logs --lines 250` |
 
 ---
 
@@ -251,8 +251,8 @@ rdc --version
 
 | 参数 | 值 | 说明 |
 |---|---|---|
-| `RDC_API_KEY` / `CONTROL_PLANE_API_KEY` | Tunnel 运行时密钥 | Shell 命令读取；绝不写入单元/配置（`src/application/commands.ts:272,649-650`） |
-| `RDC_PROFILE` | 非交互选择配置文件 | 多配置时使用（`src/application/commands.ts:678-679,951`） |
+| `RDC_API_KEY` | Tunnel 运行时密钥 | Shell 命令读取；绝不写入单元/配置（`src/application/commands.ts:272,649-650`） |
+| `--profile` | 非交互选择配置文件 | 多配置时使用（`src/application/commands.ts:678-679,951`） |
 | `RDC_TUNNEL_CLIENT` | 覆盖 tunnel-client 解析 | 跳过配置/记录/托管/PATH 顺序（`src/tunnel/resolve.ts:81`） |
 | `TUNNEL_CLIENT_PROFILE_DIR` | 自定义配置目录 | `setup` 创建配置时使用（`src/application/commands.ts:696`） |
 | `XDG_CONFIG_HOME` | 单元目录基础 | `${XDG_CONFIG_HOME:-~/.config}/systemd/user/`（`src/application/commands.ts:120-121`） |
@@ -355,25 +355,16 @@ flowchart LR
 | `rdc start` | — | 启动已注册服务 |
 | `rdc stop` | — | 停止已注册服务 |
 | `rdc restart` | — | 重启已注册服务 |
-| `rdc log` | `-n, --lines <count>`（默认 100，最大 10000）, `--no-follow` | 跟踪或打印服务日志 |
+| `rdc logs` | `-n, --lines <count>`（默认 50，最大 10000）、`--follow`、`--since`、`--level`、`--source`、`--tool`、`--json`、`--details` | 读取本地私有活动事件；`--follow` 跟踪 systemd journal |
+| `rdc enable` / `rdc disable` | — | 启用或禁用服务自动启动 |
 | `rdc uninstall` | `--yes` | 移除 RDC 服务和 RDC 自有数据 |
 | `rdc auth status` | — | 显示密钥配置状态 |
-| `rdc auth login` | `[api-key]`, `--env <name>`, `--yes` | 保存 Tunnel 运行时密钥 |
+| `rdc auth login` | 隐藏输入或 `RDC_API_KEY`、`--yes` | 保存 Tunnel 运行时密钥；拒绝位置参数密钥 |
 | `rdc auth logout` | `--yes` | 停止服务并移除运行时密钥 |
-| `rdc autostart status` | — | 显示自动启动状态 |
-| `rdc autostart enable` | — | 启用服务自动启动 |
-| `rdc autostart disable` | — | 禁用服务自动启动 |
-| `rdc help` | — | 显示分组命令 |
-| `rdc`（无参数） | — | 打开交互式工作区（仅 TTY） |
+| `rdc`（无参数） | — | 打印帮助，不修改本地状态 |
 | 全局: `-v, --verbose` | — | 在 stderr 显示诊断事件 |
-| 全局: `--demo` | — | 预览 RDC 而不联系 Tunnel |
-| 全局: `--version`, `-h` | — | 版本与帮助 |
-
-### 交互式工作区
-
-- TTY 上直接运行 `rdc` 打开工作区。
-- `/` 打开菜单；方向键移动选择；Tab 补全；Enter 执行；Esc 清除。
-- 无 TTY 时直接运行 `rdc` 打印提示。
+| 全局: `--no-color` / `NO_COLOR` | — | 禁用终端颜色 |
+| 全局: `--version`, `--help` | — | 版本与帮助 |
 
 ### 命令选择（决策树）
 
@@ -382,21 +373,20 @@ flowchart TD
     Goal{你需要什么?}
     Goal -- 首次运行 --> Setup[rdc setup --yes]
     Goal -- 日常状态 --> Status[rdc status / rdc status --json]
-    Goal -- 日志 --> Log[rdc log [--lines n] [--no-follow]]
+    Goal -- 日志 --> Log[rdc logs [--lines n] [--follow] [--json]]
     Goal -- 服务控制 --> Svc[rdc start / stop / restart]
-    Goal -- 自动启动 --> Auto[rdc autostart status / enable / disable]
+    Goal -- 自动启动 --> Auto[rdc enable / disable]
     Goal -- 密钥管理 --> Auth[rdc auth login / status / logout]
     Goal -- 新版本 --> Upgrade[rdc upgrade 再 rdc rollback 若需]
     Goal -- 卸载 --> Uninstall[rdc uninstall --yes]
-    Goal -- 交互式 --> Work[直接 rdc + /]
 ```
 
 ### 输出模式
 
-- `pretty`（TTY 默认）：彩色、结构化区块、spinner。
-- `plain`（非 TTY 或管道）：纯文本，每条一行。
-- `--json`（`status` 上）：机器可读对象，符合 `src/contracts/status.ts`。
-- `rdc log -v` 打印每条原始日志条目；管道输出保留每条一个时间戳（`docs/design.md:145,158-159`）。
+- TTY 输出可使用颜色；`--no-color` 和 `NO_COLOR` 会禁用颜色。
+- 管道和 `--json` 输出不含 ANSI 装饰。
+- `status --json` 输出 JSON 对象；`logs --json` 每行输出一个 NDJSON 活动事件。
+- `logs --follow` 跟踪 systemd journal；默认 `logs` 读取有界的私有活动存储。
 - 本文档中展示的任何示例输出均标注 **示例（未实测）**。
 
 ---
@@ -413,7 +403,7 @@ flowchart TD
     NotFound -- no --> SetupFail{setup 失败?}
     SetupFail -- yes --> Fix2[tunnel-client 存在? systemctl --user 可用? rdc doctor]
     SetupFail -- no --> NotReady{未就绪?}
-    NotReady -- yes --> Fix3[rdc doctor; rdc log --lines 250 --no-follow]
+    NotReady -- yes --> Fix3[rdc doctor; rdc logs --lines 250]
     NotReady -- no --> PluginMiss{缺少 Plugin 调用?}
     PluginMiss -- yes --> Fix4[在授权的 Plugin 客户端确认; rdc status 仅报告本地状态]
     PluginMiss -- no --> NonInteract{非交互报错?}
@@ -440,7 +430,7 @@ flowchart TD
 rdc status
 rdc status --json
 rdc doctor
-rdc log --lines 250 --no-follow
+rdc logs --lines 250
 rdc --verbose <command>
 ```
 

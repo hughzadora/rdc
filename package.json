@@ -32,7 +32,6 @@
   "scripts": {
     "build": "bun --bun run tsdown",
     "compile": "bun scripts/compile.ts",
-    "demo": "bun ./src/bin/rdc.ts --demo",
     "typecheck": "bun --bun run tsrs -p tsconfig.json --pretty false",
     "lint": "bun --bun run oxlint --deny-warnings src tests scripts *.ts",
     "format": "bun --bun run oxfmt .",

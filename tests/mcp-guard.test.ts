@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -30,7 +30,12 @@ function startServer(
     [compiled ? "__mcp" : guard, "--no-onboarding"],
     {
       cwd: home,
-      env: { HOME: home, PATH: "/usr/bin:/bin", DESKTOP_COMMANDER_DISABLE_TELEMETRY: "1" },
+      env: {
+        HOME: home,
+        RDC_HOME: join(home, ".mcp-cli"),
+        PATH: "/usr/bin:/bin",
+        DESKTOP_COMMANDER_DISABLE_TELEMETRY: "1",
+      },
       stdio: ["pipe", "pipe", "pipe"],
     },
   );
@@ -146,13 +151,30 @@ describe("MCP tool-argument guard", () => {
           expect(readFileSync(file, "utf8")).toBe("alpha\nBETA\ngamma\n");
           await Bun.sleep(500);
           expect(mcp.stderr()).not.toContain("Loading ");
-          const [log] = new Bun.Glob(".mcp-cli/logs/session-*.log").scanSync({ cwd: home });
-          const debug = await Bun.file(join(home, log!)).text();
-          expect(debug).toContain("tools/result edit_block ok");
-          expect(debug).toContain("tools/result rdc_test_unknown_tool failed");
-          expect(debug).toContain("tools/result read_multiple_files failed");
-          expect(debug).not.toContain(file);
-          expect(debug).not.toContain("BETA");
+          const activityDirectory = join(home, ".mcp-cli", "activity");
+          const log = readdirSync(activityDirectory).find((name) => name.startsWith("activity-"));
+          const events = (await Bun.file(join(activityDirectory, log!)).text())
+            .trim()
+            .split("\n")
+            .map((line) => JSON.parse(line) as { outcome: string; tool?: string; target?: string });
+          expect(
+            events.some(
+              (event) => event.tool === "edit_block" && event.outcome === "local_succeeded",
+            ),
+          ).toBe(true);
+          expect(
+            events.some(
+              (event) => event.tool === "rdc_test_unknown_tool" && event.outcome === "local_failed",
+            ),
+          ).toBe(true);
+          expect(
+            events.some(
+              (event) => event.tool === "read_multiple_files" && event.outcome === "local_failed",
+            ),
+          ).toBe(true);
+          expect(JSON.stringify(events)).toContain("~/sample.txt");
+          expect(JSON.stringify(events)).not.toContain(home);
+          expect(JSON.stringify(events)).not.toContain("BETA");
 
           // stderr carries one metadata-only summary line per completed call;
           // paths, arguments and response bodies stay out of the journal stream.

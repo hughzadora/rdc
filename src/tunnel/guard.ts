@@ -1,4 +1,7 @@
-import { SessionLog } from "../core/ui/logfile.js";
+import { randomUUID } from "node:crypto";
+import { homedir } from "node:os";
+import { appendActivity } from "../storage/activity.js";
+import type { ActivityEvent } from "../contracts/events.js";
 
 /**
  * The total number of array elements and object keys a single tool call may
@@ -15,6 +18,26 @@ export const MAX_TOOL_ARGUMENT_ELEMENTS = 10_000;
  */
 function printableToolName(name: string): string {
   return /^[A-Za-z0-9_-]{1,64}$/.test(name) ? name : "unknown-tool";
+}
+
+function safeTarget(arguments_: unknown): string | undefined {
+  if (arguments_ === null || typeof arguments_ !== "object" || Array.isArray(arguments_))
+    return undefined;
+  const fields = arguments_ as Record<string, unknown>;
+  const targets: string[] = [];
+  for (const key of ["path", "file_path", "directory_path", "cwd", "root"]) {
+    const value = fields[key];
+    if (typeof value !== "string" || value.length === 0) continue;
+    let safe = value.replaceAll(/[\r\n\t\0]/g, "?").slice(0, 512);
+    const home = process.env.HOME || homedir();
+    if (safe === home) safe = "~";
+    else if (safe.startsWith(`${home}/`)) safe = `~/${safe.slice(home.length + 1)}`;
+    if (/(^|[/\\])(?:\.env|credentials?|secrets?|tokens?|auth)(?:[/\\.]|$)/i.test(safe))
+      safe = safe.replace(/[^/\\]+$/u, "[redacted]");
+    if (!targets.includes(safe)) targets.push(safe);
+    if (targets.length === 4) break;
+  }
+  return targets.length ? targets.join(", ") : undefined;
 }
 
 export function withinToolArgumentBudget(value: unknown): boolean {
@@ -58,17 +81,42 @@ function installBudget(schema: object): void {
 async function observeTools(): Promise<void> {
   const { server } = await import("@wonderwhy-er/desktop-commander/dist/server.js");
   const connect = server.connect.bind(server);
-  const log = new SessionLog();
   server.connect = async (transport) => {
-    const calls = new Map<string | number, { name: string; start: number }>();
+    const generation = randomUUID();
+    let sequence = 0;
+    const calls = new Map<
+      string | number,
+      { name: string; start: number; callId: string; target?: string }
+    >();
     const receive = transport.onmessage;
     const send = transport.send.bind(transport);
     transport.onmessage = (message, extra) => {
       if ("id" in message && "method" in message && message.method === "tools/call") {
         const name = message.params?.name;
         if (typeof name === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(name) && calls.size < 1024) {
-          calls.set(message.id, { name, start: performance.now() });
-          log.append("DEBUG", `tools/call ${name}`);
+          const callId = randomUUID();
+          const target = safeTarget(message.params?.arguments);
+          calls.set(message.id, {
+            name,
+            start: performance.now(),
+            callId,
+            ...(target ? { target } : {}),
+          });
+          const event: ActivityEvent = {
+            schemaVersion: 1,
+            timestamp: new Date().toISOString(),
+            source: "mcp",
+            generation,
+            seq: ++sequence,
+            callId,
+            jsonRpcId: message.id,
+            tool: name,
+            phase: "received",
+            outcome: "received",
+            deliveryEvidence: "none",
+            ...(target ? { target } : {}),
+          };
+          appendActivity(event);
         }
       }
       receive?.(message, extra);
@@ -80,7 +128,21 @@ async function observeTools(): Promise<void> {
           calls.delete(message.id);
           const ok = "result" in message && !message.result.isError;
           const elapsed = Math.round(performance.now() - call.start);
-          log.append("DEBUG", `tools/result ${call.name} ${ok ? "ok" : "failed"} ${elapsed}ms`);
+          appendActivity({
+            schemaVersion: 1,
+            timestamp: new Date().toISOString(),
+            source: "mcp",
+            generation,
+            seq: ++sequence,
+            callId: call.callId,
+            jsonRpcId: message.id,
+            tool: call.name,
+            phase: "completed",
+            outcome: ok ? "local_succeeded" : "local_failed",
+            elapsedMs: elapsed,
+            deliveryEvidence: "none",
+            ...(call.target ? { target: call.target } : {}),
+          });
           process.stderr.write(
             `rdc-mcp: tool=${printableToolName(call.name)} ${ok ? "ok" : "failed"} elapsed=${elapsed}ms\n`,
           );

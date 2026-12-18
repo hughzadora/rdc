@@ -96,13 +96,14 @@ describe("CLI contract", () => {
       "setup",
       "status",
       "doctor",
-      "log",
+      "logs",
+      "enable",
+      "disable",
       "start",
       "stop",
       "restart",
       "uninstall",
       "auth",
-      "autostart",
     ])
       expect(result.stdout).toContain(name);
     const setupHelp = spawnSync(process.execPath, [cli, "setup", "--help"], { encoding: "utf8" });
@@ -114,7 +115,7 @@ describe("CLI contract", () => {
   test("non-TTY bare invocation prints bounded help", () => {
     const result = spawnSync(process.execPath, [cli], { encoding: "utf8" });
     expect(result.status).toBe(0);
-    expect(result.stdout).toContain("rdc --help");
+    expect(result.stdout).toContain("Usage: rdc");
   });
 
   test("status --json emits only parseable JSON in an isolated home", () => {
@@ -127,13 +128,11 @@ describe("CLI contract", () => {
       const value = JSON.parse(result.stdout) as {
         installed: boolean;
         service: string;
-        cliSource: string;
-        upgradeHint: string;
+        version: string;
       };
       expect(value.installed).toBe(false);
       expect(value.service).toBe("not-installed");
-      expect(value.cliSource).toBe("source");
-      expect(value.upgradeHint).toContain("bun run build");
+      expect(value.version).toBeTruthy();
       expect(result.status).toBe(1);
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -375,29 +374,30 @@ esac
         { mode: 0o700 },
       );
       const log = (count: string) =>
-        spawnSync(process.execPath, [cli, "log", "--no-follow", "--lines", count], {
+        spawnSync(process.execPath, [cli, "logs", "--lines", count], {
           encoding: "utf8",
-          env,
+          env: { ...env, HOME: dir, RDC_HOME: join(dir, ".mcp-cli") },
           cwd: dir,
         });
       expect(log("0").status).toBe(0);
       for (const count of ["-1", "10001", "invalid"]) {
         const invalid = log(count);
-        expect(invalid.status).not.toBe(0);
+        expect(invalid.status).toBe(2);
         expect(invalid.stderr).toContain("0 to 10000");
       }
+      const badSource = spawnSync(process.execPath, [cli, "logs", "--source", "unknown"], {
+        encoding: "utf8",
+        env,
+      });
+      expect(badSource.status).toBe(2);
+      const info = spawnSync(process.execPath, [cli, "logs", "--level", "info"], {
+        encoding: "utf8",
+        env,
+      });
+      expect(info.status).toBe(0);
       const output = log("10000");
       expect(output.status).toBe(0);
-      expect(output.stdout).toContain(
-        '2026-12-13 00:07:45+08:00  INFO  {"level":"info","msg":"stdio mcp command started","output":"private output","arguments":"private arguments","apiKey":"[REDACTED]"}',
-      );
-      expect(output.stdout).not.toContain("synthetic-secret-value");
-      expect(output.stdout).toContain("plain upstream warning\nsecond line� token=[REDACTED]");
-      expect(output.stdout).toContain("private message");
-      expect(output.stdout).not.toContain("invalid record");
-      const failed = log("1");
-      expect(failed.status).toBe(1);
-      expect(failed.stderr).toContain("journalctl exit 3");
+      expect(output.stdout).toBe("");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -423,7 +423,7 @@ setInterval(() => {}, 1000);
 `,
       { mode: 0o700 },
     );
-    const child = spawn(process.execPath, [cli, "log", "--lines", "0"], {
+    const child = spawn(process.execPath, [cli, "logs", "--follow", "--lines", "0"], {
       env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, TZ: "America/New_York" },
       cwd: dir,
     });
@@ -461,20 +461,20 @@ setInterval(() => {}, 1000);
         HOME: dir,
         XDG_CONFIG_HOME: join(dir, ".config"),
       };
-      delete env.RDC_API_KEY;
       delete env.CONTROL_PLANE_API_KEY;
-      const login = spawnSync(process.execPath, [cli, "auth", "login", "synthetic-key"], {
+      env.RDC_API_KEY = "rdc-fixture-key";
+      const login = spawnSync(process.execPath, [cli, "auth", "login"], {
         encoding: "utf8",
         env,
       });
       expect(login.status).toBe(0);
-      expect(login.stdout + login.stderr).not.toContain("synthetic-key");
+      expect(login.stdout + login.stderr).not.toContain(env.RDC_API_KEY);
       const status = spawnSync(process.execPath, [cli, "auth", "status"], {
         encoding: "utf8",
         env,
       });
       expect(status.stdout).toContain("configured");
-      expect(status.stdout).not.toContain("synthetic-key");
+      expect(status.stdout).not.toContain(env.RDC_API_KEY);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -515,29 +515,34 @@ setInterval(() => {}, 1000);
     }
   });
 
-  test("auth login replaces a saved key only with --yes in a non-interactive shell", () => {
+  test("auth login rejects positional credentials and replaces only with --yes", () => {
     const dir = mkdtempSync(join(tmpdir(), "rdc-cli-replace-auth-"));
     try {
       const env: NodeJS.ProcessEnv = {
         ...process.env,
         HOME: dir,
         XDG_CONFIG_HOME: join(dir, ".config"),
+        RDC_API_KEY: "rdc-first-test-key",
       };
-      delete env.RDC_API_KEY;
       delete env.CONTROL_PLANE_API_KEY;
-      const run = (...args: string[]) =>
-        spawnSync(process.execPath, [cli, "auth", "login", ...args], {
-          encoding: "utf8",
-          env,
-          stdio: ["ignore", "pipe", "pipe"],
-        });
-      expect(run("first-key").status).toBe(0);
-      const refused = run("second-key");
-      expect(refused.status).not.toBe(0);
-      expect(refused.stderr).toContain("--yes");
-      expect(readFileSync(join(dir, ".mcp-cli", "auth.json"), "utf8")).toContain("first-key");
-      expect(run("second-key", "--yes").status).toBe(0);
-      expect(readFileSync(join(dir, ".mcp-cli", "auth.json"), "utf8")).toContain("second-key");
+      const first = spawnSync(process.execPath, [cli, "auth", "login"], { encoding: "utf8", env });
+      expect(first.status).toBe(0);
+      const rejected = spawnSync(process.execPath, [cli, "auth", "login", "positional-secret"], {
+        encoding: "utf8",
+        env,
+      });
+      expect(rejected.status).toBe(2);
+      expect(readFileSync(join(dir, ".mcp-cli", "auth.json"), "utf8")).toContain(
+        "rdc-first-test-key",
+      );
+      const replace = spawnSync(process.execPath, [cli, "auth", "login", "--yes"], {
+        encoding: "utf8",
+        env: { ...env, RDC_API_KEY: "rdc-second-test-key" },
+      });
+      expect(replace.status).toBe(0);
+      expect(readFileSync(join(dir, ".mcp-cli", "auth.json"), "utf8")).toContain(
+        "rdc-second-test-key",
+      );
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -729,7 +734,7 @@ setInterval(() => process.stdout.write("{}" + "\\n"), 100);
 `,
       { mode: 0o700 },
     );
-    const child = spawn(process.execPath, [cli, "log", "--lines", "0"], {
+    const child = spawn(process.execPath, [cli, "logs", "--follow", "--lines", "0"], {
       env: { ...process.env, PATH: `${dir}:${process.env.PATH}` },
       cwd: dir,
     });

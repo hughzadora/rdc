@@ -119,7 +119,7 @@ def scenario(label, managed):
             RDC_TEST_SYSTEMCTL_CALLS=calls,
             RDC_TEST_CLIENT_CALLS=client_log,
             RDC_TEST_HEALTH_URL=health_url,
-            RDC_PROFILE="existing",
+            RDC_SETUP_PROFILE="existing",
             NO_COLOR="1",
         )
         env.pop("RDC_TUNNEL_CLIENT", None)
