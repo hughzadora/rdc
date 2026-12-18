@@ -48,7 +48,7 @@ jobs:
                 run.head_sha !== targetSha || run.status !== 'completed' || run.conclusion !== 'success') {
               throw new Error('The source CI run does not verify the requested main commit.');
             }
-            const { data: ancestry } = await github.rest.repos.compareCommits({ owner, repo, base: 'main', head: targetSha });
+            const { data: ancestry } = await github.rest.repos.compareCommits({ owner, repo, base: targetSha, head: 'main' });
             if (!['ahead', 'identical'].includes(ancestry.status)) {
               throw new Error(`Verified candidate ${targetSha} is no longer on main history.`);
             }

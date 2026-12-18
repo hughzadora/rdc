@@ -19,7 +19,7 @@ describe("release version and source policy", () => {
 
   test("tags the exact successful main SHA without synthetic version commits", () => {
     expect(autoRelease).toContain("run.head_sha !== targetSha");
-    expect(autoRelease).toContain("ancestry.status");
+    expect(autoRelease).toContain("base: targetSha, head: 'main'");
     expect(autoRelease).toContain("object: targetSha, type: 'commit'");
     expect(autoRelease).not.toContain("touchesSource");
     expect(autoRelease).not.toContain("createCommit");
