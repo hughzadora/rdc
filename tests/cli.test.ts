@@ -310,7 +310,8 @@ describe("CLI contract", () => {
       '#!/bin/sh\n[ "$1" = "--version" ] && exit 0\n[ "$1" = "doctor" ] || exit 9\nprintf "%s\\n" "$@" > "$RDC_TEST_ARGS_FILE"\n[ "$CONTROL_PLANE_API_KEY" = synthetic-key ] || exit 8\nfor arg do [ "$arg" = "--json" ] && printf \'{"result":"PASS","checks":[]}\\n\'; done\n',
       { mode: 0o700 },
     );
-    mkdirSync(join(dir, ".local", "state", "rdc"), { recursive: true, mode: 0o700 });
+    mkdirSync(join(dir, ".local", "state"), { recursive: true, mode: 0o700 });
+    mkdirSync(join(dir, ".local", "state", "rdc"), { mode: 0o700 });
     writeFileSync(
       join(dir, ".local", "state", "rdc", "installation.json"),
       JSON.stringify({ product: "rdc", version: "0.3.0", profile: "reused" }),
@@ -327,6 +328,8 @@ describe("CLI contract", () => {
           ...process.env,
           HOME: dir,
           XDG_CONFIG_HOME: join(dir, ".config"),
+          XDG_DATA_HOME: join(dir, ".local", "share"),
+          RDC_TUNNEL_CLIENT: join(tools, "tunnel-client"),
           PATH: `${tools}:${process.env.PATH ?? ""}`,
           RDC_TEST_ARGS_FILE: argsFile,
         },
