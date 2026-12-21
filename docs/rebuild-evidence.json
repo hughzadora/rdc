@@ -1,5 +1,5 @@
 {
-  "candidate": "c62c7517c3637e8403d8be49905ef3e6d0be90fc",
+  "candidate": "f35e22b63bef1e8f7568029e2ae6ece0226b8c30",
   "outcomes": {
     "product-correctness": {
       "status": "PASS",
@@ -60,6 +60,73 @@
       "implementation": "live external Plugin request routed through the rebuilt candidate service",
       "verification": "Requires live service cutover and credential/profile mutation outside current authorization",
       "evidence": ["docs/rebuild-acceptance-2026-12-21.md"]
+    },
+    "transport-matrix": {
+      "status": "UNVERIFIED",
+      "implementation": "Direct and guarded MCP with official Tunnel probes",
+      "verification": "Issue 105 requires controlled transport failure evidence",
+      "evidence": ["docs/rebuild-acceptance-2026-12-21.md"]
+    },
+    "independent-review": {
+      "status": "UNVERIFIED",
+      "implementation": "Integrated review and hosted verification",
+      "verification": "Pending publication of the exact branch candidate",
+      "evidence": ["docs/rebuild-acceptance-2026-12-21.md"]
+    },
+    "documentation": {
+      "status": "PASS",
+      "implementation": "Oxfmt and rumdl on both README files and INDEX",
+      "verification": "Format and local navigation checks passed",
+      "evidence": ["docs/rebuild-acceptance-2026-12-21.md"]
+    },
+    "commit-policy": {
+      "status": "PASS",
+      "implementation": "Distributed commitlint via Lefthook and PR workflow",
+      "verification": "Local positive and negative probes passed. Hosted execution is pending under independent-review",
+      "evidence": ["docs/rebuild-acceptance-2026-12-21.md"]
+    },
+    "metrics": {
+      "status": "PASS",
+      "implementation": "Adoption window counters and explicit unknowns",
+      "verification": "Totals checked against the outcome matrix",
+      "evidence": ["docs/rebuild-acceptance-2026-12-21.md"]
+    }
+  },
+  "contract": {
+    "commitPolicy": {
+      "style": "conventional-commits",
+      "configPath": "commitlint.config.js",
+      "requiredBodySections": ["Why", "How"],
+      "hookEnforcement": "lefthook.yml commit-msg",
+      "hostedEnforcement": ".github/workflows/ci.yml pull_request"
+    },
+    "documentation": {
+      "readme": "README.md",
+      "repositoryIndex": "INDEX.md",
+      "authoritativeDocs": ["docs/design.md", ".github/CONTRIBUTING.md", ".github/SECURITY.md"],
+      "languageMirrors": ["README.zh-CN.md"],
+      "tableOfContents": "required",
+      "formatChecks": ["bun run format:check"],
+      "linkChecks": [
+        "uv run --locked rumdl check --enable MD051,MD057,MD058 README.md README.zh-CN.md",
+        "uv run --locked rumdl check INDEX.md docs"
+      ]
+    },
+    "metrics": {
+      "startedAt": "2026-12-21T09:10:50Z",
+      "completedAt": null,
+      "elapsedMinutes": null,
+      "ownerInterventions": 0,
+      "retryCount": 0,
+      "reworkCount": 0,
+      "qualityChecks": {
+        "required": 15,
+        "passed": 12,
+        "failed": 0,
+        "skipped": 3
+      },
+      "acceptedFeatures": 0,
+      "maintenanceBurden": "unknown"
     }
   }
 }
