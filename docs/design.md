@@ -1,10 +1,10 @@
 # RDC design
 
-Commander and the interactive clack workspace share a command registry.
-`APP_SCHEMA` defines the CLI status, profile names and observed Tunnel health
-responses. zod-openapi exports these contracts in `docs/openapi.json`.
-The document has its own contract version. The CLI version comes from the
-release manifest.
+Commander defines the public CLI command tree and parses every user argument.
+`APP_SCHEMA` defines CLI status, profile names and observed Tunnel health
+responses. zod-openapi exports these contracts in `docs/openapi.json`. The
+document has its own contract version. The CLI version comes from the release
+manifest.
 
 ## Product and release
 
@@ -13,28 +13,24 @@ The primary Linux x86-64 release is a standalone Bun executable. It needs no
 installed runtime. The optional package requires Bun. The Tunnel client is a
 separate executable. Managed services require a working systemd user manager.
 
-Every release unit follows SemVer from `0.0.100`: new packages start there,
-development increments the patch digit (`0.0.100`, `0.0.101`, ...), and the
-minor and major versions never move during development. Merging a pull
-request that changes a file under `src/` into `main` marks the repository as
-awaiting a release; the queue then builds the verified tip of `main` (the
-commit covered by the latest successful `RDC CI` push run) rather than the
-triggering PR's own tree, allocates the next patch version on the `0.0.N`
-line, creates a matching tag, builds and tests the assets, verifies uploaded
-checksums, and publishes a GitHub Release. The version commit rewrites the
-package version, the install command and the pinned mise example, so the
-published documentation names the release it ships with. Building the
-verified `main` tip
-keeps later non-`src` fixes such as tests and release scripts in the shipped
-tree. Changes outside `src/`
-do not themselves trigger a release. Follow the versioned archive and checksum
-instructions in the README. A manual workflow run builds and verifies assets
-for the selected ref.
+Every release uses the SemVer version declared in `package.json`, currently
+`0.0.107`; development increments only the patch digit. After the exact `main`
+commit passes RDC CI, the automatic release workflow creates the corresponding
+immutable `v<version>` tag directly on that commit. Release tooling builds once
+from that SHA and publishes the same tested assets. Checksums and provenance
+identify the repository, source commit, version, tag and artifact digests. A
+repeated publication verifies existing tag and assets and refuses mismatches.
+An interrupted draft publication resumes by skipping matching uploaded assets and
+uploading missing assets; unexpected or mismatched assets fail closed and are
+never replaced. Historical published releases with missing or incomplete assets
+require operator review; the automatic publisher does not rewrite their tags or
+rebuild their artifacts. Follow the versioned archive and checksum instructions
+in the README.
 
 ## Commands and modules
 
-- `rdc --help` lists the shell commands, which are the main path and run without
-  a TTY. `rdc` with no arguments opens the optional interactive workspace.
+- `rdc --help` lists the conventional shell commands, which run without a TTY.
+  `rdc` with no arguments prints help and exits without changing user state.
 - Shell commands take their answers as options and read the runtime key from
   `RDC_API_KEY`; they never require a hidden prompt. `setup --yes` confirms
   registration and autostart, `--profile=<name>` and `--tunnel-id=<id>` answer
@@ -44,20 +40,18 @@ for the selected ref.
 - `setup` keeps a saved runtime key even if a later step fails or is cancelled.
   It reuses a selected Tunnel profile or creates one through the official
   client, checks it, and asks before registering the service.
-- `start`, `stop`, and `restart` control the running service. `autostart`
-  separately controls future starts; Setup does not change systemd user
-  lingering.
-- `status --json` reports local service state and readiness. `log` follows
-  the RDC systemd user service journal and formats timestamps in local time.
+- `start`, `stop`, and `restart` control the running service. `enable` and
+  `disable` control autostart; Setup does not change systemd user lingering.
+- `status --json` reports local service state and readiness. `logs` reads the
+  private activity store; `logs --follow` follows the RDC systemd user journal.
+  `logs --json` emits NDJSON records.
 - `auth login|status|logout` manages the runtime key. Shell login reads
-  `RDC_API_KEY` or `--env <name>` and replaces a saved key only with `--yes`;
-  the
-  workspace keeps the hidden prompt. Logout takes `--yes` and preserves the key
-  when the service state is unknown or stopping fails.
-- The hidden prompt is fail-closed. Cancelling it with Ctrl+C or from the
-  workspace writes no credential, replaces no saved credential, and performs no
-  later setup or service change. The prompt restores the terminal mode and the
-  input flow it found, so the workspace input keeps working afterwards.
+  `RDC_API_KEY` or `--env <name>` and replaces a saved key only with `--yes`.
+  Logout takes `--yes` and preserves the key when the service state is unknown
+  or stopping fails.
+- Interactive prompts are fail-closed. Cancelling a prompt with Ctrl+C writes no
+  credential, replaces no saved credential, and performs no later setup or
+  service change.
 - `uninstall --yes` stops the service, disables autostart, and removes its
   service definition and RDC data; without `--yes` it asks on a TTY. Reused or
   unowned profiles, upstream
@@ -119,10 +113,11 @@ setup records it in the installation receipt and in the systemd unit, so the
 service never depends on the PATH of an interactive shell. A failed download or
 verification leaves the previously selected client in place. RDC stores the
 runtime key in
-`~/.rdc/auth.json` (`0600` under a `0700` directory) and passes it to Tunnel
-doctor and run as `CONTROL_PLANE_API_KEY`, not in the service definition or
-profile. The key is not encrypted and should stay separate from GitHub
-authentication and OpenAI administrative credentials. The systemd unit is under
+`${XDG_STATE_HOME:-~/.local/state}/rdc/auth.json` (`0600` under a `0700`
+directory) and passes it to Tunnel doctor and run as `CONTROL_PLANE_API_KEY`,
+not in the service definition or profile. The key is not encrypted and should
+stay separate from GitHub authentication and OpenAI administrative credentials.
+The systemd unit is under
 `${XDG_CONFIG_HOME:-~/.config}/systemd/user/`.
 
 RDC launches Desktop Commander through `__mcp` in the binary or via
@@ -135,59 +130,49 @@ otherwise accumulate one issue per element; the guard rejects the call first and
 leaves the upstream package unchanged. If the upstream Zod build cannot be
 identified, the guard fails startup.
 
-In a terminal, `rdc --help` groups commands and `rdc status` suggests a next
-step. In the workspace, `/` opens the menu, arrows move the selection, Tab
-completes it, Enter runs it and Esc clears it. Both `rdc log` and `/log` show
-tool outcomes and durations as a continuous event stream, with the local date
-only on the first line of a new day. Closing the terminal ends a followed log
-and reaps its `journalctl` reader; the same teardown applies when the terminal
-hangs up or its output pipe closes. Piped journal output retains one timestamp
-per entry. `status --json` remains machine-readable with or without a terminal.
+The conventional command tree provides `setup`, `status`, `doctor`, service
+lifecycle commands, `logs`, `auth`, `enable`, `disable`, `upgrade`, `rollback`
+and `uninstall`. Previous command paths have these migrations:
 
-The terminal journal view is written for a person reading it, not a
-transcript of the journal. Each entry becomes one line describing what
-happened: startup, readiness, control-plane polling failures and recovery,
-service lifecycle, and Desktop Commander tool calls with outcome and elapsed
-time. Dependency-injection chatter, per-command dispatcher forwarding,
-control-plane transport acknowledgements, Node crash stack frames, MCP
-handshake and notification frames, and payload fragments cut from an image or
-a tool result are folded away and counted in a closing summary; consecutive
-identical lines collapse to a repeat count, and a message long enough to wrap
-is clipped to one row. A tool result recorded as a JSON-RPC frame is shown as
-the same one line the guard writes, so both sources of tool evidence read the
-same. `rdc log -v` prints every entry, and piped output keeps the
-machine-readable form: one timestamped line per journal entry. Fields that do
-not explain the event are dropped, so a failure line shows the status, error
-code and retry delay rather than the upstream client's whole payload, and a
-frame is reduced to its direction, type, method and tool name — the caller's
-identity and the tool arguments stay out of the log view.
+| Retired command         | Current behavior                                       |
+| ----------------------- | ------------------------------------------------------ |
+| `rdc log`               | Use `rdc logs`; add `--follow` for the systemd journal |
+| `rdc autostart enable`  | Use `rdc enable`                                       |
+| `rdc autostart disable` | Use `rdc disable`                                      |
+| `rdc autostart status`  | Use `rdc status` and inspect `autostart`               |
+| Workspace and `demo`    | Removed; use the conventional commands directly        |
 
-RDC renders service and Tunnel logs from the systemd journal with the original
-message, severity, timestamp, and available upstream operation details. It
-preserves non-sensitive request context and output exposed by the upstream
-client while redacting credential-shaped fields. The journal remains local and
-uses systemd's retention policy; detailed operation arguments and results are
-shown only when the upstream actually writes them. For Desktop Commander tool
-history, use its native `get_recent_tool_calls` tool in the authorized Plugin
-client; RDC stores tool names, outcomes and elapsed times in private daily
-session logs under `~/.mcp-cli/logs`, retaining five files. Tool parameters,
-responses and file paths stay out of these files. The MCP guard mirrors the
-same metadata set — one `rdc-mcp: tool=<name> ok|failed elapsed=<n>ms` line per
-completed call on stderr, which the service unit's journal defaults collect;
-tool names are grammar-checked before printing. Local readiness remains
-separate from a real external Plugin invocation.
+`logs` reads bounded, private JSONL activity records. It records safe tool
+names, local outcomes, durations and coarse error metadata; it never stores tool
+arguments, results, secrets or file contents. `logs --follow` reads the local
+systemd journal and tears down its reader when the caller exits or its output
+closes. `logs --json` emits NDJSON. Recognized sensitive path roots and private-key
+filenames are recorded only as `[sensitive path]`; targets remain requested
+metadata, not proof of filesystem access. Local completion means the local Tunnel
+client completed the MCP exchange; it does not establish downstream delivery
+or an external Plugin invocation.
 
-The state root is `~/.mcp-cli`. A binary that understands the new root copies
-`auth.json`, `installation.json`, `health-url` and the daily session logs from
-the legacy `~/.rdc` on first launch — per-file exclusive copies, forced to the
-0600/0700 contract, never renaming or removing the legacy root, because the
-rolled-back binary that `upgrade-backup` exists for only understands `~/.rdc`.
-Staged lifecycle verification (`RDC_HOME`, `RDC_SETUP_STAGED`) skips the
-migration. RDC's filesystem layer stays on the Node sync APIs: Bun 1.4.5 has
-no synchronous file API, ignores the mode option on `Bun.write`, and offers no
-`mkdir`/`rename`/`realpath` equivalents, so every permission-checked or
-atomic-write site (wx flag plus rename, `O_NOFOLLOW` appends, `COPYFILE_EXCL`)
-keeps its Node implementation.
+Service output remains in the systemd journal under systemd retention. It may
+include upstream output written by the Tunnel client, subject to that client's
+logging behavior. The activity store is separately size-bounded and private.
+For Desktop Commander history, use its native `get_recent_tool_calls` tool in
+the authorized Plugin client. Local readiness remains separate from a real
+external Plugin invocation.
+
+RDC stores state in `${XDG_STATE_HOME:-~/.local/state}/rdc`, configuration in
+`${XDG_CONFIG_HOME:-~/.config}`, and a managed Tunnel client in
+`${XDG_DATA_HOME:-~/.local/share}/rdc`. On first launch, the migration copies
+only RDC-owned `auth.json`, `installation.json` and `health-url` files from
+`~/.mcp-cli` and `~/.rdc`. When both roots contain receipts, the root with the
+most recently modified `installation.json` is preferred; ties retain the
+established `~/.mcp-cli` precedence. Each owned file falls back independently
+to the other root when absent or not a regular file, while existing destinations
+are never overwritten. Copies are exclusive and forced to mode `0600`; source
+roots and historical logs remain
+untouched, and staged lifecycle verification skips migration. The old roots are
+kept for rollback. RDC's filesystem layer uses Node sync APIs for
+permission-checked and atomic writes (`wx` plus rename, `O_NOFOLLOW` appends and
+`COPYFILE_EXCL`).
 
 ## Development and distribution
 
@@ -204,7 +189,10 @@ The standalone archive includes the binary, notices, manifest and lockfile.
 `scripts/verify-package.ts` verifies both archives in isolated consumers and
 records their hashes in `provenance.json`. `scripts/audit.ts` checks the
 resolved Bun consumer and the standalone build's production lock entries.
-The workflow verifies provenance and checksum sidecars before publication.
+The Linux standalone archive normalizes member order, timestamps and ownership;
+package verification rebuilds it and requires the archive digest to match.
+Before publication, the workflow verifies the source SHA, tag peel, provenance
+and checksum sidecars.
 
 ## Known risks
 
@@ -247,3 +235,15 @@ The workflow verifies provenance and checksum sidecars before publication.
 - Physical Debian/systemd acceptance and real external Plugin calls are separate
   gates from automated fixtures. Automated tests use a fake systemd manager and
   loopback health endpoint.
+
+## Transport qualification
+
+Managed Linux installs download the official 0.0.23 archive and verify its
+published checksum. Explicit clients remain operator-owned. Run
+`bash scripts/tunnel-matrix.sh` after building to exercise checksum-pinned
+0.0.21 and 0.0.23 against the compiled guard and a loopback control plane.
+The fixture uses synthetic data and separate homes. It checks terminal 404,
+transient 429 and 503 uploads, session cancellation, single execution during
+upload retry, in-flight child loss and fresh initialization. A local response
+does not establish hosted delivery. Results over 9 MiB serialized return a
+bounded error. Request smaller ranges and inspect side effects before retrying.

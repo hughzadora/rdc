@@ -14,11 +14,14 @@ import type { TunnelClientSource } from "../tunnel/resolve.js";
  */
 export function dataRoot(): string {
   const override = process.env.RDC_HOME;
-  return override && isAbsolute(override) ? override : join(homedir(), ".mcp-cli");
+  if (override && isAbsolute(override)) return override;
+  const stateHome = process.env.XDG_STATE_HOME;
+  const base = stateHome && isAbsolute(stateHome) ? stateHome : join(homedir(), ".local", "state");
+  return join(base, "rdc");
 }
-export const authPath = join(dataRoot(), "auth.json");
-export const statePath = join(dataRoot(), "installation.json");
-export const healthUrlPath = join(dataRoot(), "health-url");
+export const authPath = (): string => join(dataRoot(), "auth.json");
+export const statePath = (): string => join(dataRoot(), "installation.json");
+export const healthUrlPath = (): string => join(dataRoot(), "health-url");
 
 export type Installation = {
   product: "rdc";
@@ -38,7 +41,7 @@ export type Installation = {
   tunnelClient?: { path: string; source: TunnelClientSource };
 };
 
-export function readInstallation(path: string = statePath): Installation | null {
+export function readInstallation(path: string = statePath()): Installation | null {
   try {
     const value: unknown = JSON.parse(readFileSync(path, "utf8"));
     if (
@@ -54,7 +57,7 @@ export function readInstallation(path: string = statePath): Installation | null 
   }
 }
 
-export function writeInstallation(value: Installation, path: string = statePath): void {
+export function writeInstallation(value: Installation, path: string = statePath()): void {
   mkdirSync(dataRoot(), { recursive: true, mode: 0o700 });
   const temporary = `${path}.${process.pid}.tmp`;
   writeFileSync(temporary, `${JSON.stringify(value, null, 2)}\n`, { flag: "wx", mode: 0o600 });

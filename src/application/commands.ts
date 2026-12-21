@@ -9,7 +9,11 @@ import { installLinuxTunnelClient } from "../tunnel/installer.js";
 import { resolveTunnelClient, type TunnelClient } from "../tunnel/resolve.js";
 import { APP_SCHEMA, type Status } from "../contracts/status.js";
 import { readAuth, removeAuth, writeAuth } from "../storage/auth.js";
-import { readToolCallEvidence, type ToolCallEvidence } from "../storage/session-calls.js";
+type ToolCallEvidence = {
+  names: string[];
+  retainedCount: number;
+  last: { name: string; ok: boolean; elapsedMs: number; at: string } | null;
+};
 import { compensate } from "./compensation.js";
 import {
   authPath,
@@ -20,16 +24,16 @@ import {
   writeInstallation,
   type Installation,
 } from "./installation.js";
-import { entrypoint, cliSource, upgradeHint } from "./entrypoint.js";
+import { entrypoint } from "./entrypoint.js";
+import { readActivity } from "../storage/activity.js";
+import type { ActivityEvent } from "../contracts/events.js";
 import { ui } from "../core/ui/index.js";
-import { journalView } from "../core/ui/journal.js";
 import { formatDuration } from "../core/ui/format.js";
 import { paint, symbols } from "../core/ui/theme.js";
 import { toolTitle } from "../core/ui/tool-summary.js";
 import { version } from "../../app-metadata.js";
 
 type CommandName =
-  | "help"
   | "status"
   | "doctor"
   | "setup"
@@ -38,24 +42,43 @@ type CommandName =
   | "start"
   | "stop"
   | "restart"
-  | "log"
+  | "logs"
+  | "enable"
+  | "disable"
   | "uninstall"
   | "auth login"
   | "auth status"
-  | "auth logout"
-  | "autostart enable"
-  | "autostart disable"
-  | "autostart status";
+  | "auth logout";
+export type CommandOptions = {
+  yes?: boolean;
+  profile?: string;
+  tunnelId?: string;
+  autostart?: boolean;
+  json?: boolean;
+  lines?: number;
+  follow?: boolean;
+  since?: string;
+  level?: string;
+  source?: string;
+  tool?: string;
+  callId?: string;
+  details?: boolean;
+};
 export type CommandDefinition = {
   name: CommandName;
   description: string;
-  run: (args?: string[]) => Promise<number>;
+  run: (options?: CommandOptions) => Promise<number>;
 };
 export type RunOptions = {
   signal?: AbortSignal;
   onOutput?: (chunk: string) => void;
   /** The caller renders the terminal itself and keeps stdin open. */
   ownsTerminalInput?: boolean;
+  beforeCommand?: (globals: {
+    verbose?: boolean;
+    color?: boolean;
+    json?: boolean;
+  }) => void | Promise<void>;
 };
 const signalContext = new AsyncLocalStorage<AbortSignal | undefined>();
 const outputContext = new AsyncLocalStorage<RunOptions["onOutput"]>();
@@ -66,7 +89,7 @@ const nonInteractiveContext = new AsyncLocalStorage<boolean>();
  * Everything the CLI prints goes through the renderer.
  *
  * `stderr` stays separate because it carries upstream diagnostics and prompts;
- * the renderer owns `stdout`. A workspace sink still receives every chunk, so
+ * the renderer owns `stdout`. A prompt sink still receives every chunk, so
  * the interactive view keeps working.
  */
 function writeOutput(chunk: string, stream: NodeJS.WriteStream = process.stdout): void {
@@ -81,7 +104,7 @@ function currentSignal(): AbortSignal | undefined {
 }
 
 /**
- * The interactive workspace owns the terminal input; a plain CLI invocation
+ * The interactive prompt owns the terminal input; a plain CLI invocation
  * must leave stdin paused so the process can exit after a prompt.
  */
 function hostOwnsTerminalInput(): boolean {
@@ -91,7 +114,7 @@ function hostOwnsTerminalInput(): boolean {
 /**
  * A shell invocation without a terminal is non-interactive: it must carry its
  * answers as options and read credentials from the environment. A terminal, or
- * the optional workspace, may still answer a prompt.
+ * the optional prompt, may still answer a prompt.
  */
 function nonInteractive(): boolean {
   return (
@@ -174,8 +197,8 @@ async function execute(
   return { code, stdout };
 }
 
-async function confirm(question: string, args: string[] = []): Promise<boolean> {
-  if (args.includes("--yes")) return true;
+async function confirm(question: string, options: CommandOptions = {}): Promise<boolean> {
+  if (options.yes) return true;
   if (!process.stdin.isTTY || !process.stdout.isTTY)
     throw new Error(`Non-interactive confirmation required: ${question} Pass --yes.`);
   const ownsTerminal = hostOwnsTerminalInput();
@@ -202,13 +225,13 @@ function requireTarget(): void {
  *
  * The prompt is fail-closed: a cancellation never resolves with the partial
  * input, and the terminal keeps the mode and flow state it had before the
- * prompt, so the workspace input still works afterwards.
+ * prompt, so the prompt input still works afterwards.
  */
 async function readHidden(prompt: string): Promise<string> {
   if (!process.stdin.isTTY)
-    throw new Error("Use RDC_API_KEY or CONTROL_PLANE_API_KEY in non-interactive mode.");
+    throw new Error("Set RDC_API_KEY in the environment before non-interactive login.");
   // Capture ownership now: the abort listener runs in the aborting caller's
-  // async context, where the workspace's terminal flag is not visible.
+  // async context, where the prompt's terminal flag is not visible.
   const ownsTerminal = hostOwnsTerminalInput();
   process.stderr.write(prompt);
   const wasRaw = process.stdin.isRaw === true;
@@ -267,25 +290,27 @@ async function readHidden(prompt: string): Promise<string> {
   });
 }
 
-async function login(args: string[] = []): Promise<number> {
-  const positional = args.find((value) => !value.startsWith("--"));
-  const provided = positional ?? process.env.RDC_API_KEY ?? process.env.CONTROL_PLANE_API_KEY;
+async function login(options: CommandOptions = {}): Promise<number> {
+  const provided = process.env.RDC_API_KEY;
   if (!provided && nonInteractive())
     throw new Error("Set RDC_API_KEY in the environment before non-interactive login.");
   const value = provided ?? (await readHidden("Tunnel runtime API key: "));
   throwIfAborted();
   if (!value.trim()) throw new Error("Tunnel runtime API key cannot be empty.");
-  if (readAuth(authPath) && !(await confirm("Replace the saved Tunnel runtime API key?", args)))
+  if (
+    readAuth(authPath()) &&
+    !(await confirm("Replace the saved Tunnel runtime API key?", options))
+  )
     return 0;
-  writeAuth(authPath, value);
+  writeAuth(authPath(), value);
   if (standalonePretty()) ui().log("运行时密钥已保存（权限 0600）", { tone: "success" });
-  else writeOutput(`Saved Tunnel runtime API key to ${authPath} (0600).\n`);
+  else writeOutput(`Saved Tunnel runtime API key to ${authPath()} (0600).\n`);
   return 0;
 }
 
 async function healthComponent(name: "control-plane" | "mcp") {
   try {
-    const base = (await Bun.file(healthUrlPath).text()).trim();
+    const base = (await Bun.file(healthUrlPath()).text()).trim();
     const url = new URL(base);
     if (url.protocol !== "http:" || !["127.0.0.1", "[::1]", "::1"].includes(url.hostname))
       return null;
@@ -307,7 +332,7 @@ async function healthComponent(name: "control-plane" | "mcp") {
  */
 async function probeReady(previousUrl?: string): Promise<boolean> {
   try {
-    const currentUrl = (await Bun.file(healthUrlPath).text()).trim();
+    const currentUrl = (await Bun.file(healthUrlPath()).text()).trim();
     if (previousUrl !== undefined && currentUrl === previousUrl.trim()) return false;
     const url = new URL(currentUrl);
     if (url.protocol !== "http:" || !["127.0.0.1", "[::1]", "::1"].includes(url.hostname))
@@ -337,7 +362,25 @@ async function autostartState(): Promise<Status["autostart"]> {
   return result;
 }
 
-async function status(args: string[] = []): Promise<number> {
+function toolCallEvidence(events: ActivityEvent[]): ToolCallEvidence | null {
+  const calls = events.filter(
+    (event) => event.source === "mcp" && event.phase === "completed" && event.tool,
+  );
+  if (calls.length === 0) return null;
+  const latest = calls.at(-1)!;
+  return {
+    names: [...new Set([...calls].reverse().map((event) => event.tool as string))].slice(0, 12),
+    retainedCount: calls.length,
+    last: {
+      name: latest.tool!,
+      ok: latest.outcome === "local_succeeded",
+      elapsedMs: latest.elapsedMs ?? 0,
+      at: latest.timestamp,
+    },
+  };
+}
+
+async function status(options: CommandOptions = {}): Promise<number> {
   requireTarget();
   const record = readInstallation();
   const serviceState = record ? await platformService.currentRuntimeState() : "stopped";
@@ -349,13 +392,11 @@ async function status(args: string[] = []): Promise<number> {
       ? await Promise.all([healthComponent("control-plane"), healthComponent("mcp")])
       : [null, null];
   const serviceVersion = record ? await platformService.serviceVersion() : null;
-  const source = cliSource();
-  const observedCalls = readToolCallEvidence(dataRoot());
+  const activity = readActivity(dataRoot());
+  const observedCalls = activity === null ? null : toolCallEvidence(activity);
   const result: Status = APP_SCHEMA.status.parse({
     installed: record !== null,
     version,
-    cliSource: source,
-    upgradeHint: upgradeHint(source),
     serviceVersion,
     profile: record?.profile ?? null,
     profileManagedByRdc: record?.ownedProfiles?.includes(record.profile) ?? false,
@@ -373,15 +414,15 @@ async function status(args: string[] = []): Promise<number> {
     observedToolCalls: observedCalls,
   });
   const code = record !== null && normalizedState === "running" && ready ? 0 : 1;
-  if (args.includes("--json")) {
+  if (options.json) {
     writeOutput(`${JSON.stringify(result, null, 2)}\n`);
     return code;
   }
   const hint = !record
-    ? "运行 rdc setup 配置服务"
+    ? "Run rdc setup to configure the service"
     : result.service === "stopped"
-      ? "运行 rdc start 启动服务"
-      : "运行 rdc doctor 检查配置，或用 rdc log 查看日志";
+      ? "Run rdc start to start the service"
+      : "Run rdc doctor or rdc logs for diagnostics";
   // The stdio channel skips the startup `tools/list` probe, so an empty list is
   // "not probed", not "no tools". Completed calls RDC itself recorded are the
   // stronger evidence and answer the question the list was standing in for.
@@ -396,7 +437,6 @@ async function status(args: string[] = []): Promise<number> {
     writeOutput(
       `   CLI version: ${version}   ·   Service version: ${result.serviceVersion ?? "unknown"}   ·   Autostart: ${result.autostart}\n`,
     );
-    writeOutput(`   Install source: ${result.cliSource}   ·   Upgrade: ${result.upgradeHint}\n`);
     writeOutput(
       `   Profile: ${result.profile ?? "none"}   ·   Profile owner: ${result.profileManagedByRdc ? "RDC" : "Tunnel client/user"}\n`,
     );
@@ -439,11 +479,6 @@ async function status(args: string[] = []): Promise<number> {
         ...(observedCalls ? { tone: "success" as const } : {}),
       },
     ]);
-    ui().section("CLI");
-    ui().fields([
-      { label: "安装来源", value: result.cliSource },
-      { label: "升级方式", value: result.upgradeHint, tone: "muted" },
-    ]);
     ui().log(
       observedCalls
         ? "已完成调用来自本机 RDC 记录的 Tunnel 通道，未包含调用方身份"
@@ -454,7 +489,7 @@ async function status(args: string[] = []): Promise<number> {
     return code;
   }
   writeOutput(
-    `CLI version: ${result.version ?? "unknown"}\nCLI install source: ${result.cliSource}\nUpgrade with: ${result.upgradeHint}\nService version: ${result.serviceVersion ?? "unknown"}\nProfile: ${result.profile ?? "none"}\nProfile owner: ${result.profileManagedByRdc ? "RDC" : "Tunnel client/user"}\nService: ${result.service}\nAutostart: ${result.autostart}\nLocal ready: ${result.ready ? "yes" : "no"}\nTunnel polling: ${pollState(result, true)}\nMCP channel: ${mcpChannel(result, true)}\n${toolsLine}\n${callsLine}\n`,
+    `CLI version: ${result.version ?? "unknown"}\nService version: ${result.serviceVersion ?? "unknown"}\nProfile: ${result.profile ?? "none"}\nProfile owner: ${result.profileManagedByRdc ? "RDC" : "Tunnel client/user"}\nService: ${result.service}\nAutostart: ${result.autostart}\nLocal ready: ${result.ready ? "yes" : "no"}\nTunnel polling: ${pollState(result, true)}\nMCP channel: ${mcpChannel(result, true)}\n${toolsLine}\n${callsLine}\n`,
   );
   return code;
 }
@@ -535,7 +570,7 @@ function pollState(result: Status, plain: boolean): string {
 function observedCallsSummary(calls: ToolCallEvidence | null): string {
   if (!calls?.last) return "Calls: none recorded yet";
   const { name, ok, elapsedMs, at } = calls.last;
-  const more = calls.total > 1 ? ` of ${calls.total}` : "";
+  const more = calls.retainedCount > 1 ? ` among ${calls.retainedCount} retained events` : "";
   return `Calls: last ${name} ${ok ? "ok" : "failed"} ${elapsedMs}ms at ${at}${more}`;
 }
 
@@ -544,8 +579,8 @@ function observedCallsText(calls: ToolCallEvidence | null): string {
   if (!calls?.last) return "尚无记录";
   const { name, ok, elapsedMs, at } = calls.last;
   const outcome = ok ? "成功" : "失败";
-  const total = calls.total > 1 ? `  累计 ${calls.total} 次` : "";
-  return `最近 ${toolTitle(name)} (${name}) ${outcome} ${formatDuration(elapsedMs)} · ${at}${total}`;
+  const count = calls.retainedCount > 1 ? `  最近记录 ${calls.retainedCount} 条` : "";
+  return `最近 ${toolTitle(name)} (${name}) ${outcome} ${formatDuration(elapsedMs)} · ${at}${count}`;
 }
 
 /**
@@ -566,30 +601,79 @@ function tunnelClient(): TunnelClient | null {
   return { source: resolution.source, path: resolution.path };
 }
 
-async function doctor(): Promise<number> {
+type HealthProbe = {
+  status: "observed" | "unsupported" | "unavailable" | "not-initialized";
+  httpStatus: number | null;
+};
+
+async function localHealthReport(): Promise<Record<string, HealthProbe>> {
+  const paths = Object.values(APP_SCHEMA.paths);
+  let base: URL;
+  try {
+    base = new URL((await Bun.file(healthUrlPath()).text()).trim());
+    if (base.protocol !== "http:" || !["127.0.0.1", "[::1]", "::1"].includes(base.hostname))
+      throw new Error("invalid loopback health URL");
+  } catch {
+    return Object.fromEntries(
+      paths.map((path) => [path, { status: "not-initialized", httpStatus: null }]),
+    );
+  }
+  const results = await Promise.all(
+    paths.map(async (path): Promise<[string, HealthProbe]> => {
+      try {
+        const response = await fetch(new URL(path, base), {
+          redirect: "error",
+          signal: AbortSignal.timeout(800),
+        });
+        return [
+          path,
+          {
+            status:
+              response.status === 404 ? "unsupported" : response.ok ? "observed" : "unavailable",
+            httpStatus: response.status,
+          },
+        ];
+      } catch {
+        return [path, { status: "unavailable", httpStatus: null }];
+      }
+    }),
+  );
+  return Object.fromEntries(results);
+}
+
+async function doctor(options: CommandOptions = {}): Promise<number> {
   requireTarget();
   const record = readInstallation();
-  const key = readAuth(authPath);
+  const key = readAuth(authPath());
   const client = tunnelClient();
   if (!client) throw new Error("Official tunnel-client is unavailable.");
   const checked = await execute(client.path, ["--version"], process.env, false);
   if (checked.code !== 0) throw new Error("Official tunnel-client is unavailable.");
-  if (!record || !key) {
-    if (standalonePretty())
-      ui().log("Tunnel 客户端可用。运行 rdc setup 完成配置。", { tone: "warning" });
-    else writeOutput("Tunnel client is available; RDC is not yet configured.\n");
-    return 0;
-  }
-  return (
-    await execute(
+  let tunnelResult: RunResult = { code: 0, stdout: "" };
+  if (record && key) {
+    const doctorArgs = ["doctor", "--profile", record.profile, "--mcp.command", mcpServerCommand()];
+    if (options.json) doctorArgs.push("--json");
+    tunnelResult = await execute(
       client.path,
-      ["doctor", "--profile", record.profile, "--mcp.command", mcpServerCommand()],
-      {
-        ...process.env,
-        CONTROL_PLANE_API_KEY: key,
-      },
-    )
-  ).code;
+      doctorArgs,
+      { ...process.env, CONTROL_PLANE_API_KEY: key },
+      options.json !== true,
+    );
+  }
+  const endpoints = await localHealthReport();
+  if (options.json) {
+    let tunnel: unknown = null;
+    try {
+      tunnel = tunnelResult.stdout ? JSON.parse(tunnelResult.stdout) : null;
+    } catch {
+      tunnel = { parseError: true };
+    }
+    writeOutput(`${JSON.stringify({ tunnel, healthEndpoints: endpoints }, null, 2)}\n`);
+  } else {
+    if (!record || !key) writeOutput("Tunnel client is available; RDC is not yet configured.\n");
+    writeOutput(`RDC local health endpoints: ${JSON.stringify(endpoints)}\n`);
+  }
+  return tunnelResult.code;
 }
 
 function removeUnchangedProfile(
@@ -642,16 +726,15 @@ async function ensureTunnelClient(): Promise<TunnelClient> {
   return { source: "managed", path: installed };
 }
 
-async function setup(args: string[] = []): Promise<number> {
+async function setup(options: CommandOptions = {}): Promise<number> {
   requireTarget();
-  if (!readAuth(authPath)) {
+  if (!readAuth(authPath())) {
     const key =
       process.env.RDC_API_KEY ??
-      process.env.CONTROL_PLANE_API_KEY ??
       (nonInteractive() ? undefined : await readHidden("Tunnel runtime API key: "));
     if (!key) throw new Error("Set RDC_API_KEY in the environment before non-interactive setup.");
     throwIfAborted();
-    writeAuth(authPath, key);
+    writeAuth(authPath(), key);
     writeOutput("Saved Tunnel runtime API key.\n");
   }
   const banner = standalonePretty();
@@ -675,8 +758,7 @@ async function setup(args: string[] = []): Promise<number> {
   let names = raw.map(profileName);
   if (names.length === 0) {
     const profile =
-      args.find((value) => value.startsWith("--profile="))?.slice("--profile=".length) ??
-      process.env.RDC_PROFILE ??
+      options.profile ??
       (nonInteractive()
         ? (() => {
             throw new Error("Pass --profile=<name> for non-interactive setup.");
@@ -685,7 +767,7 @@ async function setup(args: string[] = []): Promise<number> {
     const parsed = APP_SCHEMA.profileName.safeParse(profile);
     if (!parsed.success) throw new Error("Tunnel profile name format is invalid.");
     const tunnelId =
-      args.find((value) => value.startsWith("--tunnel-id="))?.slice("--tunnel-id=".length) ??
+      options.tunnelId ??
       (nonInteractive()
         ? (() => {
             throw new Error("Pass --tunnel-id=<id> when creating a profile non-interactively.");
@@ -722,7 +804,7 @@ async function setup(args: string[] = []): Promise<number> {
     };
   }
   const namesList = names;
-  const profile = namesList.length === 1 ? namesList[0]! : await chooseProfile(namesList, args);
+  const profile = namesList.length === 1 ? namesList[0]! : await chooseProfile(namesList, options);
   let checked: RunResult;
   try {
     checked = await execute(
@@ -730,7 +812,7 @@ async function setup(args: string[] = []): Promise<number> {
       ["doctor", "--profile", profile, "--mcp.command", mcpServerCommand()],
       {
         ...process.env,
-        CONTROL_PLANE_API_KEY: readAuth(authPath) ?? "",
+        CONTROL_PLANE_API_KEY: readAuth(authPath()) ?? "",
       },
     );
   } catch (error) {
@@ -745,7 +827,7 @@ async function setup(args: string[] = []): Promise<number> {
   try {
     registrationConfirmed = await confirm(
       `Register and start the RDC user service using profile “${profile}”?`,
-      args,
+      options,
     );
   } catch (error) {
     removeUnchangedProfile(initializedProfile);
@@ -757,11 +839,7 @@ async function setup(args: string[] = []): Promise<number> {
   }
   let autostart: boolean;
   try {
-    autostart = args.includes("--autostart")
-      ? true
-      : args.includes("--no-autostart")
-        ? false
-        : await confirm("Start RDC with the user manager?", args);
+    autostart = options.autostart ?? (await confirm("Start RDC with the user manager?", options));
   } catch (error) {
     removeUnchangedProfile(initializedProfile);
     throw error;
@@ -787,8 +865,8 @@ async function setup(args: string[] = []): Promise<number> {
     } catch (error) {
       if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
     }
-    previousReceipt = existsSync(statePath) ? readFileSync(statePath) : null;
-    previousHealthUrl = existsSync(healthUrlPath) ? readFileSync(healthUrlPath) : null;
+    previousReceipt = existsSync(statePath()) ? readFileSync(statePath()) : null;
+    previousHealthUrl = existsSync(healthUrlPath()) ? readFileSync(healthUrlPath()) : null;
     previousAutostart = prior ? await autostartState() : "disabled";
     if (previousAutostart === "unknown")
       throw new Error(
@@ -815,7 +893,7 @@ async function setup(args: string[] = []): Promise<number> {
       if ((await platformService.reload(15_000)) !== 0)
         throw new Error("Could not reload the user service manager.");
       healthUrlCleared = true;
-      rmSync(healthUrlPath, { force: true });
+      rmSync(healthUrlPath(), { force: true });
       serviceActionAttempted = true;
       const started = await platformService.action(wasRunning ? "restart" : "start", 15_000);
       if (started !== 0) throw new Error("The RDC service did not start.");
@@ -894,10 +972,10 @@ async function setup(args: string[] = []): Promise<number> {
         label: "the previous health address",
         run: async () => {
           if (!healthUrlCleared) return false;
-          if (wasRunning) rmSync(healthUrlPath, { force: true });
+          if (wasRunning) rmSync(healthUrlPath(), { force: true });
           else if (previousHealthUrl)
-            writeFileSync(healthUrlPath, previousHealthUrl, { mode: 0o600 });
-          else rmSync(healthUrlPath, { force: true });
+            writeFileSync(healthUrlPath(), previousHealthUrl, { mode: 0o600 });
+          else rmSync(healthUrlPath(), { force: true });
           return true;
         },
       },
@@ -915,8 +993,8 @@ async function setup(args: string[] = []): Promise<number> {
       {
         label: "the previous installation receipt",
         run: async () => {
-          if (previousReceipt) writeFileSync(statePath, previousReceipt, { mode: 0o600 });
-          else rmSync(statePath, { force: true });
+          if (previousReceipt) writeFileSync(statePath(), previousReceipt, { mode: 0o600 });
+          else rmSync(statePath(), { force: true });
           return true;
         },
       },
@@ -945,15 +1023,11 @@ async function setup(args: string[] = []): Promise<number> {
   return 0;
 }
 
-async function chooseProfile(names: string[], args: string[] = []): Promise<string> {
-  const chosen =
-    args.find((value) => value.startsWith("--profile="))?.slice("--profile=".length) ??
-    process.env.RDC_PROFILE;
+async function chooseProfile(names: string[], options: CommandOptions = {}): Promise<string> {
+  const chosen = options.profile;
   if (chosen && names.includes(chosen)) return chosen;
   if (!process.stdin.isTTY || nonInteractive())
-    throw new Error(
-      "Set RDC_PROFILE or pass --profile=<name> when more than one Tunnel profile exists.",
-    );
+    throw new Error("Pass --profile=<name> when more than one Tunnel profile exists.");
   writeOutput(`Profiles: ${names.join(", ")}\n`);
   const answer = await readHidden("Tunnel profile name: ");
   if (!names.includes(answer)) throw new Error("Selected Tunnel profile does not exist.");
@@ -969,7 +1043,7 @@ async function serviceAction(action: "start" | "stop" | "restart"): Promise<numb
   const record = readInstallation();
   if (!record) throw new Error("RDC is not set up. Run `rdc setup`.");
   if (action !== "stop") {
-    const key = readAuth(authPath);
+    const key = readAuth(authPath());
     if (!key) throw new Error("Tunnel runtime API key is missing; run `rdc auth login`.");
     const client = tunnelClient();
     if (!client) throw new Error("Official tunnel-client is unavailable.");
@@ -1023,13 +1097,13 @@ async function autostart(action: "enable" | "disable" | "status"): Promise<numbe
   return code;
 }
 
-async function uninstall(args: string[] = []): Promise<number> {
+async function uninstall(options: CommandOptions = {}): Promise<number> {
   requireTarget();
   if (!readInstallation()) throw new Error("RDC is not set up.");
   if (
     !(await confirm(
       "Remove the RDC service and RDC-owned data? Reused or unowned Tunnel profiles and upstream configuration/history are preserved.",
-      args,
+      options,
     ))
   )
     return 0;
@@ -1117,13 +1191,13 @@ async function uninstall(args: string[] = []): Promise<number> {
   return 0;
 }
 
-async function logout(args: string[] = []): Promise<number> {
-  if (!readAuth(authPath)) {
+async function logout(options: CommandOptions = {}): Promise<number> {
+  if (!readAuth(authPath())) {
     if (standalonePretty()) ui().log("没有已保存的运行时密钥", { tone: "muted" });
     else writeOutput("No Tunnel runtime API key is saved.\n");
     return 0;
   }
-  if (!(await confirm("Stop RDC and remove the saved runtime API key?", args))) return 0;
+  if (!(await confirm("Stop RDC and remove the saved runtime API key?", options))) return 0;
   const installed = readInstallation();
   const priorAutostart = installed ? await autostartState() : "disabled";
   const priorState = installed ? await platformService.currentRuntimeState() : "absent";
@@ -1144,7 +1218,7 @@ async function logout(args: string[] = []): Promise<number> {
         throw new Error("Could not disable RDC autostart; the runtime API key was preserved.");
       disabled = true;
     }
-    removeAuth(authPath);
+    removeAuth(authPath());
   } catch (error) {
     const { restored, errors } = await compensate([
       {
@@ -1166,7 +1240,7 @@ async function logout(args: string[] = []): Promise<number> {
         },
       },
     ]);
-    const key = existsSync(authPath)
+    const key = existsSync(authPath())
       ? "The runtime API key was preserved."
       : "The runtime API key could not be removed.";
     if (errors.length > 0)
@@ -1182,53 +1256,7 @@ async function logout(args: string[] = []): Promise<number> {
   return 0;
 }
 
-async function help(): Promise<number> {
-  const workspace = hostOwnsTerminalInput();
-  if (standalonePretty() || (workspace && ui().mode === "pretty")) {
-    if (!workspace) {
-      ui().intro(`RDC ${version}`, "Desktop Commander over Secure MCP Tunnel");
-      ui().log("用法  rdc <command> [options]   ·   rdc <command> --help 查看选项");
-    }
-    for (const [title, names] of [
-      ["状态与诊断", ["status", "log", "doctor", "help"]],
-      ["服务管理", ["setup", "start", "stop", "restart", "upgrade", "rollback", "uninstall"]],
-      ["身份与自启动", commands.filter(({ name }) => name.includes(" ")).map(({ name }) => name)],
-    ] as const) {
-      const entries = names.map((name) => ({
-        label: name,
-        value: resolveCommand(name)!.description,
-      }));
-      if (workspace) {
-        writeOutput(`${paint(symbols.action, "accent")}  ${title}\n`);
-        for (const { label, value } of entries)
-          writeOutput(`   ${paint(`/${label}`.padEnd(20), "accent")} ${value}\n`);
-      } else {
-        ui().section(title);
-        ui().fields(entries);
-      }
-    }
-    if (workspace) {
-      writeOutput("   /exit                Leave the interactive workspace\n");
-      return 0;
-    }
-    ui().section("全局选项");
-    ui().fields([
-      { label: "-V, --version", value: "显示当前 CLI 版本" },
-      { label: "-v, --verbose", value: "在 stderr 输出诊断信息" },
-      { label: "--demo", value: "离线预览交互" },
-      { label: "-h, --help", value: "显示帮助" },
-    ]);
-    ui().outro("直接运行 rdc 进入工作区，输入 / 选择命令", "muted");
-    return 0;
-  }
-  writeOutput(
-    `RDC ${version} — Desktop Commander over Secure MCP Tunnel\n\n${commands.map(({ name, description }) => `/${name.padEnd(18)} ${description}`).join("\n")}\n/exit               Leave the interactive workspace\n`,
-  );
-  return 0;
-}
-
 const commands: CommandDefinition[] = [
-  { name: "help", description: "Show command help", run: help },
   { name: "status", description: "Show service and readiness", run: status },
   { name: "doctor", description: "Check local dependencies", run: doctor },
   { name: "setup", description: "Configure the local RDC service", run: setup },
@@ -1250,67 +1278,45 @@ const commands: CommandDefinition[] = [
     run: () => serviceAction("restart"),
   },
   {
-    name: "log",
-    description: "Follow RDC service logs",
-    run: async (args = []) => {
+    name: "logs",
+    description: "Show local activity and follow the systemd journal",
+    run: async (options = {}) => {
       requireTarget();
-      const requestedText = args.find((value) => value !== "--no-follow") ?? "100";
-      if (!/^\d+$/.test(requestedText))
-        throw new Error("Log line count must be an integer from 0 to 10000.");
-      const requested = Number(requestedText);
-      if (!Number.isInteger(requested) || requested < 0 || requested > 10000)
-        throw new Error("Log line count must be an integer from 0 to 10000.");
-      const follow = !args.includes("--no-follow");
-      const pretty = standalonePretty() || (hostOwnsTerminalInput() && ui().mode === "pretty");
-      if (!pretty)
-        return platformService.log(
-          requested,
-          follow,
-          currentSignal(),
-          outputContext.getStore(),
-          undefined,
-        );
-      const hint = follow ? "实时跟随 · Ctrl+C 停止" : "单次查看";
-      writeOutput(
-        `${paint(symbols.action, "accent")}  RDC 服务日志  ${paint(`最近 ${requested} 条 · ${hint} · -v 显示原始条目`, "muted")}\n`,
-      );
-      await ui().flushLog();
-      const view = journalView({ verbose: ui().verbose, follow });
-      // The workspace owns stdin and cancels commands itself. A standalone
-      // terminal has no such owner: its end signal is how a closed window is
-      // detected, so pause the idle stream again on the way out.
-      let endFollow: (() => void) | undefined;
-      let followSignal = currentSignal();
-      if (follow && process.stdin.isTTY && !hostOwnsTerminalInput()) {
-        const controller = new AbortController();
-        const original = followSignal;
-        const forward = () => controller.abort();
-        original?.addEventListener("abort", forward, { once: true });
-        followSignal = controller.signal;
-        const end = () => controller.abort();
-        process.stdin.once("end", end);
-        process.stdin.once("close", end);
-        endFollow = () => {
-          process.stdin.off("end", end);
-          process.stdin.off("close", end);
-          original?.removeEventListener("abort", forward);
-          process.stdin.pause();
-        };
-        process.stdin.resume();
+      const requested = options.lines ?? 50;
+      if (options.follow)
+        return platformService.log(requested, true, currentSignal(), outputContext.getStore());
+      const events = readActivity(dataRoot(), requested);
+      if (events === null) throw new Error("Activity history is unavailable or unreadable.");
+      const filtered = events.filter((event) => {
+        if (options.source && event.source !== options.source) return false;
+        if (options.tool && event.tool !== options.tool) return false;
+        if (options.callId && event.callId !== options.callId) return false;
+        if (
+          options.level === "error" &&
+          !["local_failed", "rejected", "delivery_rejected"].includes(event.outcome)
+        )
+          return false;
+        if (options.level === "success" && !["local_succeeded", "accepted"].includes(event.outcome))
+          return false;
+        if (
+          options.level === "info" &&
+          ["local_failed", "rejected", "delivery_rejected"].includes(event.outcome)
+        )
+          return false;
+        if (options.since && Date.parse(event.timestamp) < Date.parse(options.since)) return false;
+        return true;
+      });
+      if (options.json) {
+        for (const event of filtered) writeOutput(`${JSON.stringify(event)}\n`);
+      } else {
+        for (const event of filtered) {
+          const detail = options.details && event.target ? ` ${event.target}` : "";
+          writeOutput(
+            `${event.timestamp} ${event.outcome} ${event.tool ?? event.source}${detail} [${event.callId ?? "unmatched"}]\n`,
+          );
+        }
       }
-      try {
-        return await platformService.log(
-          requested,
-          follow,
-          followSignal,
-          outputContext.getStore(),
-          view,
-        );
-      } finally {
-        endFollow?.();
-        writeOutput(view.finish());
-        await ui().flushLog();
-      }
+      return 0;
     },
   },
   { name: "uninstall", description: "Remove RDC-owned service and data", run: uninstall },
@@ -1319,7 +1325,7 @@ const commands: CommandDefinition[] = [
     name: "auth status",
     description: "Show key configuration state",
     run: async () => {
-      const configured = readAuth(authPath) !== null;
+      const configured = readAuth(authPath()) !== null;
       if (standalonePretty()) {
         ui().intro("Tunnel runtime key", configured ? "configured" : "not configured");
         ui().fields([
@@ -1342,17 +1348,8 @@ const commands: CommandDefinition[] = [
     },
   },
   { name: "auth logout", description: "Stop service and remove runtime key", run: logout },
-  {
-    name: "autostart enable",
-    description: "Enable service autostart",
-    run: () => autostart("enable"),
-  },
-  {
-    name: "autostart disable",
-    description: "Disable service autostart",
-    run: () => autostart("disable"),
-  },
-  { name: "autostart status", description: "Show autostart state", run: () => autostart("status") },
+  { name: "enable", description: "Enable service autostart", run: () => autostart("enable") },
+  { name: "disable", description: "Disable service autostart", run: () => autostart("disable") },
 ];
 
 export function commandRegistry(): readonly CommandDefinition[] {
@@ -1360,22 +1357,24 @@ export function commandRegistry(): readonly CommandDefinition[] {
 }
 
 function resolveCommand(input: string): CommandDefinition | undefined {
-  const normalized = input.trim().replace(/^\//, "").replaceAll(/\s+/g, " ");
+  const normalized = input.trim().replaceAll(/\s+/g, " ");
   return commands.find((entry) => entry.name === normalized);
 }
 
 export async function runCommand(
   input: string,
-  args: string[] = [],
+  commandOptions: CommandOptions = {},
   options: RunOptions = {},
 ): Promise<number> {
   const command = resolveCommand(input);
-  if (!command) throw new Error(`Unknown command: ${input}. Run /help to list commands.`);
+  if (!command) throw new Error(`Unknown command: ${input}. Run rdc --help to list commands.`);
   ui().verboseEvent("command", { name: command.name });
   return signalContext.run(options.signal, () =>
     outputContext.run(options.onOutput, () =>
       terminalContext.run(options.ownsTerminalInput === true, () =>
-        nonInteractiveContext.run(options.ownsTerminalInput !== true, () => command.run(args)),
+        nonInteractiveContext.run(options.ownsTerminalInput !== true, () =>
+          command.run(commandOptions),
+        ),
       ),
     ),
   );

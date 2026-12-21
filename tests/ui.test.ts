@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { classifyCliPath, upgradeHint } from "../src/application/entrypoint.js";
 import { formatDuration, truncate } from "../src/core/ui/format.js";
 import { redactMessage, redactRecord, safeMessage } from "../src/core/ui/redact.js";
 import {
@@ -197,41 +196,6 @@ describe("service journal", () => {
         ),
       ),
     ).toContain("systemd:");
-  });
-});
-
-describe("install source", () => {
-  const home = homedir();
-  test("classifies each supported install layout", () => {
-    expect(
-      classifyCliPath(`${home}/.local/share/mise/installs/github-hughzadora-rdc/0.0.102/rdc`),
-    ).toBe("mise");
-    expect(classifyCliPath(`${home}/.local/share/mise/shims/rdc`)).toBe("mise");
-    expect(classifyCliPath(`${home}/.bun/install/global/node_modules/rdc/dist/bin/rdc.js`)).toBe(
-      "npm",
-    );
-    expect(classifyCliPath(`${home}/.local/share/rdc/0.0.102/rdc`)).toBe("standalone");
-    expect(classifyCliPath(join(import.meta.dir, "..", "src", "bin", "rdc.ts"))).toBe("source");
-  });
-
-  test("recognises a relocated mise data directory", () => {
-    const data = join(home, "toolchains", "mise-data");
-    expect(classifyCliPath(`${data}/installs/github-hughzadora-rdc/0.0.103/rdc`, data)).toBe(
-      "mise",
-    );
-    expect(classifyCliPath(`${data}/shims/rdc`, `${data}/`)).toBe("mise");
-    expect(classifyCliPath(`${data}/installs/github-hughzadora-rdc/0.0.103/rdc`, "")).toBe(
-      "source",
-    );
-  });
-
-  test("offers an upgrade command for each source", () => {
-    // `mise upgrade` resolves through mise's release mirror, which can report an
-    // older release than the installed one, so the hint names the exact version.
-    expect(upgradeHint("mise")).toBe("mise use -g github:hughzadora/rdc@<version>");
-    expect(upgradeHint("npm")).toContain("bun add --global");
-    expect(upgradeHint("standalone")).toContain("installer");
-    expect(upgradeHint("source")).toContain("bun run build");
   });
 });
 

@@ -25,7 +25,7 @@ runtime_dir=/run/user/$(id -u "$user_name")
 home=$(eval echo "~$user_name")
 work="$home/rdc-acceptance"
 unit="$home/.config/systemd/user/remote-commander.service"
-data="$home/.rdc"
+data="$home/.local/state/rdc"
 calls="$work/calls"
 tunnel="$work/tunnel-client"
 cli="$RDC_STANDALONE_ROOT/rdc"
@@ -43,6 +43,7 @@ su - "$user_name" -c "systemctl --user stop remote-commander.service" >/dev/null
 su - "$user_name" -c "systemctl --user disable remote-commander.service" >/dev/null 2>&1 || true
 rm -rf "$work" "$data" "$unit" "$home/.config/tunnel-client"
 install -d -o "$user_name" -g "$user_name" -m 0700 "$work" "$data" "$home/.config/systemd/user" "$home/.config/tunnel-client"
+install -o "$user_name" -g "$user_name" -m 0600 /dev/null "$calls"
 
 cat > "$tunnel" <<'SCRIPT'
 #!/bin/sh
@@ -80,13 +81,13 @@ SCRIPT
 chown "$user_name:$user_name" "$tunnel"; chmod 700 "$tunnel"
 
 as_user() {
-  su - "$user_name" -c "export PATH='$work:$acceptance_root/runtime:/usr/bin:/bin' XDG_RUNTIME_DIR='$runtime_dir' HOME='$home' XDG_CONFIG_HOME='$home/.config' RDC_TUNNEL_CLIENT='$tunnel' RDC_ACCEPTANCE_CALLS='$calls'; $*"
+  su - "$user_name" -c "export PATH='$work:$acceptance_root/runtime:/usr/bin:/bin' XDG_RUNTIME_DIR='$runtime_dir' HOME='$home' XDG_CONFIG_HOME='$home/.config' XDG_STATE_HOME='$home/.local/state' RDC_TUNNEL_CLIENT='$tunnel' RDC_ACCEPTANCE_CALLS='$calls'; $*"
 }
 
 # Like as_user, but with no client configured or on PATH, so RDC must install
 # the official Tunnel client itself.
 as_user_without_client() {
-  su - "$user_name" -c "export PATH='$acceptance_root/runtime:/usr/bin:/bin' XDG_RUNTIME_DIR='$runtime_dir' HOME='$home' XDG_CONFIG_HOME='$home/.config' XDG_DATA_HOME='$home/.local/share'; $*"
+  su - "$user_name" -c "export PATH='$acceptance_root/runtime:/usr/bin:/bin' XDG_RUNTIME_DIR='$runtime_dir' HOME='$home' XDG_CONFIG_HOME='$home/.config' XDG_STATE_HOME='$home/.local/state' XDG_DATA_HOME='$home/.local/share' RDC_ACCEPTANCE_CALLS='$calls'; $*"
 }
 
 log "== Card 1: artifact versions =="
@@ -142,14 +143,14 @@ done
 as_user "systemctl --user is-active remote-commander.service" | grep -q '^active$' || fail 'service not active after lifecycle'
 as_user "$cli status" > "$work/status.out" 2>&1 || true
 grep -q "Service version: $release_version" "$work/status.out" || fail 'status does not report service version'
-as_user "$cli autostart enable" >/dev/null 2>&1 || fail 'autostart enable'
-as_user "$cli autostart status" > "$work/autostart.out" 2>&1 || fail 'autostart status'
+as_user "$cli enable" >/dev/null 2>&1 || fail 'autostart enable'
+as_user "$cli status" > "$work/autostart.out" 2>&1 || fail 'autostart status'
 grep -qi 'enabled' "$work/autostart.out" || fail 'autostart not enabled'
-as_user "$cli autostart disable" >/dev/null 2>&1 || fail 'autostart disable'
+as_user "$cli disable" >/dev/null 2>&1 || fail 'autostart disable'
 log "stop/start/restart/status/autostart passed"
 
 log "== Card 3b: autostart in a new user session =="
-as_user "$cli autostart enable" >/dev/null 2>&1 || fail 'autostart enable'
+as_user "$cli enable" >/dev/null 2>&1 || fail 'autostart enable'
 loginctl terminate-user "$user_name" >/dev/null 2>&1 || fail 'terminate the user session'
 started=false
 for _ in $(seq 1 30); do
@@ -164,9 +165,9 @@ as_user "systemctl --user is-active remote-commander.service" | grep -q '^active
 log "enabled service started with a new user session"
 
 log "== Card 4: journal read and follow cancellation =="
-as_user "$cli log --no-follow --lines 5" > "$work/log.out" 2>&1 || { cat "$work/log.out"; fail 'journal read'; }
+as_user "$cli logs --lines 5" > "$work/log.out" 2>&1 || { cat "$work/log.out"; fail 'journal read'; }
 set +e
-as_user "timeout 3 $cli log --lines 5" > "$work/log-follow.out" 2>&1
+as_user "timeout 3 $cli logs --follow --lines 5" > "$work/log-follow.out" 2>&1
 follow_code=$?
 set -e
 [ "$follow_code" = 0 ] || [ "$follow_code" = 124 ] || fail "journal follow exited $follow_code"

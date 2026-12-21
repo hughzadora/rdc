@@ -1,6 +1,6 @@
 {
   "name": "rdc",
-  "version": "0.0.100",
+  "version": "0.0.107",
   "description": "Self-hosted Desktop Commander over OpenAI Secure MCP Tunnel",
   "homepage": "https://github.com/hughzadora/rdc#readme",
   "bugs": {
@@ -32,7 +32,6 @@
   "scripts": {
     "build": "bun --bun run tsdown",
     "compile": "bun scripts/compile.ts",
-    "demo": "bun ./src/bin/rdc.ts --demo",
     "typecheck": "bun --bun run tsrs -p tsconfig.json --pretty false",
     "lint": "bun --bun run oxlint --deny-warnings src tests scripts *.ts",
     "format": "bun --bun run oxfmt .",
@@ -51,7 +50,9 @@
     "test:version": "bun scripts/build-version-fixture.ts 0.0.2 .test-version-fixture && uv run --locked python tests/version_pty.py . .test-version-fixture",
     "check:static": "bunx --bun --no-install turbo run typecheck lint check:architecture",
     "check:api": "bun scripts/api.ts check",
-    "sync:api": "bun scripts/api.ts sync"
+    "check:standard": "bun scripts/check-standard.ts",
+    "sync:api": "bun scripts/api.ts sync",
+    "action-pins": "bun scripts/check-actions.ts"
   },
   "dependencies": {
     "@clack/prompts": "1.9.0",
@@ -62,7 +63,7 @@
   },
   "devDependencies": {
     "@commitlint/cli": "21.3.0",
-    "@commitlint/config-conventional": "21.3.0",
+    "@rill/standard": "https://github.com/hughzadora/rill/releases/download/v0.1.40/rill-standard-0.1.40.tgz",
     "@types/bun": "1.4.5",
     "dependency-cruiser": "18.9.1",
     "knip": "6.55.0",

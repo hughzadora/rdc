@@ -1,0 +1,137 @@
+{
+  "candidate": "sha256:50b91051189bf68bf15d869a751d9c01f27ba3d74cbb523d13a0058552b112be",
+  "outcomes": {
+    "product-correctness": {
+      "status": "PASS",
+      "implementation": "Commander CLI, activity contracts and service behavior implement the authorized rebuild intent",
+      "verification": "CLI contract tests, isolated systemd cards and host boundary probe passed",
+      "evidence": ["docs/rebuild-acceptance-2026-12-21.md"]
+    },
+    "code-quality": {
+      "status": "PASS",
+      "implementation": "Bun typecheck, Oxlint, Oxfmt, dependency-cruiser and Knip are native gates",
+      "verification": "Static checks and format check passed",
+      "evidence": ["docs/rebuild-acceptance-2026-12-21.md"]
+    },
+    "testing": {
+      "status": "PASS",
+      "implementation": "Bun, PTY, MCP differential, failure and recovery tests cover the changed contracts",
+      "verification": "107 Bun tests and 489 assertions passed. PTY and transport checks rerun by the mandatory draft and CI jobs.",
+      "evidence": ["docs/rebuild-acceptance-2026-12-21.md"]
+    },
+    "security": {
+      "status": "PASS",
+      "implementation": "argument bounds, fail-closed credentials, supply-chain checks and private service boundaries",
+      "verification": "Gitleaks, Semgrep quality rules, guard tests and credential tests passed",
+      "evidence": ["docs/rebuild-acceptance-2026-12-21.md"]
+    },
+    "privacy": {
+      "status": "PASS",
+      "implementation": "redacted bounded activity records, private permissions and ownership-safe migration",
+      "verification": "Redaction, permission, migration and uninstall ownership checks passed",
+      "evidence": ["docs/rebuild-acceptance-2026-12-21.md"]
+    },
+    "reliability-recovery": {
+      "status": "PASS",
+      "implementation": "transactional setup, upgrade, rollback, uninstall and service lifecycle compensation",
+      "verification": "Systemd cards 1-8 passed on standalone SHA256 f5e0ea23064dfa3943c2b038862bcf75f49db0000ad6d86aee66e63245b34db0 and npm SHA256 47ba40bd0968b59264be597ff3774a8e45ebcba6abd0767f7cf614ab22ae907c.",
+      "evidence": ["docs/rebuild-acceptance-2026-12-21.md"]
+    },
+    "accessibility-usability": {
+      "status": "PASS",
+      "implementation": "conventional help-first CLI, stable exit codes, JSON output and TTY/piped behavior",
+      "verification": "PTY, non-TTY, color, help, cancellation and machine-output checks passed",
+      "evidence": ["docs/rebuild-acceptance-2026-12-21.md"]
+    },
+    "compatibility-migration": {
+      "status": "PASS",
+      "implementation": "XDG migration, markerless legacy unit recovery and explicit command migration documentation",
+      "verification": "Legacy receipt, migration, upgrade and rollback cards passed",
+      "evidence": ["docs/rebuild-acceptance-2026-12-21.md"]
+    },
+    "delivery-integrity": {
+      "status": "PASS",
+      "implementation": "exact source version, fallback recovery, Standard asset pin and package provenance gates",
+      "verification": "Rill 0.1.40 SHA256 5a9f86878daacbb2998b831ccb0d2407c5a181d0e57c6c0be671478392f4bbac. Both 0.0.107 packages verified.",
+      "evidence": ["docs/rebuild-acceptance-2026-12-21.md"]
+    },
+    "external-plugin-delivery": {
+      "status": "PASS",
+      "implementation": "live external Plugin request routed through the rebuilt candidate service",
+      "verification": "2026-12-21T09:52:18Z: temporary systemd service ran standalone 0.0.107 with the existing profile and Tunnel 0.0.21. First request timed out during cutover. After reconnect, external start_process identified the active candidate and read_file returned the matching synthetic nonce. Activity seq 3-4 recorded receipt and completion. Probe file SHA256 9088b42c6b8c8e1b0cbe387788e125bfbe95285e84f43fc803a4b1d6a4ec9790. This supersedes the earlier isolated snapshot.",
+      "evidence": ["https://github.com/hughzadora/rdc/pull/109"]
+    },
+    "transport-matrix": {
+      "status": "PASS",
+      "implementation": "Direct and guarded MCP with official Tunnel probes",
+      "verification": "Official 0.0.21 and 0.0.23 with compiled RDC, loopback uploads 404/429/503, process sessions, result budgets, child interruption and fresh initialization. Hosted delivery is separate.",
+      "evidence": ["tests/tunnel_matrix.py", "scripts/tunnel-matrix.sh", "docs/design.md"]
+    },
+    "independent-review": {
+      "status": "PASS",
+      "implementation": "Fresh integrated review of source, transport, migration and release",
+      "verification": "Fresh-context review passed cee5d766c79aa985c1d70b81acca855c49e48afb after correcting delivery classification, migration retries and published provenance. Hosted CI remains a separate protected gate.",
+      "evidence": [
+        "https://github.com/hughzadora/rdc/pull/109",
+        "tests/migration.test.ts",
+        "tests/tool-call-recorder.test.ts",
+        "tests/version-policy.test.ts"
+      ]
+    },
+    "documentation": {
+      "status": "PASS",
+      "implementation": "Oxfmt and rumdl on both README files and INDEX",
+      "verification": "Format and local navigation checks passed",
+      "evidence": ["docs/rebuild-acceptance-2026-12-21.md"]
+    },
+    "commit-policy": {
+      "status": "PASS",
+      "implementation": "Distributed commitlint via Lefthook and PR workflow",
+      "verification": "Distributed Why and How positive and negative probes passed. GitHub checks the adoption range.",
+      "evidence": ["docs/rebuild-acceptance-2026-12-21.md"]
+    },
+    "metrics": {
+      "status": "PASS",
+      "implementation": "Adoption window counters and explicit unknowns",
+      "verification": "Totals checked against the outcome matrix",
+      "evidence": ["docs/rebuild-acceptance-2026-12-21.md"]
+    }
+  },
+  "contract": {
+    "commitPolicy": {
+      "style": "conventional-commits",
+      "configPath": "commitlint.config.js",
+      "requiredBodySections": ["Why", "How"],
+      "hookEnforcement": "lefthook.yml commit-msg",
+      "hostedEnforcement": ".github/workflows/ci.yml pull_request"
+    },
+    "documentation": {
+      "readme": "README.md",
+      "repositoryIndex": "INDEX.md",
+      "authoritativeDocs": ["docs/design.md", ".github/CONTRIBUTING.md", ".github/SECURITY.md"],
+      "languageMirrors": ["README.zh-CN.md"],
+      "tableOfContents": "required",
+      "formatChecks": ["bun run format:check"],
+      "linkChecks": [
+        "uv run --locked rumdl check --enable MD051,MD057,MD058 README.md README.zh-CN.md",
+        "uv run --locked rumdl check INDEX.md docs"
+      ]
+    },
+    "metrics": {
+      "startedAt": "2026-12-21T09:10:50Z",
+      "completedAt": null,
+      "elapsedMinutes": null,
+      "ownerInterventions": 0,
+      "retryCount": 2,
+      "reworkCount": 2,
+      "qualityChecks": {
+        "required": 15,
+        "passed": 15,
+        "failed": 0,
+        "skipped": 0
+      },
+      "acceptedFeatures": 0,
+      "maintenanceBurden": "unknown"
+    }
+  }
+}

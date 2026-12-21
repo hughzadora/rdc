@@ -1,1 +1,1 @@
-export default { extends: ["@commitlint/config-conventional"] };
+export { commitlintConfig as default } from "@rill/standard";

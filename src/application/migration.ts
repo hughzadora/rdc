@@ -1,58 +1,43 @@
-import {
-  chmodSync,
-  constants,
-  copyFileSync,
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  readdirSync,
-} from "node:fs";
+import { chmodSync, constants, copyFileSync, existsSync, lstatSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
-import { isAbsolute, join } from "node:path";
+import { join } from "node:path";
 import { dataRoot } from "./installation.js";
 
 /**
- * One-time state-root migration from the legacy `~/.rdc` to `~/.mcp-cli`.
- *
- * The legacy root is never renamed or removed: the rolled-back binary that
- * `upgrade-backup` exists for only understands `~/.rdc`. The new root starts
- * as a copy; the legacy root freezes in place for that binary. Copies are
- * per-file `COPYFILE_EXCL` so a boot-time `__serve` start and an interactive
- * CLI call racing the migration converge instead of corrupting each other.
- *
- * Staged lifecycle verification (RDC_HOME, RDC_SETUP_STAGED) skips migration:
- * a stage must see exactly the paths the test wrote, never a copy of the real
- * home directory. The presence of an installation receipt in the new root is
- * the idempotency marker — a migration interrupted before a file copy retries
- * on the next launch.
- *
- * The migration never fails a command: every refusal is reported on stderr as
- * a diagnostic line and the launch continues. A failed copy retries on the
- * next launch because the receipt-based marker only lands once the copy
- * succeeded.
+ * Copy RDC-owned state from the former ~/.mcp-cli and ~/.rdc roots into the
+ * XDG state directory. Sources remain intact for rollback; exclusive per-file
+ * copies preserve any destination state and make concurrent starts converge.
  */
-
-const LEGACY_SEGMENT = ".rdc";
-
-function legacyRoot(): string {
-  const override = process.env.RDC_HOME;
-  if (override && isAbsolute(override)) return join(override, "..", LEGACY_SEGMENT);
-  return join(homedir(), LEGACY_SEGMENT);
+function legacyRoots(): string[] {
+  const home = process.env.HOME || homedir();
+  return [join(home, ".mcp-cli"), join(home, ".rdc")];
 }
 
-/**
- * Staged lifecycle verification (RDC_HOME, RDC_SETUP_STAGED) skips migration:
- * a stage holds its own `.rdc` and must see exactly the paths the test wrote,
- * never a copy of the real home directory. Outside a stage the legacy root is
- * always `~/.rdc`. The presence of an installation receipt in the new root is
- * the idempotency marker — a migration interrupted before a file copy retries
- * on the next launch.
- */
+function legacySources(): string[] {
+  const roots = legacyRoots();
+  return roots
+    .filter((candidate) => {
+      try {
+        const receipt = lstatSync(join(candidate, "installation.json"));
+        return receipt.isFile() && !receipt.isSymbolicLink();
+      } catch (error) {
+        if (error instanceof Error && "code" in error && error.code === "ENOENT") return false;
+        throw error;
+      }
+    })
+    .sort((left, right) => {
+      const leftTime = lstatSync(join(left, "installation.json")).mtimeMs;
+      const rightTime = lstatSync(join(right, "installation.json")).mtimeMs;
+      // The most recently written receipt identifies the active legacy root;
+      // equal timestamps retain the established ~/.mcp-cli precedence.
+      return rightTime - leftTime || roots.indexOf(left) - roots.indexOf(right);
+    });
+}
+
 function migrationRequired(): boolean {
   if (process.env.RDC_SETUP_STAGED === "1") return false;
-  if (!existsSync(join(legacyRoot(), "installation.json"))) return false;
   if (existsSync(join(dataRoot(), "installation.json"))) return false;
-  return true;
+  return legacySources().length > 0;
 }
 
 type CopyOutcome = "copied" | "raced" | "skipped";
@@ -78,17 +63,6 @@ function copyRegularFile(source: string, destination: string): CopyOutcome {
   }
 }
 
-function copySessionLogs(sourceDirectory: string, destinationDirectory: string): number {
-  const names = readdirSync(sourceDirectory);
-  let copied = 0;
-  for (const name of names) {
-    if (!/^session-\d{8}\.log$/.test(name)) continue;
-    const outcome = copyRegularFile(join(sourceDirectory, name), join(destinationDirectory, name));
-    if (outcome === "copied") copied += 1;
-  }
-  return copied;
-}
-
 /**
  * Copy the live state into the new root, once per machine.
  *
@@ -99,7 +73,8 @@ function copySessionLogs(sourceDirectory: string, destinationDirectory: string):
  */
 export function migrateStateRoot(): void {
   if (!migrationRequired()) return;
-  const legacy = legacyRoot();
+  const sources = legacySources();
+  if (sources.length === 0) return;
   const root = dataRoot();
   try {
     mkdirSync(root, { recursive: true, mode: 0o700 });
@@ -116,29 +91,23 @@ export function migrateStateRoot(): void {
     );
     return;
   }
-  for (const name of ["auth.json", "installation.json", "health-url"]) {
-    const source = join(legacy, name);
-    if (!existsSync(source)) continue;
-    try {
-      const outcome = copyRegularFile(source, join(root, name));
-      if (outcome === "skipped")
-        process.stderr.write(`RDC migration: skipped ${source} (not a regular file).\n`);
-    } catch (error) {
-      process.stderr.write(
-        `RDC migration: could not copy ${source} (${error instanceof Error ? error.message : String(error)}); it retries on the next launch.\n`,
-      );
+  for (const name of ["auth.json", "health-url", "installation.json"]) {
+    const destination = join(root, name);
+    if (existsSync(destination)) continue;
+    for (const sourceRoot of sources) {
+      const source = join(sourceRoot, name);
+      if (!existsSync(source)) continue;
+      try {
+        const outcome = copyRegularFile(source, destination);
+        if (outcome === "skipped")
+          process.stderr.write(`RDC migration: skipped ${source} (not a regular file).\n`);
+        if (outcome !== "skipped") break;
+      } catch (error) {
+        process.stderr.write(
+          `RDC migration: could not copy ${source} (${error instanceof Error ? error.message : String(error)}); it retries on the next launch.\n`,
+        );
+        return;
+      }
     }
-  }
-  try {
-    const logs = join(root, "logs");
-    mkdirSync(logs, { mode: 0o700, recursive: true });
-    const stat = lstatSync(logs);
-    if (stat.isDirectory() && !stat.isSymbolicLink() && (stat.mode & 0o077) === 0)
-      copySessionLogs(join(legacy, "logs"), logs);
-    else process.stderr.write(`RDC migration: skipped the logs directory (insecure or missing).\n`);
-  } catch (error) {
-    process.stderr.write(
-      `RDC migration: could not copy session logs (${error instanceof Error ? error.message : String(error)}).\n`,
-    );
   }
 }

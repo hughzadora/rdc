@@ -1,5 +1,4 @@
-import { SessionLog } from "../core/ui/logfile.js";
-import { toolTitle } from "../core/ui/tool-summary.js";
+import { createToolCallRecorder } from "./tool-call-recorder.js";
 
 /**
  * The total number of array elements and object keys a single tool call may
@@ -8,15 +7,6 @@ import { toolTitle } from "../core/ui/tool-summary.js";
  * the call fails. Rejecting the call before validation bounds that work.
  */
 export const MAX_TOOL_ARGUMENT_ELEMENTS = 10_000;
-
-/**
- * A tool name is client-controlled input. stderr lands in journald, and the
- * journal redaction keeps newlines, so an unvalidated name could forge
- * journal lines. Only grammar-clean names are written.
- */
-function printableToolName(name: string): string {
-  return /^[A-Za-z0-9_-]{1,64}$/.test(name) ? name : "unknown-tool";
-}
 
 export function withinToolArgumentBudget(value: unknown): boolean {
   let elements = 0;
@@ -59,35 +49,55 @@ function installBudget(schema: object): void {
 async function observeTools(): Promise<void> {
   const { server } = await import("@wonderwhy-er/desktop-commander/dist/server.js");
   const connect = server.connect.bind(server);
-  const log = new SessionLog();
   server.connect = async (transport) => {
-    const calls = new Map<string | number, { name: string; start: number }>();
+    const recorder = createToolCallRecorder({
+      onComplete: (name, ok, elapsed) => {
+        process.stderr.write(
+          `rdc-mcp: tool=${name} ${ok ? "ok" : "failed"} elapsed=${elapsed}ms\n`,
+        );
+      },
+    });
     const receive = transport.onmessage;
+    const close = transport.onclose;
     const send = transport.send.bind(transport);
+    transport.onclose = () => {
+      recorder.close();
+      close?.();
+    };
     transport.onmessage = (message, extra) => {
-      if ("id" in message && "method" in message && message.method === "tools/call") {
-        const name = message.params?.name;
-        if (typeof name === "string" && toolTitle(name) !== name && calls.size < 1024) {
-          calls.set(message.id, { name, start: performance.now() });
-          log.append("DEBUG", `tools/call ${name}`);
-        }
-      }
+      if ("id" in message && "method" in message && message.method === "tools/call")
+        recorder.receive(message);
       receive?.(message, extra);
     };
     transport.send = (message, options) => {
-      if ("id" in message && message.id !== undefined && !("method" in message)) {
-        const call = calls.get(message.id);
-        if (call) {
-          calls.delete(message.id);
-          const ok = "result" in message && !message.result.isError;
-          const elapsed = Math.round(performance.now() - call.start);
-          log.append("DEBUG", `tools/result ${call.name} ${ok ? "ok" : "failed"} ${elapsed}ms`);
-          process.stderr.write(
-            `rdc-mcp: tool=${printableToolName(call.name)} ${ok ? "ok" : "failed"} elapsed=${elapsed}ms\n`,
-          );
-        }
+      const completedCall = recorder.respond(message);
+      // Reserve 1 MiB for routing metadata in the 10 MiB Tunnel envelope.
+      if (
+        "id" in message &&
+        "result" in message &&
+        Buffer.byteLength(JSON.stringify(message)) > 9 * 1024 * 1024
+      ) {
+        recorder.deliveryFailed(completedCall, "response_budget_exceeded");
+        message = {
+          jsonrpc: "2.0",
+          id: message.id,
+          error: {
+            code: -32000,
+            message:
+              "Result exceeds the RDC 9 MiB response budget. Request a smaller range. The operation may have completed.",
+          },
+        };
       }
-      return send(message, options);
+      const recordDeliveryUnknown = () => recorder.deliveryFailed(completedCall);
+      try {
+        return send(message, options).catch((error: unknown) => {
+          recordDeliveryUnknown();
+          throw error;
+        });
+      } catch (error) {
+        recordDeliveryUnknown();
+        throw error;
+      }
     };
     return connect(transport);
   };

@@ -13,7 +13,7 @@ import {
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 
-const latestRelease = "https://github.com/openai/tunnel-client/releases/latest";
+const supportedVersion = "0.0.23";
 const maxArchiveBytes = 128 * 1024 * 1024;
 
 function managedTunnelRoot(dataHome = defaultDataHome()): string {
@@ -39,13 +39,6 @@ export function managedTunnelClientPath(dataHome = defaultDataHome()): string | 
     if (error instanceof Error && "code" in error && error.code === "ENOENT") return null;
     throw error;
   }
-}
-function linuxReleaseVersion(url: string): string {
-  const match = url.match(
-    /^https:\/\/github\.com\/openai\/tunnel-client\/releases\/tag\/v(\d+\.\d+\.\d+)$/,
-  );
-  if (!match) throw new Error("OpenAI Tunnel returned an unsupported release tag.");
-  return match[1]!;
 }
 export function tunnelAssetChecksum(contents: string, name: string): string {
   const matches = contents
@@ -129,9 +122,7 @@ export async function installLinuxTunnelClient(
     extract = extractArchive,
     onProgress = () => {},
   } = options;
-  const releasePage = await responseFor(fetchImpl, latestRelease);
-  const finalUrl = releasePage.headers.get("x-final-url") || releasePage.url;
-  const version = linuxReleaseVersion(finalUrl);
+  const version = supportedVersion;
   const name = `tunnel-client-v${version}-linux-amd64.zip`;
   onProgress(`Downloading OpenAI tunnel-client ${version} for Linux x86_64.\n`);
   const sums = await (
@@ -168,7 +159,7 @@ export async function installLinuxTunnelClient(
     const versionOutput = Bun.spawnSync([join(payload, "tunnel-client"), "--version"], {
       timeout: 10000,
     });
-    if (!versionOutput.success)
+    if (!versionOutput.success || !versionOutput.stdout.toString().split(/[+\s]/).includes(version))
       throw new Error("The downloaded OpenAI tunnel-client did not start.");
     try {
       renameSync(payload, versionDir);

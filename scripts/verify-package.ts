@@ -69,6 +69,16 @@ try {
   if (actualTarballDigest !== tarballDigest)
     fail("Bun consumer verification changed the release tarball bytes.");
   const actualArchiveDigest = createHash("sha256").update(readFileSync(archive)).digest("hex");
+  const repeatOutput = mkdtempSync(join(tmpdir(), "rdc-package-repeat-"));
+  try {
+    run(["bash", join(root, "scripts", "package-linux.sh"), repeatOutput], root);
+    const repeatedArchive = join(repeatOutput, `${pkg.name}-${pkg.version}-linux-x64.tar.gz`);
+    const repeatedDigest = createHash("sha256").update(readFileSync(repeatedArchive)).digest("hex");
+    if (repeatedDigest !== actualArchiveDigest)
+      fail("Standalone package archive is not byte-reproducible.");
+  } finally {
+    rmSync(repeatOutput, { recursive: true, force: true });
+  }
   const standaloneConsumer = join(extract, "standalone-consumer");
   mkdirSync(standaloneConsumer);
   const unpack = spawnSync(
@@ -93,18 +103,25 @@ try {
   });
   if (!result.success || result.stdout.toString().trim() !== pkg.version)
     fail(`Standalone executable failed without a runtime: ${result.stderr.toString()}`);
-  const protocol = Bun.spawnSync(["bun", "test", "tests/mcp-guard.test.ts", "-t", "standalone"], {
-    cwd: root,
-    env: { ...process.env, RDC_TEST_BINARY: standalone },
-    timeout: 40000,
-  });
+  const protocol = Bun.spawnSync(
+    ["bun", "test", "tests/mcp-guard.test.ts", "-t", "consumer-smoke:compiled"],
+    {
+      cwd: root,
+      env: { ...process.env, RDC_TEST_BINARY: standalone },
+      timeout: 40000,
+    },
+  );
   if (!protocol.success) fail(`Standalone MCP test failed: ${protocol.stderr.toString()}`);
   process.stderr.write(
     `Extracted ${pkg.name}@${pkg.version} verified without Bun or node_modules.\n`,
   );
   if (process.env.RDC_RELEASE_DIR) {
     const provenance = {
+      repository: "hughzadora/rdc",
+      sourceSha: process.env.RDC_SOURCE_SHA ?? "0".repeat(40),
       version: pkg.version,
+      tag: `v${pkg.version}`,
+      ciRunId: process.env.RDC_CI_RUN_ID ?? "0",
       tarball: { name: `${pkg.name}-${pkg.version}.tgz`, sha256: tarballDigest },
       archive: { name: `${pkg.name}-${pkg.version}-linux-x64.tar.gz`, sha256: actualArchiveDigest },
     };
@@ -146,7 +163,7 @@ try {
       fail(`Isolated Bun consumer help failed: ${helpOutput.stderr}`);
     const guard = join(consumer, "node_modules", pkg.name, "dist/bin/mcp-guard.js");
     const smoke = Bun.spawnSync(
-      ["bun", "test", "tests/mcp-guard.test.ts", "-t", "script rejects"],
+      ["bun", "test", "tests/mcp-guard.test.ts", "-t", "consumer-smoke:script"],
       {
         cwd: root,
         env: { ...process.env, RDC_TEST_GUARD: guard },

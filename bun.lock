@@ -13,7 +13,7 @@
       },
       "devDependencies": {
         "@commitlint/cli": "21.3.0",
-        "@commitlint/config-conventional": "21.3.0",
+        "@rill/standard": "https://github.com/hughzadora/rill/releases/download/v0.1.40/rill-standard-0.1.40.tgz",
         "@types/bun": "1.4.5",
         "dependency-cruiser": "18.9.1",
         "knip": "6.55.0",
@@ -312,6 +312,8 @@
     "@puppeteer/browsers": ["@puppeteer/browsers@3.2.4", "", { "dependencies": { "modern-tar": "0.8.5", "yargs": "18.2.0" }, "peerDependencies": { "proxy-agent": ">=8.0.1", "yauzl": "^2.10.0 || ^3.4.0" }, "optionalPeers": ["proxy-agent", "yauzl"], "bin": { "browsers": "lib/main-cli.js" } }, "sha512-okJ6yQMc0SBexOKxMi966omwAV1uAPwgF/YMZdb04gZQPXVjWHl9bmXjZYtIcsN1+PN3Bz4iFfGK3g+c6lZJ0Q=="],
 
     "@quansync/fs": ["@quansync/fs@1.1.0", "", { "dependencies": { "quansync": "^1.0.0" } }, "sha512-qAPG/t3HqML1TlN7sY/pTbEjzFVAKsMjNNMGheyDosro+kT4iw2KCUoHcVdmliwWjorm4elZbgNQyU2eD97eDg=="],
+
+    "@rill/standard": ["@rill/standard@https://github.com/hughzadora/rill/releases/download/v0.1.40/rill-standard-0.1.40.tgz", { "dependencies": { "@commitlint/config-conventional": "21.3.0", "zod": "4.6.7" } }, "sha512-8ctBoNWdjDulLS+sRTnSG/dJgcmFETpIfgZhD1G/69A794am8sd1pLCaz5No6T5xwtWXlG1e62Coqu1PeVVznw=="],
 
     "@rolldown/binding-android-arm-eabi": ["@rolldown/binding-android-arm-eabi@1.5.0", "", { "os": "android", "cpu": "arm" }, "sha512-mVGBvtgeA4lVt+S5Cpd9fz+E/bzJTCSZkI+LX+SEayvqIR9LtN8Ue2WccYM2AOx7t4ggsEUmMi/OQt+xmqmlew=="],
 

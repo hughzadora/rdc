@@ -91,15 +91,15 @@ def scenario(label, managed):
                 '  is-active) printf "inactive\\n"; exit 3 ;;\n'
                 '  is-enabled) printf "disabled\\n"; exit 1 ;;\n'
                 '  daemon-reload) exit 0 ;;\n'
-                '  start) printf "%s\\n" "$RDC_TEST_HEALTH_URL" > "$HOME/.mcp-cli/health-url"; exit 0 ;;\n'
+                '  start) printf "%s\\n" "$RDC_TEST_HEALTH_URL" > "$HOME/.local/state/rdc/health-url"; exit 0 ;;\n'
                 '  stop) exit 0 ;;\n'
                 '  *) exit 0 ;;\n'
                 'esac\n'
             )
         os.chmod(systemctl, 0o700)
 
-        data_root = os.path.join(home, ".mcp-cli")
-        os.mkdir(data_root, 0o700)
+        data_root = os.path.join(home, ".local/state/rdc")
+        os.makedirs(data_root, mode=0o700)
         with open(os.path.join(data_root, "auth.json"), "w", encoding="utf-8") as auth:
             json.dump({"version": 1, "controlPlaneApiKey": "synthetic-tunnel-key"}, auth)
         os.chmod(os.path.join(data_root, "auth.json"), 0o600)
@@ -119,7 +119,6 @@ def scenario(label, managed):
             RDC_TEST_SYSTEMCTL_CALLS=calls,
             RDC_TEST_CLIENT_CALLS=client_log,
             RDC_TEST_HEALTH_URL=health_url,
-            RDC_PROFILE="existing",
             NO_COLOR="1",
         )
         env.pop("RDC_TUNNEL_CLIENT", None)
@@ -172,7 +171,7 @@ def scenario(label, managed):
                 os.close(master)
 
         code, output = run(
-            ["setup"],
+            ["setup", "--profile", "existing"],
             [
                 (b"Register and start the RDC user service", b"y\n"),
                 (b"Start RDC with the user manager", b"y\n"),

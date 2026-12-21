@@ -165,12 +165,24 @@ const standaloneArchive = join(releaseDir, `rdc-${version}-linux-x64.tar.gz`);
 const provenancePath = join(releaseDir, "provenance.json");
 if (!existsSync(provenancePath)) fail("Release artifact provenance is missing.");
 const provenance = JSON.parse(readFileSync(provenancePath, "utf8")) as {
+  repository?: string;
+  sourceSha?: string;
   version?: string;
+  tag?: string;
+  ciRunId?: string;
   tarball?: { name?: string; sha256?: string };
   archive?: { name?: string; sha256?: string };
 };
 if (provenance.version !== version)
   fail("Artifact provenance version does not match package.json.");
+if (provenance.repository !== "hughzadora/rdc")
+  fail("Artifact provenance repository does not match this consumer.");
+if (
+  !/^[0-9a-f]{40}$/.test(provenance.sourceSha ?? "") ||
+  provenance.tag !== `v${version}` ||
+  !/^\d+$/.test(provenance.ciRunId ?? "")
+)
+  fail("Artifact provenance source commit, tag or CI run is invalid.");
 for (const [name, artifact, record] of [
   [`rdc-${version}.tgz`, npmTarball, provenance.tarball],
   [`rdc-${version}-linux-x64.tar.gz`, standaloneArchive, provenance.archive],

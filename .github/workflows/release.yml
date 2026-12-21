@@ -1,10 +1,6 @@
 name: RDC CLI release
 
 on:
-  push:
-    tags:
-      - "v*"
-  workflow_dispatch:
   workflow_call:
     inputs:
       tag:
@@ -12,12 +8,15 @@ on:
         required: true
         type: string
       target_sha:
-        description: Commit to build and publish
+        description: Verified main commit to build and publish
+        required: true
+        type: string
+      ci_run_id:
+        description: Successful RDC CI run for the exact source commit
         required: true
         type: string
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
   group: rdc-release-${{ inputs.tag || github.ref_name }}
@@ -28,6 +27,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
+      actions: read
       contents: read
     outputs:
       tarball: ${{ steps.metadata.outputs.tarball }}
@@ -55,6 +55,9 @@ jobs:
         env:
           INPUT_TAG: ${{ inputs.tag }}
           INPUT_TARGET_SHA: ${{ inputs.target_sha }}
+          INPUT_CI_RUN_ID: ${{ inputs.ci_run_id }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           version=$(jq -er '.version | strings | select(test("\\A(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\z"))' package.json)
           tag=${INPUT_TAG:-v$version}
@@ -67,23 +70,28 @@ jobs:
             printf 'Expected release tag %s.\n' "$tag" >&2
             exit 1
           fi
+          if [[ ! "$target_sha" =~ ^[0-9a-f]{40}$ ]]; then
+            printf 'Release target must be a full commit SHA.\n' >&2
+            exit 1
+          fi
           if [[ "$GITHUB_EVENT_NAME" == push && -z "$INPUT_TARGET_SHA" ]]; then
-            git fetch --no-tags origin main
-            main_cursor=$(git rev-parse FETCH_HEAD)
-            on_main=false
-            while [[ -n "$main_cursor" ]]; do
-              if [[ "$main_cursor" == "$target_sha" ]]; then
-                on_main=true
-                break
-              fi
-              parent_line=$(git rev-list --parents -n 1 "$main_cursor")
-              read -r _ main_cursor _ <<< "$parent_line"
-              [[ "$main_cursor" == "$target_sha" ]] && on_main=true
+            gh api "repos/$GH_REPO/git/ref/tags/$tag" > "$RUNNER_TEMP/tag-ref.json"
+            object_type=$(jq -r .object.type "$RUNNER_TEMP/tag-ref.json")
+            object_sha=$(jq -r .object.sha "$RUNNER_TEMP/tag-ref.json")
+            while [[ "$object_type" == tag ]]; do
+              gh api "repos/$GH_REPO/git/tags/$object_sha" > "$RUNNER_TEMP/tag-object.json"
+              object_type=$(jq -r .object.type "$RUNNER_TEMP/tag-object.json")
+              object_sha=$(jq -r .object.sha "$RUNNER_TEMP/tag-object.json")
             done
-            if [[ "$on_main" != true ]]; then
-              printf 'Release target %s is not on main first-parent history.\n' "$target_sha" >&2
-              exit 1
-            fi
+            [[ "$object_type" == commit && "$object_sha" == "$target_sha" ]]
+          else
+            [[ -n "$INPUT_CI_RUN_ID" ]]
+            gh api "repos/$GH_REPO/actions/runs/$INPUT_CI_RUN_ID" > "$RUNNER_TEMP/ci-run.json"
+            jq -e --arg sha "$target_sha" \
+              '.name == "RDC CI" and .event == "push" and .head_branch == "main" and .head_sha == $sha and .status == "completed" and .conclusion == "success"' \
+              "$RUNNER_TEMP/ci-run.json" >/dev/null
+            git fetch --no-tags origin main
+            git merge-base --is-ancestor "$target_sha" FETCH_HEAD
           fi
           {
             printf 'tag=%s\n' "$tag"
@@ -95,15 +103,32 @@ jobs:
       - name: Build and verify the release assets
         env:
           RDC_RELEASE_DIR: ${{ runner.temp }}/rdc-release
-        run: uv run --locked just ci
-      - name: Create checksums
+          RDC_SOURCE_SHA: ${{ steps.metadata.outputs.target_sha }}
+          RDC_CI_RUN_ID: ${{ inputs.ci_run_id }}
+        run: uv run --locked just release-ci
+      - name: Create checksums and exact-source provenance
         working-directory: ${{ runner.temp }}/rdc-release
         env:
           TARBALL: ${{ steps.metadata.outputs.tarball }}
           ARCHIVE: ${{ steps.metadata.outputs.archive }}
+          INPUT_TARGET_SHA: ${{ steps.metadata.outputs.target_sha }}
+          INPUT_TAG: ${{ steps.metadata.outputs.tag }}
+          INPUT_CI_RUN_ID: ${{ inputs.ci_run_id }}
         run: |
           sha256sum -- "$TARBALL" > "$TARBALL.sha256"
           sha256sum -- "$ARCHIVE" > "$ARCHIVE.sha256"
+          jq -n \
+            --arg repository "$GITHUB_REPOSITORY" \
+            --arg source_sha "$INPUT_TARGET_SHA" \
+            --arg version "$INPUT_TAG" \
+            --arg tag "$INPUT_TAG" \
+            --arg ci_run_id "$INPUT_CI_RUN_ID" \
+            --arg tarball "$TARBALL" \
+            --arg tarball_digest "$(sha256sum -- "$TARBALL" | cut -d ' ' -f 1)" \
+            --arg archive "$ARCHIVE" \
+            --arg archive_digest "$(sha256sum -- "$ARCHIVE" | cut -d ' ' -f 1)" \
+            '{repository:$repository,sourceSha:$source_sha,version:($version | ltrimstr("v")),tag:$tag,ciRunId:$ci_run_id,assets:[{name:$tarball,sha256:$tarball_digest},{name:$archive,sha256:$archive_digest}]}' \
+            > provenance.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: rdc-release-${{ steps.metadata.outputs.tag }}-assets
@@ -113,7 +138,7 @@ jobs:
           overwrite: true
 
   publish:
-    if: ${{ (github.event_name == 'push' && github.ref_type == 'tag') || inputs.tag != '' }}
+    if: ${{ inputs.tag != '' }}
     needs: package
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -137,10 +162,11 @@ jobs:
         run: |
           sha256sum -- "$TARBALL" | cmp - "$TARBALL.sha256"
           sha256sum -- "$ARCHIVE" | cmp - "$ARCHIVE.sha256"
-          jq -e --arg version "${TAG#v}" --arg tarball "$TARBALL" --arg archive "$ARCHIVE" \
+          jq -e --arg repository "$GH_REPO" --arg source_sha "$TARGET_SHA" --arg version "${TAG#v}" \
+            --arg tag "$TAG" --arg tarball "$TARBALL" --arg archive "$ARCHIVE" \
             --arg tarball_digest "$(sha256sum -- "$TARBALL" | cut -d ' ' -f 1)" \
             --arg archive_digest "$(sha256sum -- "$ARCHIVE" | cut -d ' ' -f 1)" \
-            '.version == $version and .tarball.name == $tarball and .tarball.sha256 == $tarball_digest and .archive.name == $archive and .archive.sha256 == $archive_digest' provenance.json >/dev/null
+            '.repository == $repository and .sourceSha == $source_sha and .version == $version and .tag == $tag and .assets == [{name:$tarball,sha256:$tarball_digest},{name:$archive,sha256:$archive_digest}]' provenance.json >/dev/null
           release_path="repos/$GH_REPO/releases"
           releases=$(gh api --paginate --slurp "$release_path?per_page=100")
           release=$(jq -c --arg tag "$TAG" '[.[][] | select(.tag_name == $tag)] | first // empty' <<< "$releases")
@@ -155,21 +181,25 @@ jobs:
           fi
           test "$object_type" = commit
           test "$object_sha" = "$TARGET_SHA"
-          assets=("$TARBALL" "$TARBALL.sha256" "$ARCHIVE" "$ARCHIVE.sha256")
+          assets=("$TARBALL" "$TARBALL.sha256" "$ARCHIVE" "$ARCHIVE.sha256" provenance.json)
           if [[ -n "$release" ]]; then
             draft=$(jq -er .id <<< "$release")
             if [[ $(jq -r .draft <<< "$release") == false ]]; then
               remote_dir="$RUNNER_TEMP/rdc-published-assets"
               mkdir -p "$remote_dir"
-              gh release download "$TAG" --repo "$GH_REPO" --dir "$remote_dir" --pattern "$TARBALL" --pattern "$TARBALL.sha256" --pattern "$ARCHIVE" --pattern "$ARCHIVE.sha256"
+              gh release download "$TAG" --repo "$GH_REPO" --dir "$remote_dir" --pattern "$TARBALL" --pattern "$TARBALL.sha256" --pattern "$ARCHIVE" --pattern "$ARCHIVE.sha256" --pattern provenance.json
               (
                 cd "$remote_dir"
                 printf '%s  %s\n' "$(sha256sum -- "$TARBALL" | cut -d ' ' -f 1)" "$TARBALL" | cmp - "$TARBALL.sha256"
                 printf '%s  %s\n' "$(sha256sum -- "$ARCHIVE" | cut -d ' ' -f 1)" "$ARCHIVE" | cmp - "$ARCHIVE.sha256"
               )
               release_assets=$(gh api "$release_path/$draft")
+              expected=$(printf '%s\n' "${assets[@]}" | jq -R . | jq -s .)
+              jq -e --argjson expected "$expected" '([.assets[].name] | sort) == ($expected | sort)' <<< "$release_assets" >/dev/null
+              jq -e --slurpfile verified provenance.json 'del(.ciRunId) == ($verified[0] | del(.ciRunId)) and (.ciRunId | test("^[0-9]+$"))' "$remote_dir/provenance.json" >/dev/null
               for asset in "${assets[@]}"; do
                 remote_file="$remote_dir/$asset"
+                if [[ "$asset" != provenance.json ]]; then cmp "$asset" "$remote_file"; fi
                 local_digest=$(sha256sum -- "$remote_file")
                 remote_digest=$(jq -er --arg name "$asset" '.assets[] | select(.name == $name and .state == "uploaded") | .digest' <<< "$release_assets")
                 test "$remote_digest" = "sha256:${local_digest%% *}"
@@ -181,10 +211,37 @@ jobs:
             draft=$(gh api "$release_path" -f "tag_name=$TAG" -f "target_commitish=$TARGET_SHA" \
               -F draft=true -F generate_release_notes=true --jq .id)
           fi
-          gh release upload "$TAG" "${assets[@]}" --repo "$GH_REPO" --clobber
+          release_assets=$(gh api "$release_path/$draft")
+          expected_assets=$(printf '%s\n' "${assets[@]}" | jq -R . | jq -s .)
+          jq -e --argjson expected "$expected_assets" \
+            'all(.assets[]; (.name as $name | ($expected | index($name)) != null))' \
+            <<< "$release_assets" >/dev/null || {
+              printf 'Draft release %s contains an unexpected asset; refusing to mix artifacts.\n' "$TAG" >&2
+              exit 1
+            }
           for asset in "${assets[@]}"; do
-            digest=$(sha256sum -- "$asset")
-            gh api "$release_path/$draft" | jq -e --arg name "$asset" --arg digest "sha256:${digest%% *}" \
-              '.assets | any(.name == $name and .state == "uploaded" and .digest == $digest)' >/dev/null
+            local_digest=$(sha256sum -- "$asset")
+            local_digest="sha256:${local_digest%% *}"
+            remote_digest=$(jq -r --arg name "$asset" \
+              '[.assets[] | select(.name == $name)] | if length == 0 then "missing" else .[0].digest // "unavailable" end' \
+              <<< "$release_assets")
+            if [[ "$remote_digest" == missing ]]; then
+              gh release upload "$TAG" "$asset" --repo "$GH_REPO"
+            fi
+            if [[ "$remote_digest" == unavailable || "$remote_digest" == missing ]]; then
+              for attempt in $(seq 1 20); do
+                printf 'Checking uploaded asset digest (attempt %s/20).\n' "$attempt"
+                release_assets=$(gh api "$release_path/$draft")
+                remote_digest=$(jq -r --arg name "$asset" \
+                  '[.assets[] | select(.name == $name and .state == "uploaded")] | first | .digest // "unavailable"' \
+                  <<< "$release_assets")
+                [[ "$remote_digest" != unavailable ]] && break
+                sleep 1
+              done
+            fi
+            if [[ "$remote_digest" != "$local_digest" ]]; then
+              printf 'Draft release asset %s does not match this verified build; refusing to replace it.\n' "$asset" >&2
+              exit 1
+            fi
           done
           gh api --method PATCH "$release_path/$draft" -F draft=false --jq .html_url

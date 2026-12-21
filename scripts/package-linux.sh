@@ -13,4 +13,4 @@ mkdir -p "$work/rdc-$version/app"
 install -m 0755 "$root/dist/rdc" "$work/rdc-$version/rdc"
 # 保留构建所用的清单和锁文件，供发行审计使用。
 cp "$root/package.json" "$root/bun.lock" "$root/LICENSE" "$root/THIRD_PARTY_NOTICES.md" "$work/rdc-$version/app/"
-tar -C "$work" -czf "$output/rdc-$version-linux-x64.tar.gz" "rdc-$version"
+tar --sort=name --mtime='@0' --owner=0 --group=0 --numeric-owner -C "$work" -czf "$output/rdc-$version-linux-x64.tar.gz" "rdc-$version"
