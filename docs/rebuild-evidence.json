@@ -1,5 +1,5 @@
 {
-  "candidate": "sha256:f58f79feca4b8c4ffe3ec80ac63572f29d4838a153aee0bb70c2adbbb35d8ec0",
+  "candidate": "sha256:50b91051189bf68bf15d869a751d9c01f27ba3d74cbb523d13a0058552b112be",
   "outcomes": {
     "product-correctness": {
       "status": "PASS",
@@ -16,7 +16,7 @@
     "testing": {
       "status": "PASS",
       "implementation": "Bun, PTY, MCP differential, failure and recovery tests cover the changed contracts",
-      "verification": "103 tests, 475 assertions and the complete PTY suite passed",
+      "verification": "107 Bun tests and 489 assertions passed. PTY and transport checks rerun by the mandatory draft and CI jobs.",
       "evidence": ["docs/rebuild-acceptance-2026-12-21.md"]
     },
     "security": {
@@ -34,7 +34,7 @@
     "reliability-recovery": {
       "status": "PASS",
       "implementation": "transactional setup, upgrade, rollback, uninstall and service lifecycle compensation",
-      "verification": "Disposable systemd cards 1-8 passed with standalone SHA256 2f7ea12c4c5e416424151e850ed69a090c2c4b3321e53586af0586c01d2b038c.",
+      "verification": "Systemd cards 1-8 passed on standalone SHA256 f5e0ea23064dfa3943c2b038862bcf75f49db0000ad6d86aee66e63245b34db0 and npm SHA256 47ba40bd0968b59264be597ff3774a8e45ebcba6abd0767f7cf614ab22ae907c.",
       "evidence": ["docs/rebuild-acceptance-2026-12-21.md"]
     },
     "accessibility-usability": {
@@ -68,10 +68,15 @@
       "evidence": ["tests/tunnel_matrix.py", "scripts/tunnel-matrix.sh", "docs/design.md"]
     },
     "independent-review": {
-      "status": "UNVERIFIED",
+      "status": "PASS",
       "implementation": "Fresh integrated review of source, transport, migration and release",
-      "verification": "Pending independent review. GitHub enforces CI separately.",
-      "evidence": ["docs/rebuild-acceptance-2026-12-21.md"]
+      "verification": "Fresh-context review passed cee5d766c79aa985c1d70b81acca855c49e48afb after correcting delivery classification, migration retries and published provenance. Hosted CI remains a separate protected gate.",
+      "evidence": [
+        "https://github.com/hughzadora/rdc/pull/109",
+        "tests/migration.test.ts",
+        "tests/tool-call-recorder.test.ts",
+        "tests/version-policy.test.ts"
+      ]
     },
     "documentation": {
       "status": "PASS",
@@ -118,12 +123,12 @@
       "elapsedMinutes": null,
       "ownerInterventions": 0,
       "retryCount": 1,
-      "reworkCount": 1,
+      "reworkCount": 2,
       "qualityChecks": {
         "required": 15,
-        "passed": 13,
+        "passed": 14,
         "failed": 0,
-        "skipped": 2
+        "skipped": 1
       },
       "acceptedFeatures": 0,
       "maintenanceBurden": "unknown"
