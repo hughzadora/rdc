@@ -1,5 +1,5 @@
 {
-  "candidate": "f35e22b63bef1e8f7568029e2ae6ece0226b8c30",
+  "candidate": "sha256:f58f79feca4b8c4ffe3ec80ac63572f29d4838a153aee0bb70c2adbbb35d8ec0",
   "outcomes": {
     "product-correctness": {
       "status": "PASS",
@@ -34,7 +34,7 @@
     "reliability-recovery": {
       "status": "PASS",
       "implementation": "transactional setup, upgrade, rollback, uninstall and service lifecycle compensation",
-      "verification": "Isolated systemd cards 1-8 passed with failure recovery and rollback",
+      "verification": "Disposable systemd cards 1-8 passed with standalone SHA256 2f7ea12c4c5e416424151e850ed69a090c2c4b3321e53586af0586c01d2b038c.",
       "evidence": ["docs/rebuild-acceptance-2026-12-21.md"]
     },
     "accessibility-usability": {
@@ -52,7 +52,7 @@
     "delivery-integrity": {
       "status": "PASS",
       "implementation": "exact source version, fallback recovery, Standard asset pin and package provenance gates",
-      "verification": "Version policy, build, package and recovery checks passed",
+      "verification": "Rill 0.1.40 SHA256 5a9f86878daacbb2998b831ccb0d2407c5a181d0e57c6c0be671478392f4bbac. Both 0.0.107 packages verified.",
       "evidence": ["docs/rebuild-acceptance-2026-12-21.md"]
     },
     "external-plugin-delivery": {
@@ -62,15 +62,15 @@
       "evidence": ["docs/rebuild-acceptance-2026-12-21.md"]
     },
     "transport-matrix": {
-      "status": "UNVERIFIED",
+      "status": "PASS",
       "implementation": "Direct and guarded MCP with official Tunnel probes",
-      "verification": "Issue 105 requires controlled transport failure evidence",
-      "evidence": ["docs/rebuild-acceptance-2026-12-21.md"]
+      "verification": "Official 0.0.21 and 0.0.23 with compiled RDC, loopback uploads 404/429/503, process sessions, result budgets, child interruption and fresh initialization. Hosted delivery is separate.",
+      "evidence": ["tests/tunnel_matrix.py", "scripts/tunnel-matrix.sh", "docs/design.md"]
     },
     "independent-review": {
       "status": "UNVERIFIED",
-      "implementation": "Integrated review and hosted verification",
-      "verification": "Pending publication of the exact branch candidate",
+      "implementation": "Fresh integrated review of source, transport, migration and release",
+      "verification": "Pending independent review. GitHub enforces CI separately.",
       "evidence": ["docs/rebuild-acceptance-2026-12-21.md"]
     },
     "documentation": {
@@ -82,7 +82,7 @@
     "commit-policy": {
       "status": "PASS",
       "implementation": "Distributed commitlint via Lefthook and PR workflow",
-      "verification": "Local positive and negative probes passed. Hosted execution is pending under independent-review",
+      "verification": "Distributed Why and How positive and negative probes passed. GitHub checks the adoption range.",
       "evidence": ["docs/rebuild-acceptance-2026-12-21.md"]
     },
     "metrics": {
@@ -117,13 +117,13 @@
       "completedAt": null,
       "elapsedMinutes": null,
       "ownerInterventions": 0,
-      "retryCount": 0,
-      "reworkCount": 0,
+      "retryCount": 1,
+      "reworkCount": 1,
       "qualityChecks": {
         "required": 15,
-        "passed": 12,
+        "passed": 13,
         "failed": 0,
-        "skipped": 3
+        "skipped": 2
       },
       "acceptedFeatures": 0,
       "maintenanceBurden": "unknown"
