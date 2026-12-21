@@ -197,7 +197,10 @@ export function createToolCallRecorder(options: RecorderOptions = {}) {
       onComplete(call.name, ok, elapsedMs);
       return call;
     },
-    deliveryFailed(call: PendingCall | undefined) {
+    deliveryFailed(
+      call: PendingCall | undefined,
+      errorCode: "transport_send_failed" | "response_budget_exceeded" = "transport_send_failed",
+    ) {
       if (!call) return;
       record({
         schemaVersion: 1,
@@ -209,7 +212,7 @@ export function createToolCallRecorder(options: RecorderOptions = {}) {
         tool: call.name,
         phase: "delivery",
         outcome: "delivery_unknown",
-        errorCode: "transport_send_failed",
+        errorCode,
         deliveryEvidence: "unobserved",
         ...(call.target ? { target: call.target } : {}),
       });

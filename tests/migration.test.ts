@@ -217,3 +217,17 @@ describe("state-root migration", () => {
     expect(statSync(join(root, "auth.json")).mode & 0o777).toBe(0o600);
   });
 });
+
+for (const name of ["auth.json", "health-url"]) {
+  test.serial("migration retries after a failed copy of " + name, () => {
+    const legacy = stage();
+    const file = join(legacy, name);
+    chmodSync(file, 0);
+    const root = runMigrated();
+    chmodSync(file, 0o600);
+    expect(existsSync(join(root, "installation.json"))).toBe(false);
+    migrateStateRoot();
+    expect(readFileSync(join(root, name))).toEqual(readFileSync(file));
+    expect(existsSync(join(root, "installation.json"))).toBe(true);
+  });
+}

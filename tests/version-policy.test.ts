@@ -42,3 +42,29 @@ describe("release version and source policy", () => {
     expect(release).toContain("for attempt in $(seq 1 20)");
   });
 });
+
+test("published provenance must match the verified candidate across reruns", () => {
+  const filter = release.match(/--slurpfile verified provenance.json '([^']+)'/)?.[1];
+  if (!filter) throw new Error("No provenance comparison");
+  const verified = {
+    sourceSha: "expected",
+    assets: [{ name: "package", sha256: "digest" }],
+    ciRunId: "1",
+  };
+  const matches = (delta: object) =>
+    Bun.spawnSync([
+      "jq",
+      "-en",
+      "--argjson",
+      "verified",
+      JSON.stringify([verified]),
+      "--argjson",
+      "remote",
+      JSON.stringify({ ...verified, ...delta }),
+      "$remote | (" + filter + ")",
+    ]).success;
+  expect(matches({ ciRunId: "2" })).toBe(true);
+  expect(matches({ sourceSha: "wrong" })).toBe(false);
+  expect(matches({ assets: [] })).toBe(false);
+  expect(matches({ assets: [{ name: "package", sha256: "wrong" }] })).toBe(false);
+});

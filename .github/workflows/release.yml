@@ -194,8 +194,12 @@ jobs:
                 printf '%s  %s\n' "$(sha256sum -- "$ARCHIVE" | cut -d ' ' -f 1)" "$ARCHIVE" | cmp - "$ARCHIVE.sha256"
               )
               release_assets=$(gh api "$release_path/$draft")
+              expected=$(printf '%s\n' "${assets[@]}" | jq -R . | jq -s .)
+              jq -e --argjson expected "$expected" '([.assets[].name] | sort) == ($expected | sort)' <<< "$release_assets" >/dev/null
+              jq -e --slurpfile verified provenance.json 'del(.ciRunId) == ($verified[0] | del(.ciRunId)) and (.ciRunId | test("^[0-9]+$"))' "$remote_dir/provenance.json" >/dev/null
               for asset in "${assets[@]}"; do
                 remote_file="$remote_dir/$asset"
+                if [[ "$asset" != provenance.json ]]; then cmp "$asset" "$remote_file"; fi
                 local_digest=$(sha256sum -- "$remote_file")
                 remote_digest=$(jq -er --arg name "$asset" '.assets[] | select(.name == $name and .state == "uploaded") | .digest' <<< "$release_assets")
                 test "$remote_digest" = "sha256:${local_digest%% *}"

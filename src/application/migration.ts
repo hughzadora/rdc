@@ -91,7 +91,7 @@ export function migrateStateRoot(): void {
     );
     return;
   }
-  for (const name of ["auth.json", "installation.json", "health-url"]) {
+  for (const name of ["auth.json", "health-url", "installation.json"]) {
     const destination = join(root, name);
     if (existsSync(destination)) continue;
     for (const sourceRoot of sources) {
@@ -106,7 +106,7 @@ export function migrateStateRoot(): void {
         process.stderr.write(
           `RDC migration: could not copy ${source} (${error instanceof Error ? error.message : String(error)}); it retries on the next launch.\n`,
         );
-        break;
+        return;
       }
     }
   }

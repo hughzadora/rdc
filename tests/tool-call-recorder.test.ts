@@ -222,3 +222,11 @@ describe("tool call recorder", () => {
     recorder.close();
   });
 });
+
+test("a bounded response retains local success separately from delivery", () => {
+  const { recorder, events } = harness();
+  recorder.receive(request(1));
+  recorder.deliveryFailed(recorder.respond({ id: 1, result: {} }), "response_budget_exceeded");
+  expect(events.map((e) => e.outcome)).toEqual(["received", "local_succeeded", "delivery_unknown"]);
+  expect(events.at(-1)?.errorCode).toBe("response_budget_exceeded");
+});

@@ -70,12 +70,14 @@ async function observeTools(): Promise<void> {
       receive?.(message, extra);
     };
     transport.send = (message, options) => {
+      const completedCall = recorder.respond(message);
       // Reserve 1 MiB for routing metadata in the 10 MiB Tunnel envelope.
       if (
         "id" in message &&
         "result" in message &&
         Buffer.byteLength(JSON.stringify(message)) > 9 * 1024 * 1024
       ) {
+        recorder.deliveryFailed(completedCall, "response_budget_exceeded");
         message = {
           jsonrpc: "2.0",
           id: message.id,
@@ -86,7 +88,6 @@ async function observeTools(): Promise<void> {
           },
         };
       }
-      const completedCall = recorder.respond(message);
       const recordDeliveryUnknown = () => recorder.deliveryFailed(completedCall);
       try {
         return send(message, options).catch((error: unknown) => {
