@@ -33,9 +33,9 @@ check:
     bun run check:static
     bun run check:unused
     bun run check:api
-    bun run check:standard
     uv run --locked ruff check tests
     uv run --locked tombi lint --offline pyproject.toml uv.lock
+    uv run --locked rumdl check --enable MD051,MD057,MD058 README.md README.zh-CN.md
     uv run --locked rumdl check AGENTS.md INDEX.md THIRD_PARTY_NOTICES.md docs .github
     uv run --locked typos
     uv run --locked shellcheck scripts/*.sh scripts/tools/*.sh bin/rdc
@@ -43,6 +43,7 @@ check:
     bash scripts/tools/install-gitleaks.sh
     .tools/bin/gitleaks dir . --no-banner --redact
     uv run --locked bun run check:quality
+    bun run check:standard
 
 build:
     bun run build

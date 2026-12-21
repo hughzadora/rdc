@@ -7,6 +7,8 @@
   <p><a href="https://github.com/hughzadora/rdc/issues">报告 Bug 或请求功能</a></p>
 </div>
 
+[Repository index](INDEX.md)
+
 [English](README.md) | **简体中文**
 
 > 通过官方 OpenAI Secure MCP Tunnel 客户端运行官方 Desktop Commander MCP 服务器。管理 Tunnel 配置文件、运行时密钥和 systemd 用户服务，同时提供本地状态、日志和常规 shell 命令。
@@ -36,12 +38,12 @@
 
 一句话：**Linux x86-64 CLI，通过官方 OpenAI Secure MCP Tunnel 客户端运行官方 Desktop Commander MCP 服务器，管理 Tunnel 配置文件、运行时密钥和 systemd 用户服务，同时限制过大的工具调用并渲染人类可读的日志。**
 
-| 过去做法 | 现在做法 |
-|---|---|
+| 过去做法                                                                | 现在做法                                                                        |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
 | 自己通过 stdio 运行 Desktop Commander；手动管理 Tunnel 配置、密钥和服务 | `rdc setup` 注册一个 systemd 用户服务，以 0600 权限存储密钥，并验证 Tunnel 配置 |
-| 无工具调用大小防护；超大数组会累积 Zod 问题 | MCP guard 在上游 Zod 验证前拒绝超过 10,000 个数组元素/对象键的调用 |
-| 服务状态与就绪不透明；无法区分 CLI 版本与服务版本 | `rdc status` 区分 CLI 版本与服务版本，本地就绪与外部 Plugin 证据 |
-| 日志为原始 journalctl；未过滤凭据和噪音 | `rdc logs` 读取有界本地活动记录；`--follow` 跟踪 systemd journal |
+| 无工具调用大小防护；超大数组会累积 Zod 问题                             | MCP guard 在上游 Zod 验证前拒绝超过 10,000 个数组元素/对象键的调用              |
+| 服务状态与就绪不透明；无法区分 CLI 版本与服务版本                       | `rdc status` 区分 CLI 版本与服务版本，本地就绪与外部 Plugin 证据                |
+| 日志为原始 journalctl；未过滤凭据和噪音                                 | `rdc logs` 读取有界本地活动记录；`--follow` 跟踪 systemd journal                |
 
 **亮点**
 
@@ -55,14 +57,14 @@
 
 ## 2. 核心概念
 
-| 概念 | 一句话解释 | 类比 |
-|---|---|---|
-| **OpenAI Secure MCP Tunnel** | 从你的机器到 OpenAI 控制平面的官方控制连接；在托管通道上承载 MCP 流量 | 你的主机与控制平面之间的私有、认证管道 |
-| **tunnel-client** | 官方 OpenAI 可执行文件，维护 Tunnel 连接；RDC 下载、验证并运行它 | 保持管道打开的拨号器 |
-| **Tunnel 配置文件** | 选择 Tunnel ID 和 MCP 服务器命令的本地 YAML 文件；RDC 可拥有或复用 | 命名的连接预设 |
-| **运行时密钥** | `RDC_API_KEY`；以纯文本存储在 `${XDG_STATE_HOME:-~/.local/state}/rdc/auth.json`（0600 在 0700 目录下） | Tunnel 客户端用于认证的凭据 |
-| **systemd 用户服务** | `remote-commander.service`；在你的用户管理器下运行，携带绝对路径和版本标记 | 维持 Tunnel + Desktop Commander 存活的长期进程 |
-| **本地就绪 vs 外部 Plugin 调用** | `/readyz`、`/health/control-plane`、`/health/mcp` 仅报告本地状态；不确认 Plugin 调用了工具 | 你的服务可能 "ready"，但外部 Plugin 尚未调用任何工具 |
+| 概念                             | 一句话解释                                                                                             | 类比                                                 |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------- |
+| **OpenAI Secure MCP Tunnel**     | 从你的机器到 OpenAI 控制平面的官方控制连接；在托管通道上承载 MCP 流量                                  | 你的主机与控制平面之间的私有、认证管道               |
+| **tunnel-client**                | 官方 OpenAI 可执行文件，维护 Tunnel 连接；RDC 下载、验证并运行它                                       | 保持管道打开的拨号器                                 |
+| **Tunnel 配置文件**              | 选择 Tunnel ID 和 MCP 服务器命令的本地 YAML 文件；RDC 可拥有或复用                                     | 命名的连接预设                                       |
+| **运行时密钥**                   | `RDC_API_KEY`；以纯文本存储在 `${XDG_STATE_HOME:-~/.local/state}/rdc/auth.json`（0600 在 0700 目录下） | Tunnel 客户端用于认证的凭据                          |
+| **systemd 用户服务**             | `remote-commander.service`；在你的用户管理器下运行，携带绝对路径和版本标记                             | 维持 Tunnel + Desktop Commander 存活的长期进程       |
+| **本地就绪 vs 外部 Plugin 调用** | `/readyz`、`/health/control-plane`、`/health/mcp` 仅报告本地状态；不确认 Plugin 调用了工具             | 你的服务可能 "ready"，但外部 Plugin 尚未调用任何工具 |
 
 **为什么 guard 预算是 10,000**
 Desktop Commander 0.3.5 使用 Zod 3.25.76，调用方数组无界（`read_multiple_files` 接受 `z.array(z.string())`）。超大无效元素数组会逐元素累积问题并耗尽内存。MCP stdio 读取器单条消息上限 10 MiB，仍能接纳该输入。guard 优先拒绝调用，使 RDC 服务路径不再触达累积。上游仍受影响（`docs/design.md:221-231`；`security/audit-policy.json`）。
@@ -102,14 +104,14 @@ flowchart TB
 
 **组件清单**
 
-| 组件 | 角色 |
-|---|---|
-| `rdc` CLI (`src/cli/entry.ts`) | 常规 Shell 命令 |
-| `systemd` 用户服务 | 运行 `__serve`，失败重启，跟踪版本 |
-| `tunnel-client`（解析顺序：配置 → 记录 → 托管 → PATH） | 官方 OpenAI 客户端；缺失时下载 + SHA256 验证 |
-| `__mcp` 在二进制内 / `dist/bin/mcp-guard.js`（Bun 包） | 在上游 Zod 前将工具参数限制在 10,000 元素以内 |
-| Desktop Commander 0.3.5 (`@wonderwhy-er/desktop-commander`) | 上游 MCP 服务器 (stdio) |
-| 状态文件 | `auth.json` (0600)、`installation.json`、`health-url`、有界 `activity/*.jsonl` |
+| 组件                                                        | 角色                                                                           |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `rdc` CLI (`src/cli/entry.ts`)                              | 常规 Shell 命令                                                                |
+| `systemd` 用户服务                                          | 运行 `__serve`，失败重启，跟踪版本                                             |
+| `tunnel-client`（解析顺序：配置 → 记录 → 托管 → PATH）      | 官方 OpenAI 客户端；缺失时下载 + SHA256 验证                                   |
+| `__mcp` 在二进制内 / `dist/bin/mcp-guard.js`（Bun 包）      | 在上游 Zod 前将工具参数限制在 10,000 元素以内                                  |
+| Desktop Commander 0.3.5 (`@wonderwhy-er/desktop-commander`) | 上游 MCP 服务器 (stdio)                                                        |
+| 状态文件                                                    | `auth.json` (0600)、`installation.json`、`health-url`、有界 `activity/*.jsonl` |
 
 ---
 
@@ -169,13 +171,13 @@ rdc status
 
 ### 常见坑点
 
-| 坑点 | 原因 | 修复 |
-|---|---|---|
-| `Non-interactive confirmation required… Pass --yes.` | Shell 命令无 TTY 时要求 `--yes` | 给 `setup`、`auth login`、`logout`、`uninstall` 加 `--yes` |
-| `Set RDC_API_KEY in the environment before non-interactive setup.` | 未导出密钥 | `export RDC_API_KEY="..."` 后再运行 `rdc setup --yes` |
-| `Official tunnel-client is unavailable.` | 下载/验证失败或 PATH 无客户端 | 检查网络；`rdc doctor` 报告 `config_source`、`profile_load` 等 |
-| `rdc` not found | 二进制不在 PATH | 确保 `~/.local/bin` 在 PATH；检查 `command -v rdc` |
-| Local ready no 但 service running | `/readyz` 尚未响应 | `rdc doctor` + `rdc logs --lines 250` |
+| 坑点                                                               | 原因                            | 修复                                                           |
+| ------------------------------------------------------------------ | ------------------------------- | -------------------------------------------------------------- |
+| `Non-interactive confirmation required… Pass --yes.`               | Shell 命令无 TTY 时要求 `--yes` | 给 `setup`、`auth login`、`logout`、`uninstall` 加 `--yes`     |
+| `Set RDC_API_KEY in the environment before non-interactive setup.` | 未导出密钥                      | `export RDC_API_KEY="..."` 后再运行 `rdc setup --yes`          |
+| `Official tunnel-client is unavailable.`                           | 下载/验证失败或 PATH 无客户端   | 检查网络；`rdc doctor` 报告 `config_source`、`profile_load` 等 |
+| `rdc` not found                                                    | 二进制不在 PATH                 | 确保 `~/.local/bin` 在 PATH；检查 `command -v rdc`             |
+| Local ready no 但 service running                                  | `/readyz` 尚未响应              | `rdc doctor` + `rdc logs --lines 250`                          |
 
 ---
 
@@ -240,26 +242,26 @@ rdc --version
 
 ### 配置（环境变量、文件、权限）
 
-| 参数 | 值 | 说明 |
-|---|---|---|
-| `RDC_API_KEY` | Tunnel 运行时密钥 | Shell 命令读取；绝不写入单元/配置（`src/application/commands.ts:272,649-650`） |
-| `--profile` | 非交互选择配置文件 | 多配置时使用（`src/application/commands.ts:678-679,951`） |
-| `RDC_TUNNEL_CLIENT` | 覆盖 tunnel-client 解析 | 跳过配置/记录/托管/PATH 顺序（`src/tunnel/resolve.ts:81`） |
-| `TUNNEL_CLIENT_PROFILE_DIR` | 自定义配置目录 | `setup` 创建配置时使用（`src/application/commands.ts:696`） |
-| `XDG_CONFIG_HOME` | 单元目录基础 | `${XDG_CONFIG_HOME:-~/.config}/systemd/user/`（`src/application/commands.ts:120-121`） |
-| `${XDG_STATE_HOME:-~/.local/state}/rdc/auth.json` | 存储密钥（0600 在 0700 目录下） | 纯文本密钥；写入时强制权限（`src/storage/auth.ts:57-62`） |
-| `${XDG_STATE_HOME:-~/.local/state}/rdc/installation.json` | 服务凭证 | 版本、可执行文件、配置、自动启动、Tunnel 客户端 |
-| `${XDG_STATE_HOME:-~/.local/state}/rdc/health-url` | 动态回环 URL | 服务启动时写入；`status`/`upgrade`/`doctor` 读取 |
-| `${XDG_STATE_HOME:-~/.local/state}/rdc/activity/` | 有界私有 JSONL 活动记录 | 仅安全元数据；不含参数或结果 |
+| 参数                                                      | 值                              | 说明                                                                                   |
+| --------------------------------------------------------- | ------------------------------- | -------------------------------------------------------------------------------------- |
+| `RDC_API_KEY`                                             | Tunnel 运行时密钥               | Shell 命令读取；绝不写入单元/配置（`src/application/commands.ts:272,649-650`）         |
+| `--profile`                                               | 非交互选择配置文件              | 多配置时使用（`src/application/commands.ts:678-679,951`）                              |
+| `RDC_TUNNEL_CLIENT`                                       | 覆盖 tunnel-client 解析         | 跳过配置/记录/托管/PATH 顺序（`src/tunnel/resolve.ts:81`）                             |
+| `TUNNEL_CLIENT_PROFILE_DIR`                               | 自定义配置目录                  | `setup` 创建配置时使用（`src/application/commands.ts:696`）                            |
+| `XDG_CONFIG_HOME`                                         | 单元目录基础                    | `${XDG_CONFIG_HOME:-~/.config}/systemd/user/`（`src/application/commands.ts:120-121`） |
+| `${XDG_STATE_HOME:-~/.local/state}/rdc/auth.json`         | 存储密钥（0600 在 0700 目录下） | 纯文本密钥；写入时强制权限（`src/storage/auth.ts:57-62`）                              |
+| `${XDG_STATE_HOME:-~/.local/state}/rdc/installation.json` | 服务凭证                        | 版本、可执行文件、配置、自动启动、Tunnel 客户端                                        |
+| `${XDG_STATE_HOME:-~/.local/state}/rdc/health-url`        | 动态回环 URL                    | 服务启动时写入；`status`/`upgrade`/`doctor` 读取                                       |
+| `${XDG_STATE_HOME:-~/.local/state}/rdc/activity/`         | 有界私有 JSONL 活动记录         | 仅安全元数据；不含参数或结果                                                           |
 
 **setup 标志表**
 
-| 标志 | 用途 | 说明 |
-|---|---|---|
-| `--yes` | 接受确认；启用自动启动 | 非交互默认；`--no-autostart` 可拒绝 |
-| `--profile <name>` | 选择或创建此 Tunnel 配置 | 单一现有配置自动复用；多配置需选择 |
-| `--tunnel-id <id>` | 创建配置时的 OpenAI Tunnel ID | 格式 `^tunnel_[A-Za-z0-9_-]+$`（`src/application/commands.ts:694`） |
-| `--autostart` / `--no-autostart` | 覆盖自动启动提示 | `setup --yes` 启用自动启动，除非给 `--no-autostart` |
+| 标志                             | 用途                          | 说明                                                                |
+| -------------------------------- | ----------------------------- | ------------------------------------------------------------------- |
+| `--yes`                          | 接受确认；启用自动启动        | 非交互默认；`--no-autostart` 可拒绝                                 |
+| `--profile <name>`               | 选择或创建此 Tunnel 配置      | 单一现有配置自动复用；多配置需选择                                  |
+| `--tunnel-id <id>`               | 创建配置时的 OpenAI Tunnel ID | 格式 `^tunnel_[A-Za-z0-9_-]+$`（`src/application/commands.ts:694`） |
+| `--autostart` / `--no-autostart` | 覆盖自动启动提示              | `setup --yes` 启用自动启动，除非给 `--no-autostart`                 |
 
 ---
 
@@ -288,6 +290,7 @@ flowchart TD
 ```
 
 要点（`src/application/commands.ts:645-946`）：
+
 - `ensureTunnelClient()` 按顺序解析：配置的环境变量 → 记录的 → 托管的（下载、SHA256 验证、bsdtar/unzip） → PATH。
 - 配置 doctor 运行 `tunnel-client doctor --profile <name> --mcp.command <guard>`。
 - `--yes` 跳过确认；即使后续步骤失败也会保存密钥。
@@ -306,6 +309,7 @@ flowchart TD
 ```
 
 要点（`docs/design.md:89-100`；`src/application/upgrade.ts:20-113`）：
+
 - 暂存使用私有 `RDC_HOME` 和 `RDC_SETUP_STAGED=1`；实时单元/凭据/配置/凭证/自动启动/health-url 绝不触碰。
 - 切换前快照并验证实际单元、进程、版本、就绪、管理器自动启动状态。
 - 切换后验证运行中进程路径、单元版本和全新的本地 `/readyz`。
@@ -325,6 +329,7 @@ flowchart LR
 ```
 
 实测数字（来自 `docs/v0.0.100-acceptance.md` v0.0.100 本机验证）：
+
 - Guard 预算：10,000 元素；精确拒绝信息：`RDC rejected a tool argument with more than 10000 elements.`
 - MCP stdio 冒烟：`initialize` → serverInfo `desktop-commander 0.3.5`；`tools/list` → 25 工具；10,001 路径 `read_multiple_files` 被 guard 拒绝。
 - MCP stdio 消息上限：10 MiB（`docs/design.md:226`）。
@@ -336,35 +341,35 @@ flowchart LR
 
 CLI 已改为常规命令形式，旧调用迁移如下：
 
-| 旧调用 | 当前命令 |
-|---|---|
-| `rdc log` | `rdc logs`；添加 `--follow` 跟踪 systemd journal |
-| `rdc autostart enable` / `disable` | `rdc enable` / `rdc disable` |
-| `rdc autostart status` | `rdc status` |
-| 工作区和 `demo` | 已移除；用 `rdc --help` 查看命令树 |
+| 旧调用                             | 当前命令                                         |
+| ---------------------------------- | ------------------------------------------------ |
+| `rdc log`                          | `rdc logs`；添加 `--follow` 跟踪 systemd journal |
+| `rdc autostart enable` / `disable` | `rdc enable` / `rdc disable`                     |
+| `rdc autostart status`             | `rdc status`                                     |
+| 工作区和 `demo`                    | 已移除；用 `rdc --help` 查看命令树               |
 
 ### 命令表
 
-| 命令 | 选项 | 用途 |
-|---|---|---|
-| `rdc status` | `--json` | 服务状态、就绪、版本、配置、自动启动、Tunnel 轮询、MCP 通道、观测到的工具调用 |
-| `rdc doctor` | — | 检查 tunnel-client、配置、密钥、MCP 命令、健康监听器、UI |
-| `rdc setup` | `--yes`, `--profile <name>`, `--tunnel-id <id>`, `--autostart/--no-autostart` | 配置并注册服务 |
-| `rdc upgrade` | — | 将服务升级到此 CLI 版本（无 `--yes`） |
-| `rdc rollback` | — | 恢复上一个验证过的服务 |
-| `rdc start` | — | 启动已注册服务 |
-| `rdc stop` | — | 停止已注册服务 |
-| `rdc restart` | — | 重启已注册服务 |
-| `rdc logs` | `-n, --lines <count>`（默认 50，最大 10000）、`--follow`、`--since`、`--level`、`--source`、`--tool`、`--call-id`、`--json`、`--details` | 读取本地私有活动事件；`--follow` 跟踪 systemd journal |
-| `rdc enable` / `rdc disable` | — | 启用或禁用服务自动启动 |
-| `rdc uninstall` | `--yes` | 移除 RDC 服务和 RDC 自有数据 |
-| `rdc auth status` | — | 显示密钥配置状态 |
-| `rdc auth login` | 隐藏输入或 `RDC_API_KEY`、`--yes` | 保存 Tunnel 运行时密钥；拒绝位置参数密钥 |
-| `rdc auth logout` | `--yes` | 停止服务并移除运行时密钥 |
-| `rdc`（无参数） | — | 打印帮助，不修改本地状态 |
-| 全局: `-v, --verbose` | — | 在 stderr 显示诊断事件 |
-| 全局: `--no-color` / `NO_COLOR` | — | 禁用终端颜色 |
-| 全局: `--version`, `--help` | — | 版本与帮助 |
+| 命令                            | 选项                                                                                                                                     | 用途                                                                          |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `rdc status`                    | `--json`                                                                                                                                 | 服务状态、就绪、版本、配置、自动启动、Tunnel 轮询、MCP 通道、观测到的工具调用 |
+| `rdc doctor`                    | —                                                                                                                                        | 检查 tunnel-client、配置、密钥、MCP 命令、健康监听器、UI                      |
+| `rdc setup`                     | `--yes`, `--profile <name>`, `--tunnel-id <id>`, `--autostart/--no-autostart`                                                            | 配置并注册服务                                                                |
+| `rdc upgrade`                   | —                                                                                                                                        | 将服务升级到此 CLI 版本（无 `--yes`）                                         |
+| `rdc rollback`                  | —                                                                                                                                        | 恢复上一个验证过的服务                                                        |
+| `rdc start`                     | —                                                                                                                                        | 启动已注册服务                                                                |
+| `rdc stop`                      | —                                                                                                                                        | 停止已注册服务                                                                |
+| `rdc restart`                   | —                                                                                                                                        | 重启已注册服务                                                                |
+| `rdc logs`                      | `-n, --lines <count>`（默认 50，最大 10000）、`--follow`、`--since`、`--level`、`--source`、`--tool`、`--call-id`、`--json`、`--details` | 读取本地私有活动事件；`--follow` 跟踪 systemd journal                         |
+| `rdc enable` / `rdc disable`    | —                                                                                                                                        | 启用或禁用服务自动启动                                                        |
+| `rdc uninstall`                 | `--yes`                                                                                                                                  | 移除 RDC 服务和 RDC 自有数据                                                  |
+| `rdc auth status`               | —                                                                                                                                        | 显示密钥配置状态                                                              |
+| `rdc auth login`                | 隐藏输入或 `RDC_API_KEY`、`--yes`                                                                                                        | 保存 Tunnel 运行时密钥；拒绝位置参数密钥                                      |
+| `rdc auth logout`               | `--yes`                                                                                                                                  | 停止服务并移除运行时密钥                                                      |
+| `rdc`（无参数）                 | —                                                                                                                                        | 打印帮助，不修改本地状态                                                      |
+| 全局: `-v, --verbose`           | —                                                                                                                                        | 在 stderr 显示诊断事件                                                        |
+| 全局: `--no-color` / `NO_COLOR` | —                                                                                                                                        | 禁用终端颜色                                                                  |
+| 全局: `--version`, `--help`     | —                                                                                                                                        | 版本与帮助                                                                    |
 
 ### 命令选择（决策树）
 
@@ -412,17 +417,17 @@ flowchart TD
 
 ### 症状/原因/修复表
 
-| 症状 | 原因 | 修复 |
-|---|---|---|
-| `rdc: command not found` | 二进制不在 PATH | `command -v rdc`; 确保 `~/.local/bin` 在 PATH; 检查版本目录 |
-| `Non-interactive confirmation required… Pass --yes.` | Shell 命令无 TTY 时要求 `--yes` | 给 `setup`、`auth login`、`logout`、`uninstall` 加 `--yes` |
-| `Set RDC_API_KEY in the environment before non-interactive setup/login.` | 未导出密钥 | 命令前 `export RDC_API_KEY="..."` |
-| `Official tunnel-client is unavailable.` | 下载/验证失败或 PATH 无客户端 | `rdc doctor` 报告 `config_source`、`profile_load`、`tunnel_id`、`control_plane_api_key`、`mcp_target`、`mcp_command_executable`、`health_listener`、`ui` |
-| `RDC is not set up. Run \`rdc setup\`.` | 无安装凭证 | 运行 `rdc setup` |
-| `Tunnel profile is not ready.` | 配置 doctor 失败 | `rdc doctor`; 检查配置存在且 `tunnel-client doctor` 通过 |
-| `Could not determine the current … state; no service data was removed.` | 卸载/登出防护：未知管理器/自动启动 | 检查 `systemctl --user` 可达; 服务状态已知后再运行 |
-| `RDC rejected a tool argument with more than 10000 elements.` | 超过 guard 预算 | 调用方传递 >10,000 数组元素/对象键; 减小载荷 |
-| `Log line count must be an integer from 0 to 10000.` | 无效 `--lines` 值 | 给 `rdc logs -n` 传 0–10000 整数 |
+| 症状                                                                     | 原因                               | 修复                                                                                                                                                     |
+| ------------------------------------------------------------------------ | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `rdc: command not found`                                                 | 二进制不在 PATH                    | `command -v rdc`; 确保 `~/.local/bin` 在 PATH; 检查版本目录                                                                                              |
+| `Non-interactive confirmation required… Pass --yes.`                     | Shell 命令无 TTY 时要求 `--yes`    | 给 `setup`、`auth login`、`logout`、`uninstall` 加 `--yes`                                                                                               |
+| `Set RDC_API_KEY in the environment before non-interactive setup/login.` | 未导出密钥                         | 命令前 `export RDC_API_KEY="..."`                                                                                                                        |
+| `Official tunnel-client is unavailable.`                                 | 下载/验证失败或 PATH 无客户端      | `rdc doctor` 报告 `config_source`、`profile_load`、`tunnel_id`、`control_plane_api_key`、`mcp_target`、`mcp_command_executable`、`health_listener`、`ui` |
+| `RDC is not set up. Run \`rdc setup\`.`                                  | 无安装凭证                         | 运行 `rdc setup`                                                                                                                                         |
+| `Tunnel profile is not ready.`                                           | 配置 doctor 失败                   | `rdc doctor`; 检查配置存在且 `tunnel-client doctor` 通过                                                                                                 |
+| `Could not determine the current … state; no service data was removed.`  | 卸载/登出防护：未知管理器/自动启动 | 检查 `systemctl --user` 可达; 服务状态已知后再运行                                                                                                       |
+| `RDC rejected a tool argument with more than 10000 elements.`            | 超过 guard 预算                    | 调用方传递 >10,000 数组元素/对象键; 减小载荷                                                                                                             |
+| `Log line count must be an integer from 0 to 10000.`                     | 无效 `--lines` 值                  | 给 `rdc logs -n` 传 0–10000 整数                                                                                                                         |
 
 ### 诊断命令
 

@@ -13,8 +13,7 @@
       },
       "devDependencies": {
         "@commitlint/cli": "21.3.0",
-        "@commitlint/config-conventional": "21.3.0",
-        "@rill/standard": "https://github.com/hughzadora/rill/releases/download/v0.1.38/rill-standard-0.1.38.tgz",
+        "@rill/standard": "https://github.com/hughzadora/rill/releases/download/v0.1.39/rill-standard-0.1.39.tgz",
         "@types/bun": "1.4.5",
         "dependency-cruiser": "18.9.1",
         "knip": "6.55.0",
@@ -314,7 +313,7 @@
 
     "@quansync/fs": ["@quansync/fs@1.1.0", "", { "dependencies": { "quansync": "^1.0.0" } }, "sha512-qAPG/t3HqML1TlN7sY/pTbEjzFVAKsMjNNMGheyDosro+kT4iw2KCUoHcVdmliwWjorm4elZbgNQyU2eD97eDg=="],
 
-    "@rill/standard": ["@rill/standard@https://github.com/hughzadora/rill/releases/download/v0.1.38/rill-standard-0.1.38.tgz", { "dependencies": { "zod": "4.6.7" } }, "sha512-URlopDl+eUxiMzgzYKA5kyX/uwpRlWTiOzRV8oYIjdE0NzfZUx1nTxuw/4oRaey7rR6PueTNms6KkrDUHRbk4A=="],
+    "@rill/standard": ["@rill/standard@https://github.com/hughzadora/rill/releases/download/v0.1.39/rill-standard-0.1.39.tgz", { "dependencies": { "@commitlint/config-conventional": "21.3.0", "zod": "4.6.7" } }, "sha512-HemMMxrbzNcptNF5bw6TVZgcB79ZgFo6C3ExeP/e/BzH6Pya9MaR4GhVB+QuN8lf9oDK34twAkbIEONp2HXGKg=="],
 
     "@rolldown/binding-android-arm-eabi": ["@rolldown/binding-android-arm-eabi@1.5.0", "", { "os": "android", "cpu": "arm" }, "sha512-mVGBvtgeA4lVt+S5Cpd9fz+E/bzJTCSZkI+LX+SEayvqIR9LtN8Ue2WccYM2AOx7t4ggsEUmMi/OQt+xmqmlew=="],
 

@@ -1,4 +1,4 @@
 {
   "$schema": "./node_modules/oxfmt/configuration_schema.json",
-  "ignorePatterns": ["README.md", "README.zh-CN.md", "docs/openapi.json", ".venv/**", ".turbo/**"]
+  "ignorePatterns": ["docs/openapi.json", ".venv/**", ".turbo/**"]
 }

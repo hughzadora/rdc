@@ -7,6 +7,8 @@
   <p><a href="https://github.com/hughzadora/rdc/issues">Report a bug or request a feature</a></p>
 </div>
 
+[Repository index](INDEX.md)
+
 **English** | [简体中文](README.zh-CN.md)
 
 > Run the official Desktop Commander MCP server through the official OpenAI Secure MCP Tunnel. Manage the Tunnel profile, the runtime key, and a systemd user service with local status, logs, and conventional shell commands.
@@ -36,12 +38,12 @@
 
 In one sentence: **a Linux x86-64 CLI that runs the official Desktop Commander MCP server through the official OpenAI Secure MCP Tunnel client, managing the Tunnel profile, the runtime key, and a systemd user service, while bounding oversized tool calls and rendering human-readable logs.**
 
-| How you did it before | How you do it now |
-|---|---|
-| Run Desktop Commander over stdio yourself; manage the Tunnel profile, key, and service manually | `rdc setup` registers one systemd user service, stores the key at 0600, and validates the Tunnel profile |
-| No guard on tool-call size; an oversized array can accumulate Zod issues | MCP guard rejects calls over 10,000 array elements/object keys before upstream Zod validation |
-| Service state and readiness are opaque; no distinction between CLI and service version | `rdc status` separates CLI version from service version, and local readiness from external Plugin evidence |
-| Logs are raw journalctl; credentials and noise are not filtered | `rdc logs` reads bounded local activity records; `--follow` follows the systemd journal |
+| How you did it before                                                                           | How you do it now                                                                                          |
+| ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Run Desktop Commander over stdio yourself; manage the Tunnel profile, key, and service manually | `rdc setup` registers one systemd user service, stores the key at 0600, and validates the Tunnel profile   |
+| No guard on tool-call size; an oversized array can accumulate Zod issues                        | MCP guard rejects calls over 10,000 array elements/object keys before upstream Zod validation              |
+| Service state and readiness are opaque; no distinction between CLI and service version          | `rdc status` separates CLI version from service version, and local readiness from external Plugin evidence |
+| Logs are raw journalctl; credentials and noise are not filtered                                 | `rdc logs` reads bounded local activity records; `--follow` follows the systemd journal                    |
 
 **Highlights**
 
@@ -55,14 +57,14 @@ In one sentence: **a Linux x86-64 CLI that runs the official Desktop Commander M
 
 ## 2. Core Concepts
 
-| Concept | One-line explanation | Analogy |
-|---|---|---|
-| **OpenAI Secure MCP Tunnel** | Official control-plane connection from your machine to the OpenAI control plane; carries MCP traffic over a managed channel | A private, authenticated pipe between your host and the control plane |
-| **tunnel-client** | Official OpenAI executable that maintains the Tunnel connection; RDC downloads, verifies, and runs it | The dialer that keeps the pipe open |
-| **Tunnel profile** | A local YAML file that selects a Tunnel ID and the MCP server command; RDC can own or reuse it | A named connection preset |
-| **Runtime key** | `RDC_API_KEY`; stored plaintext at `${XDG_STATE_HOME:-~/.local/state}/rdc/auth.json` (0600 under 0700) | The credential the Tunnel client uses to authenticate |
-| **systemd user service** | `remote-commander.service`; runs under your user manager, carries absolute paths and version markers | The long-lived process that keeps the Tunnel + Desktop Commander alive |
-| **Local readiness vs external Plugin call** | `/readyz`, `/health/control-plane`, `/health/mcp` report local state only; they do not confirm a Plugin invoked a tool | Your service can be "ready" while no external Plugin has called anything |
+| Concept                                     | One-line explanation                                                                                                        | Analogy                                                                  |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| **OpenAI Secure MCP Tunnel**                | Official control-plane connection from your machine to the OpenAI control plane; carries MCP traffic over a managed channel | A private, authenticated pipe between your host and the control plane    |
+| **tunnel-client**                           | Official OpenAI executable that maintains the Tunnel connection; RDC downloads, verifies, and runs it                       | The dialer that keeps the pipe open                                      |
+| **Tunnel profile**                          | A local YAML file that selects a Tunnel ID and the MCP server command; RDC can own or reuse it                              | A named connection preset                                                |
+| **Runtime key**                             | `RDC_API_KEY`; stored plaintext at `${XDG_STATE_HOME:-~/.local/state}/rdc/auth.json` (0600 under 0700)                      | The credential the Tunnel client uses to authenticate                    |
+| **systemd user service**                    | `remote-commander.service`; runs under your user manager, carries absolute paths and version markers                        | The long-lived process that keeps the Tunnel + Desktop Commander alive   |
+| **Local readiness vs external Plugin call** | `/readyz`, `/health/control-plane`, `/health/mcp` report local state only; they do not confirm a Plugin invoked a tool      | Your service can be "ready" while no external Plugin has called anything |
 
 **Why the guard budget is 10,000**
 Desktop Commander 0.3.5 uses Zod 3.25.76 with unbounded caller arrays (`read_multiple_files` accepts `z.array(z.string())`). An oversized array of invalid elements accumulates one issue per element and can exhaust memory. The MCP stdio reader caps one message at 10 MiB, which still admits that input. The guard rejects the call first, so the RDC service path no longer reaches the accumulation. Upstream remains affected (`docs/design.md:221-231`; `security/audit-policy.json`).
@@ -102,14 +104,14 @@ flowchart TB
 
 **Component inventory**
 
-| Component | Role |
-|---|---|
-| `rdc` CLI (`src/cli/entry.ts`) | Conventional shell commands |
-| `systemd` user service | Runs `__serve`, restarts on failure, tracks version |
-| `tunnel-client` (resolution: configured → recorded → managed → PATH) | Official OpenAI client; downloaded + SHA256 verified when missing |
-| `__mcp` in binary / `dist/bin/mcp-guard.js` (Bun package) | Bounds tool arguments to 10,000 elements before upstream Zod |
-| Desktop Commander 0.3.5 (`@wonderwhy-er/desktop-commander`) | Upstream MCP server (stdio) |
-| State files | `auth.json` (0600), `installation.json`, `health-url`, bounded `activity/*.jsonl` |
+| Component                                                            | Role                                                                              |
+| -------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `rdc` CLI (`src/cli/entry.ts`)                                       | Conventional shell commands                                                       |
+| `systemd` user service                                               | Runs `__serve`, restarts on failure, tracks version                               |
+| `tunnel-client` (resolution: configured → recorded → managed → PATH) | Official OpenAI client; downloaded + SHA256 verified when missing                 |
+| `__mcp` in binary / `dist/bin/mcp-guard.js` (Bun package)            | Bounds tool arguments to 10,000 elements before upstream Zod                      |
+| Desktop Commander 0.3.5 (`@wonderwhy-er/desktop-commander`)          | Upstream MCP server (stdio)                                                       |
+| State files                                                          | `auth.json` (0600), `installation.json`, `health-url`, bounded `activity/*.jsonl` |
 
 ---
 
@@ -169,13 +171,13 @@ rdc status
 
 ### Common pitfalls
 
-| Pitfall | Why it happens | Fix |
-|---|---|---|
-| `Non-interactive confirmation required… Pass --yes.` | Shell command requires `--yes` when no TTY | Add `--yes` to `setup`, `auth login`, `logout`, `uninstall` |
-| `Set RDC_API_KEY in the environment before non-interactive setup.` | Key not exported | `export RDC_API_KEY="..."` before `rdc setup --yes` |
-| `Official tunnel-client is unavailable.` | Download/verify failed or no client on PATH | Check network; `rdc doctor` reports `config_source`, `profile_load`, … |
-| `rdc` not found | Binary not on PATH | Ensure `~/.local/bin` is on PATH; check `command -v rdc` |
-| Local ready no but service running | `/readyz` not responding yet | `rdc doctor` + `rdc logs --lines 250` |
+| Pitfall                                                            | Why it happens                              | Fix                                                                    |
+| ------------------------------------------------------------------ | ------------------------------------------- | ---------------------------------------------------------------------- |
+| `Non-interactive confirmation required… Pass --yes.`               | Shell command requires `--yes` when no TTY  | Add `--yes` to `setup`, `auth login`, `logout`, `uninstall`            |
+| `Set RDC_API_KEY in the environment before non-interactive setup.` | Key not exported                            | `export RDC_API_KEY="..."` before `rdc setup --yes`                    |
+| `Official tunnel-client is unavailable.`                           | Download/verify failed or no client on PATH | Check network; `rdc doctor` reports `config_source`, `profile_load`, … |
+| `rdc` not found                                                    | Binary not on PATH                          | Ensure `~/.local/bin` is on PATH; check `command -v rdc`               |
+| Local ready no but service running                                 | `/readyz` not responding yet                | `rdc doctor` + `rdc logs --lines 250`                                  |
 
 ---
 
@@ -240,26 +242,26 @@ rdc --version
 
 ### Configure (env vars, files, permissions)
 
-| Parameter | Value | Why |
-|---|---|---|
-| `RDC_API_KEY` | Runtime key for Tunnel | Shell commands read it; never in unit/profile (`src/application/commands.ts:272,649-650`) |
-| `--profile` | Select profile non-interactively | Used when multiple profiles exist (`src/application/commands.ts:678-679,951`) |
-| `RDC_TUNNEL_CLIENT` | Override tunnel-client resolution | Bypasses configured/recorded/managed/PATH order (`src/tunnel/resolve.ts:81`) |
-| `TUNNEL_CLIENT_PROFILE_DIR` | Custom profile directory | Used by `setup` when creating a profile (`src/application/commands.ts:696`) |
-| `XDG_CONFIG_HOME` | Unit directory base | `${XDG_CONFIG_HOME:-~/.config}/systemd/user/` (`src/application/commands.ts:120-121`) |
-| `${XDG_STATE_HOME:-~/.local/state}/rdc/auth.json` | Stored key (0600 under 0700 dir) | Plaintext key; permissions enforced on write (`src/storage/auth.ts:57-62`) |
-| `${XDG_STATE_HOME:-~/.local/state}/rdc/installation.json` | Service receipt | Version, executable, profile, autostart, Tunnel client |
-| `${XDG_STATE_HOME:-~/.local/state}/rdc/health-url` | Dynamic loopback URL | Written by service; read by `status`/`upgrade`/`doctor` |
-| `${XDG_STATE_HOME:-~/.local/state}/rdc/activity/` | Bounded private activity JSONL | Safe metadata only; no parameters or results |
+| Parameter                                                 | Value                             | Why                                                                                       |
+| --------------------------------------------------------- | --------------------------------- | ----------------------------------------------------------------------------------------- |
+| `RDC_API_KEY`                                             | Runtime key for Tunnel            | Shell commands read it; never in unit/profile (`src/application/commands.ts:272,649-650`) |
+| `--profile`                                               | Select profile non-interactively  | Used when multiple profiles exist (`src/application/commands.ts:678-679,951`)             |
+| `RDC_TUNNEL_CLIENT`                                       | Override tunnel-client resolution | Bypasses configured/recorded/managed/PATH order (`src/tunnel/resolve.ts:81`)              |
+| `TUNNEL_CLIENT_PROFILE_DIR`                               | Custom profile directory          | Used by `setup` when creating a profile (`src/application/commands.ts:696`)               |
+| `XDG_CONFIG_HOME`                                         | Unit directory base               | `${XDG_CONFIG_HOME:-~/.config}/systemd/user/` (`src/application/commands.ts:120-121`)     |
+| `${XDG_STATE_HOME:-~/.local/state}/rdc/auth.json`         | Stored key (0600 under 0700 dir)  | Plaintext key; permissions enforced on write (`src/storage/auth.ts:57-62`)                |
+| `${XDG_STATE_HOME:-~/.local/state}/rdc/installation.json` | Service receipt                   | Version, executable, profile, autostart, Tunnel client                                    |
+| `${XDG_STATE_HOME:-~/.local/state}/rdc/health-url`        | Dynamic loopback URL              | Written by service; read by `status`/`upgrade`/`doctor`                                   |
+| `${XDG_STATE_HOME:-~/.local/state}/rdc/activity/`         | Bounded private activity JSONL    | Safe metadata only; no parameters or results                                              |
 
 **Setup flags table**
 
-| Flag | Purpose | Why |
-|---|---|---|
-| `--yes` | Accept confirmations; enable autostart | Non-interactive default; `--no-autostart` to decline |
-| `--profile <name>` | Select or create this Tunnel profile | Single existing profile reused automatically; multiple require selection |
-| `--tunnel-id <id>` | OpenAI Tunnel ID when creating a profile | Format `^tunnel_[A-Za-z0-9_-]+$` (`src/application/commands.ts:694`) |
-| `--autostart` / `--no-autostart` | Override autostart prompt | `setup --yes` enables autostart unless `--no-autostart` given |
+| Flag                             | Purpose                                  | Why                                                                      |
+| -------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------ |
+| `--yes`                          | Accept confirmations; enable autostart   | Non-interactive default; `--no-autostart` to decline                     |
+| `--profile <name>`               | Select or create this Tunnel profile     | Single existing profile reused automatically; multiple require selection |
+| `--tunnel-id <id>`               | OpenAI Tunnel ID when creating a profile | Format `^tunnel_[A-Za-z0-9_-]+$` (`src/application/commands.ts:694`)     |
+| `--autostart` / `--no-autostart` | Override autostart prompt                | `setup --yes` enables autostart unless `--no-autostart` given            |
 
 ---
 
@@ -288,6 +290,7 @@ flowchart TD
 ```
 
 Key points (`src/application/commands.ts:645-946`):
+
 - `ensureTunnelClient()` resolves in order: configured env → recorded → managed (downloaded, SHA256-verified, bsdtar/unzip) → PATH.
 - Profile doctor runs `tunnel-client doctor --profile <name> --mcp.command <guard>`.
 - Confirmation skipped with `--yes`; key saved even if a later step fails.
@@ -306,6 +309,7 @@ flowchart TD
 ```
 
 Key points (`docs/design.md:89-100`; `src/application/upgrade.ts:20-113`):
+
 - Staging uses private `RDC_HOME` and `RDC_SETUP_STAGED=1`; live unit/credential/profile/receipt/autostart/health-url never touched.
 - Before cutover, snapshot and validate the actual unit, process, version, readiness, manager autostart state.
 - After cutover, verify running process path, unit version, and a fresh local `/readyz`.
@@ -325,6 +329,7 @@ flowchart LR
 ```
 
 Measured numbers (from `docs/v0.0.100-acceptance.md` v0.0.100 on-host verification):
+
 - Guard budget: 10,000 elements; exact rejection: `RDC rejected a tool argument with more than 10000 elements.`
 - MCP stdio smoke: `initialize` → serverInfo `desktop-commander 0.3.5`; `tools/list` → 25 tools; 10,001-path `read_multiple_files` rejected by guard.
 - MCP stdio message cap: 10 MiB (`docs/design.md:226`).
@@ -336,35 +341,35 @@ Measured numbers (from `docs/v0.0.100-acceptance.md` v0.0.100 on-host verificati
 
 The CLI now uses conventional commands. Migrate previous invocations as follows:
 
-| Previous invocation | Current command |
-|---|---|
-| `rdc log` | `rdc logs`; add `--follow` to follow the systemd journal |
-| `rdc autostart enable` / `disable` | `rdc enable` / `rdc disable` |
-| `rdc autostart status` | `rdc status` |
-| Workspace and `demo` | Removed; use the command tree shown by `rdc --help` |
+| Previous invocation                | Current command                                          |
+| ---------------------------------- | -------------------------------------------------------- |
+| `rdc log`                          | `rdc logs`; add `--follow` to follow the systemd journal |
+| `rdc autostart enable` / `disable` | `rdc enable` / `rdc disable`                             |
+| `rdc autostart status`             | `rdc status`                                             |
+| Workspace and `demo`               | Removed; use the command tree shown by `rdc --help`      |
 
 ### Command table
 
-| Command | Options | Purpose |
-|---|---|---|
-| `rdc status` | `--json` | Service state, readiness, versions, profile, autostart, Tunnel polling, MCP channel, observed tool calls |
-| `rdc doctor` | — | Check tunnel-client, profile, key, MCP command, health listener, UI |
-| `rdc setup` | `--yes`, `--profile <name>`, `--tunnel-id <id>`, `--autostart/--no-autostart` | Configure and register the service |
-| `rdc upgrade` | — | Upgrade service to this CLI version (no `--yes`) |
-| `rdc rollback` | — | Restore previous verified service |
-| `rdc start` | — | Start registered service |
-| `rdc stop` | — | Stop registered service |
-| `rdc restart` | — | Restart registered service |
-| `rdc logs` | `-n, --lines <count>` (default 50, max 10000), `--follow`, `--since`, `--level`, `--source`, `--tool`, `--call-id`, `--json`, `--details` | Read private local activity events; `--follow` follows the systemd journal |
-| `rdc enable` / `rdc disable` | — | Enable or disable service autostart |
-| `rdc uninstall` | `--yes` | Remove RDC service and RDC-owned data |
-| `rdc auth status` | — | Show key configuration state |
-| `rdc auth login` | hidden prompt or `RDC_API_KEY`, `--yes` | Save Tunnel runtime key; positional secrets are rejected |
-| `rdc auth logout` | `--yes` | Stop service and remove runtime key |
-| `rdc` (no args) | — | Print help without changing local state |
-| Global: `-v, --verbose` | — | Show diagnostic events on stderr |
-| Global: `--no-color` / `NO_COLOR` | — | Disable terminal color |
-| Global: `--version`, `--help` | — | Version and help |
+| Command                           | Options                                                                                                                                   | Purpose                                                                                                  |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `rdc status`                      | `--json`                                                                                                                                  | Service state, readiness, versions, profile, autostart, Tunnel polling, MCP channel, observed tool calls |
+| `rdc doctor`                      | —                                                                                                                                         | Check tunnel-client, profile, key, MCP command, health listener, UI                                      |
+| `rdc setup`                       | `--yes`, `--profile <name>`, `--tunnel-id <id>`, `--autostart/--no-autostart`                                                             | Configure and register the service                                                                       |
+| `rdc upgrade`                     | —                                                                                                                                         | Upgrade service to this CLI version (no `--yes`)                                                         |
+| `rdc rollback`                    | —                                                                                                                                         | Restore previous verified service                                                                        |
+| `rdc start`                       | —                                                                                                                                         | Start registered service                                                                                 |
+| `rdc stop`                        | —                                                                                                                                         | Stop registered service                                                                                  |
+| `rdc restart`                     | —                                                                                                                                         | Restart registered service                                                                               |
+| `rdc logs`                        | `-n, --lines <count>` (default 50, max 10000), `--follow`, `--since`, `--level`, `--source`, `--tool`, `--call-id`, `--json`, `--details` | Read private local activity events; `--follow` follows the systemd journal                               |
+| `rdc enable` / `rdc disable`      | —                                                                                                                                         | Enable or disable service autostart                                                                      |
+| `rdc uninstall`                   | `--yes`                                                                                                                                   | Remove RDC service and RDC-owned data                                                                    |
+| `rdc auth status`                 | —                                                                                                                                         | Show key configuration state                                                                             |
+| `rdc auth login`                  | hidden prompt or `RDC_API_KEY`, `--yes`                                                                                                   | Save Tunnel runtime key; positional secrets are rejected                                                 |
+| `rdc auth logout`                 | `--yes`                                                                                                                                   | Stop service and remove runtime key                                                                      |
+| `rdc` (no args)                   | —                                                                                                                                         | Print help without changing local state                                                                  |
+| Global: `-v, --verbose`           | —                                                                                                                                         | Show diagnostic events on stderr                                                                         |
+| Global: `--no-color` / `NO_COLOR` | —                                                                                                                                         | Disable terminal color                                                                                   |
+| Global: `--version`, `--help`     | —                                                                                                                                         | Version and help                                                                                         |
 
 ### Choosing a command (decision tree)
 
@@ -412,17 +417,17 @@ flowchart TD
 
 ### Symptom / Cause / Fix table
 
-| Symptom | Cause | Fix |
-|---|---|---|
-| `rdc: command not found` | Binary not on PATH | `command -v rdc`; ensure `~/.local/bin` on PATH; check version dir |
-| `Non-interactive confirmation required… Pass --yes.` | Shell command requires `--yes` without TTY | Add `--yes` to `setup`, `auth login`, `logout`, `uninstall` |
-| `Set RDC_API_KEY in the environment before non-interactive setup/login.` | Key not exported | `export RDC_API_KEY="..."` before command |
-| `Official tunnel-client is unavailable.` | Download/verify failed or no client on PATH | `rdc doctor` reports `config_source`, `profile_load`, `tunnel_id`, `control_plane_api_key`, `mcp_target`, `mcp_command_executable`, `health_listener`, `ui` |
-| `RDC is not set up. Run \`rdc setup\`.` | No installation receipt | Run `rdc setup` |
-| `Tunnel profile is not ready.` | Profile doctor failed | `rdc doctor`; check profile exists and `tunnel-client doctor` passes |
-| `Could not determine the current … state; no service data was removed.` | Uninstall/logout guard: unknown manager/autostart | Check `systemctl --user` reachable; run again after service state known |
-| `RDC rejected a tool argument with more than 10000 elements.` | Guard budget exceeded | Tool caller passed >10,000 array elements/object keys; reduce payload |
-| `Log line count must be an integer from 0 to 10000.` | Invalid `--lines` value | Pass integer 0–10000 to `rdc logs -n` |
+| Symptom                                                                  | Cause                                             | Fix                                                                                                                                                         |
+| ------------------------------------------------------------------------ | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `rdc: command not found`                                                 | Binary not on PATH                                | `command -v rdc`; ensure `~/.local/bin` on PATH; check version dir                                                                                          |
+| `Non-interactive confirmation required… Pass --yes.`                     | Shell command requires `--yes` without TTY        | Add `--yes` to `setup`, `auth login`, `logout`, `uninstall`                                                                                                 |
+| `Set RDC_API_KEY in the environment before non-interactive setup/login.` | Key not exported                                  | `export RDC_API_KEY="..."` before command                                                                                                                   |
+| `Official tunnel-client is unavailable.`                                 | Download/verify failed or no client on PATH       | `rdc doctor` reports `config_source`, `profile_load`, `tunnel_id`, `control_plane_api_key`, `mcp_target`, `mcp_command_executable`, `health_listener`, `ui` |
+| `RDC is not set up. Run \`rdc setup\`.`                                  | No installation receipt                           | Run `rdc setup`                                                                                                                                             |
+| `Tunnel profile is not ready.`                                           | Profile doctor failed                             | `rdc doctor`; check profile exists and `tunnel-client doctor` passes                                                                                        |
+| `Could not determine the current … state; no service data was removed.`  | Uninstall/logout guard: unknown manager/autostart | Check `systemctl --user` reachable; run again after service state known                                                                                     |
+| `RDC rejected a tool argument with more than 10000 elements.`            | Guard budget exceeded                             | Tool caller passed >10,000 array elements/object keys; reduce payload                                                                                       |
+| `Log line count must be an integer from 0 to 10000.`                     | Invalid `--lines` value                           | Pass integer 0–10000 to `rdc logs -n`                                                                                                                       |
 
 ### Diagnostic commands
 

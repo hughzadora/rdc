@@ -26,7 +26,7 @@ uv run --locked just ci
 ```
 
 The canonical gate is `just ci` in the uv environment. Every Rill rebuild
-must also pass `just check:standard`. This validates
+must also pass `bun run check:standard`. This validates
 `docs/rebuild-evidence.json` with the versioned `@rill/standard` release and
 rejects any non-PASS outcome or stale candidate SHA. `just action-pins`
 checks every workflow action against `toolchain/actions.json`. `just sync`

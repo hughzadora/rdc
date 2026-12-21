@@ -49,3 +49,23 @@ without Owner action after the initial authorization. The only unresolved
 acceptance item is external Plugin delivery on the rebuilt candidate. It
 requires a live service cutover and remains explicitly outside the isolated
 test.
+
+## Standard adoption
+
+The earlier table is historical. The active matrix in
+[rebuild-evidence.json](rebuild-evidence.json) binds the candidate before
+the evidence-only update. Any change outside that file requires fresh evidence.
+The rollout boundary is the last pre-adoption commit 742072d. Historical
+commits retain their original messages. New commits must pass the shipped
+Conventional Commits policy with nonempty Why and How sections.
+
+Use both README files for first use and the [repository index](../INDEX.md)
+for source ownership. Oxfmt covers both portals. Rumdl checks local targets,
+anchors and table spacing. The commit hook and PR job use the same config.
+
+Metrics cover this adoption pass from the first recorded main workflow start.
+Counts exclude earlier rebuild work. No features have Owner acceptance in
+this pass. Completion, cost and maintenance impact remain unknown.
+Quality totals count outcome rows. Unverified rows count as skipped.
+Keep the candidate blocked until the transport matrix, hosted verification,
+fresh independent review and authorized external journey have evidence.
