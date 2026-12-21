@@ -164,9 +164,9 @@ as_user "systemctl --user is-active remote-commander.service" | grep -q '^active
 log "enabled service started with a new user session"
 
 log "== Card 4: journal read and follow cancellation =="
-as_user "$cli log --no-follow --lines 5" > "$work/log.out" 2>&1 || { cat "$work/log.out"; fail 'journal read'; }
+as_user "$cli logs --no-follow --lines 5" > "$work/log.out" 2>&1 || { cat "$work/log.out"; fail 'journal read'; }
 set +e
-as_user "timeout 3 $cli log --lines 5" > "$work/log-follow.out" 2>&1
+as_user "timeout 3 $cli logs --lines 5" > "$work/log-follow.out" 2>&1
 follow_code=$?
 set -e
 [ "$follow_code" = 0 ] || [ "$follow_code" = 124 ] || fail "journal follow exited $follow_code"
