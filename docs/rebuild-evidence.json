@@ -56,10 +56,10 @@
       "evidence": ["docs/rebuild-acceptance-2026-12-21.md"]
     },
     "external-plugin-delivery": {
-      "status": "UNVERIFIED",
+      "status": "PASS",
       "implementation": "live external Plugin request routed through the rebuilt candidate service",
-      "verification": "Requires live service cutover and credential/profile mutation outside current authorization",
-      "evidence": ["docs/rebuild-acceptance-2026-12-21.md"]
+      "verification": "2026-12-21T09:52:18Z: temporary systemd service ran standalone 0.0.107 with the existing profile and Tunnel 0.0.21. First request timed out during cutover. After reconnect, external start_process identified the active candidate and read_file returned the matching synthetic nonce. Activity seq 3-4 recorded receipt and completion. Probe file SHA256 9088b42c6b8c8e1b0cbe387788e125bfbe95285e84f43fc803a4b1d6a4ec9790. This supersedes the earlier isolated snapshot.",
+      "evidence": ["https://github.com/hughzadora/rdc/pull/109"]
     },
     "transport-matrix": {
       "status": "PASS",
@@ -122,13 +122,13 @@
       "completedAt": null,
       "elapsedMinutes": null,
       "ownerInterventions": 0,
-      "retryCount": 1,
+      "retryCount": 2,
       "reworkCount": 2,
       "qualityChecks": {
         "required": 15,
-        "passed": 14,
+        "passed": 15,
         "failed": 0,
-        "skipped": 1
+        "skipped": 0
       },
       "acceptedFeatures": 0,
       "maintenanceBurden": "unknown"
