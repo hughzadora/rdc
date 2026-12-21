@@ -1,46 +1,64 @@
 {
   "candidate": "c62c7517c3637e8403d8be49905ef3e6d0be90fc",
   "outcomes": {
-    "quality-floor": {
+    "product-correctness": {
       "status": "PASS",
-      "implementation": "just check and just test execute the repository-native quality and behavioral gates",
-      "verification": "Static checks, Bun tests, build and PTY suite passed on the candidate",
+      "implementation": "Commander CLI, activity contracts and service behavior implement the authorized rebuild intent",
+      "verification": "CLI contract tests, isolated systemd cards and host boundary probe passed",
       "evidence": ["docs/rebuild-acceptance-2026-12-21.md"]
     },
-    "security-privacy": {
+    "code-quality": {
       "status": "PASS",
-      "implementation": "safe activity extraction, redaction, bounded local storage and gitleaks/semgrep gates",
-      "verification": "Privacy, redaction, argument-boundary and security tests passed",
+      "implementation": "Bun typecheck, Oxlint, Oxfmt, dependency-cruiser and Knip are native gates",
+      "verification": "Static checks and format check passed",
+      "evidence": ["docs/rebuild-acceptance-2026-12-21.md"]
+    },
+    "testing": {
+      "status": "PASS",
+      "implementation": "Bun, PTY, MCP differential, failure and recovery tests cover the changed contracts",
+      "verification": "103 tests, 475 assertions and the complete PTY suite passed",
+      "evidence": ["docs/rebuild-acceptance-2026-12-21.md"]
+    },
+    "security": {
+      "status": "PASS",
+      "implementation": "argument bounds, fail-closed credentials, supply-chain checks and private service boundaries",
+      "verification": "Gitleaks, Semgrep quality rules, guard tests and credential tests passed",
+      "evidence": ["docs/rebuild-acceptance-2026-12-21.md"]
+    },
+    "privacy": {
+      "status": "PASS",
+      "implementation": "redacted bounded activity records, private permissions and ownership-safe migration",
+      "verification": "Redaction, permission, migration and uninstall ownership checks passed",
       "evidence": ["docs/rebuild-acceptance-2026-12-21.md"]
     },
     "reliability-recovery": {
       "status": "PASS",
-      "implementation": "transactional setup, upgrade, rollback, uninstall, service lifecycle and PTY recovery tests",
-      "verification": "Isolated systemd cards 1-8 passed with upgrade, rollback, failure compensation and uninstall ownership",
+      "implementation": "transactional setup, upgrade, rollback, uninstall and service lifecycle compensation",
+      "verification": "Isolated systemd cards 1-8 passed with failure recovery and rollback",
       "evidence": ["docs/rebuild-acceptance-2026-12-21.md"]
     },
-    "caller-migration": {
+    "accessibility-usability": {
       "status": "PASS",
-      "implementation": "single Commander command tree and activity facade with retired workspace and parser references removed",
-      "verification": "CLI contract tests, architecture check and retired-reference search passed",
+      "implementation": "conventional help-first CLI, stable exit codes, JSON output and TTY/piped behavior",
+      "verification": "PTY, non-TTY, color, help, cancellation and machine-output checks passed",
       "evidence": ["docs/rebuild-acceptance-2026-12-21.md"]
     },
-    "release-integrity": {
+    "compatibility-migration": {
       "status": "PASS",
-      "implementation": "exact source release, archive checksum, package consumer and rollback verification",
-      "verification": "Build, package consumer, version policy and isolated upgrade/rollback checks passed",
+      "implementation": "XDG migration, markerless legacy unit recovery and explicit command migration documentation",
+      "verification": "Legacy receipt, migration, upgrade and rollback cards passed",
       "evidence": ["docs/rebuild-acceptance-2026-12-21.md"]
     },
-    "real-device-customer-acceptance": {
+    "delivery-integrity": {
       "status": "PASS",
-      "implementation": "isolated Linux/systemd acceptance with synthetic state and real host Plugin boundary probe",
-      "verification": "Exact compiled candidate passed all disposable systemd cards and an authorized read-only host Plugin call completed",
+      "implementation": "exact source version, fallback recovery, Standard asset pin and package provenance gates",
+      "verification": "Version policy, build, package and recovery checks passed",
       "evidence": ["docs/rebuild-acceptance-2026-12-21.md"]
     },
     "external-plugin-delivery": {
       "status": "UNVERIFIED",
       "implementation": "live external Plugin request routed through the rebuilt candidate service",
-      "verification": "Requires live service cutover and credential/profile mutation, which remain outside the authorized isolated acceptance",
+      "verification": "Requires live service cutover and credential/profile mutation outside current authorization",
       "evidence": ["docs/rebuild-acceptance-2026-12-21.md"]
     }
   }
