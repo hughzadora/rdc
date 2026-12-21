@@ -70,6 +70,22 @@ async function observeTools(): Promise<void> {
       receive?.(message, extra);
     };
     transport.send = (message, options) => {
+      // Reserve 1 MiB for routing metadata in the 10 MiB Tunnel envelope.
+      if (
+        "id" in message &&
+        "result" in message &&
+        Buffer.byteLength(JSON.stringify(message)) > 9 * 1024 * 1024
+      ) {
+        message = {
+          jsonrpc: "2.0",
+          id: message.id,
+          error: {
+            code: -32000,
+            message:
+              "Result exceeds the RDC 9 MiB response budget. Request a smaller range. The operation may have completed.",
+          },
+        };
+      }
       const completedCall = recorder.respond(message);
       const recordDeliveryUnknown = () => recorder.deliveryFailed(completedCall);
       try {

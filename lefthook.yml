@@ -13,4 +13,4 @@ pre-push:
     - name: actions
       run: uv run --locked just check-actions
     - name: quality
-      run: uv run --locked just ci
+      run: uv run --locked just draft

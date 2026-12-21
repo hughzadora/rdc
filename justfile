@@ -28,7 +28,7 @@ hooks-uninstall:
 sync:
     bun run sync:api
 
-check:
+quality:
     bun run format:check
     bun run check:static
     bun run check:unused
@@ -43,6 +43,8 @@ check:
     bash scripts/tools/install-gitleaks.sh
     .tools/bin/gitleaks dir . --no-banner --redact
     uv run --locked bun run check:quality
+
+check: quality
     bun run check:standard
 
 build:
@@ -73,11 +75,19 @@ consumer: build
     bun run check:package
     bun scripts/audit.ts
 
-ci: check test consumer
+verify: quality test consumer
+    bash scripts/tunnel-matrix.sh
+
+draft: verify
+    bun scripts/check-standard.ts --draft
+
+ci: verify
+    bun run check:standard
 
 release-ci:
     just check
     just build
+    bash scripts/tunnel-matrix.sh
     bun test
     just pty
     bun run check:package

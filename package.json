@@ -63,7 +63,7 @@
   },
   "devDependencies": {
     "@commitlint/cli": "21.3.0",
-    "@rill/standard": "https://github.com/hughzadora/rill/releases/download/v0.1.39/rill-standard-0.1.39.tgz",
+    "@rill/standard": "https://github.com/hughzadora/rill/releases/download/v0.1.40/rill-standard-0.1.40.tgz",
     "@types/bun": "1.4.5",
     "dependency-cruiser": "18.9.1",
     "knip": "6.55.0",

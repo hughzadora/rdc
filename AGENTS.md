@@ -28,7 +28,11 @@ uv run --locked just ci
 The canonical gate is `just ci` in the uv environment. Every Rill rebuild
 must also pass `bun run check:standard`. This validates
 `docs/rebuild-evidence.json` with the versioned `@rill/standard` release and
-rejects any non-PASS outcome or stale candidate SHA. `just action-pins`
+rejects any non-PASS outcome or stale source inventory. Pre-push runs
+`just draft` with every local check. Only external delivery and independent
+review may remain unverified for transport. Hosted CI runs strict `just ci`
+on the exact PR head. The protected check and release require acceptance.
+Keep native CI evidence outside the committed report. `just action-pins`
 checks every workflow action against `toolchain/actions.json`. `just sync`
 updates
 `docs/openapi.json` from `APP_SCHEMA` through zod-openapi. Commit the generated

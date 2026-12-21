@@ -235,3 +235,15 @@ and checksum sidecars.
 - Physical Debian/systemd acceptance and real external Plugin calls are separate
   gates from automated fixtures. Automated tests use a fake systemd manager and
   loopback health endpoint.
+
+## Transport qualification
+
+Managed Linux installs download the official 0.0.23 archive and verify its
+published checksum. Explicit clients remain operator-owned. Run
+`bash scripts/tunnel-matrix.sh` after building to exercise checksum-pinned
+0.0.21 and 0.0.23 against the compiled guard and a loopback control plane.
+The fixture uses synthetic data and separate homes. It checks terminal 404,
+transient 429 and 503 uploads, session cancellation, single execution during
+upload retry, in-flight child loss and fresh initialization. A local response
+does not establish hosted delivery. Results over 9 MiB serialized return a
+bounded error. Request smaller ranges and inspect side effects before retrying.

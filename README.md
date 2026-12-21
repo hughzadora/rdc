@@ -398,6 +398,8 @@ flowchart TD
 
 ## 8. Troubleshooting
 
+Managed Linux installation pins Tunnel 0.0.23. Results above 9 MiB return an error. Request smaller ranges and check side effects before repeating a command.
+
 ### Decision tree
 
 ```mermaid

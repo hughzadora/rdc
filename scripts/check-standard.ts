@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
-import { StandardEvidenceSchema } from "@rill/standard";
+import { checkDeliveryGate, StandardEvidenceSchema } from "@rill/standard";
 
 const path = "docs/rebuild-evidence.json";
 const report = StandardEvidenceSchema.parse(JSON.parse(readFileSync(path, "utf8")));
@@ -25,7 +25,7 @@ const required = [
 ];
 for (const key of required)
   if (!Object.hasOwn(report.outcomes, key)) throw new Error("Missing outcome " + key);
-const { documentation, commitPolicy, metrics } = report.contract;
+const { documentation, commitPolicy } = report.contract;
 for (const file of [
   documentation.readme,
   documentation.repositoryIndex,
@@ -35,39 +35,18 @@ for (const file of [
 ]) {
   if (!file || !readFileSync(file, "utf8").trim()) throw new Error("Missing Standard input");
 }
-const checks = metrics.qualityChecks;
-const rows = Object.values(report.outcomes);
-if (
-  checks.required !== rows.length ||
-  checks.passed !== rows.filter((row) => row.status === "PASS").length ||
-  checks.failed !== rows.filter((row) => row.status === "BLOCKED").length ||
-  checks.skipped !== rows.filter((row) => row.status === "UNVERIFIED").length ||
-  checks.required !== checks.passed + checks.failed + checks.skipped
-)
-  throw new Error("Incorrect Standard totals");
-if (!/^[a-f0-9]{40}$/.test(report.candidate)) throw new Error("Invalid candidate SHA");
-execFileSync("git", ["merge-base", "--is-ancestor", report.candidate, candidate]);
-execFileSync("git", [
-  "diff",
-  "--exit-code",
-  "--quiet",
-  report.candidate,
+// A squash changes commit identity. Bind every tracked path and mode except the report.
+const tracked = execFileSync("git", [
+  "ls-files",
+  "--stage",
+  "-z",
   "--",
   ".",
   ":(exclude)docs/rebuild-evidence.json",
 ]);
-const entries = Object.entries(report.outcomes);
-if (entries.length === 0 || entries.some(([, outcome]) => outcome.status !== "PASS")) {
-  const blocked = entries
-    .filter(([, outcome]) => outcome.status !== "PASS")
-    .map(([name, outcome]) => `${name}=${outcome.status}`)
-    .join(", ");
-  throw new Error(`Standard evidence has non-passing outcomes: ${blocked || "none"}`);
-}
-
-for (const [name, outcome] of entries) {
-  if (outcome.evidence.length === 0)
-    throw new Error(`Standard evidence has no evidence for ${name}`);
-}
-
-console.log(`Rill Standard evidence PASS: ${entries.length} outcomes at ${candidate}`);
+const tree = new Bun.CryptoHasher("sha256").update(tracked).digest("hex");
+execFileSync("git", ["diff", "--quiet", "HEAD", "--", ".", ":(exclude)docs/rebuild-evidence.json"]);
+if (report.candidate !== "sha256:" + tree) throw new Error("Stale source inventory: " + tree);
+const stage = process.argv[2] === "--draft" ? "draft" : "acceptance";
+const result = checkDeliveryGate(report, required, stage);
+console.log({ candidate, tree, stage, ...result });
