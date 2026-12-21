@@ -25,7 +25,7 @@ runtime_dir=/run/user/$(id -u "$user_name")
 home=$(eval echo "~$user_name")
 work="$home/rdc-acceptance"
 unit="$home/.config/systemd/user/remote-commander.service"
-data="$home/.rdc"
+data="$home/.local/state/rdc"
 calls="$work/calls"
 tunnel="$work/tunnel-client"
 cli="$RDC_STANDALONE_ROOT/rdc"
@@ -81,13 +81,13 @@ SCRIPT
 chown "$user_name:$user_name" "$tunnel"; chmod 700 "$tunnel"
 
 as_user() {
-  su - "$user_name" -c "export PATH='$work:$acceptance_root/runtime:/usr/bin:/bin' XDG_RUNTIME_DIR='$runtime_dir' HOME='$home' XDG_CONFIG_HOME='$home/.config' RDC_TUNNEL_CLIENT='$tunnel' RDC_ACCEPTANCE_CALLS='$calls'; $*"
+  su - "$user_name" -c "export PATH='$work:$acceptance_root/runtime:/usr/bin:/bin' XDG_RUNTIME_DIR='$runtime_dir' HOME='$home' XDG_CONFIG_HOME='$home/.config' XDG_STATE_HOME='$home/.local/state' RDC_TUNNEL_CLIENT='$tunnel' RDC_ACCEPTANCE_CALLS='$calls'; $*"
 }
 
 # Like as_user, but with no client configured or on PATH, so RDC must install
 # the official Tunnel client itself.
 as_user_without_client() {
-  su - "$user_name" -c "export PATH='$acceptance_root/runtime:/usr/bin:/bin' XDG_RUNTIME_DIR='$runtime_dir' HOME='$home' XDG_CONFIG_HOME='$home/.config' XDG_DATA_HOME='$home/.local/share'; $*"
+  su - "$user_name" -c "export PATH='$acceptance_root/runtime:/usr/bin:/bin' XDG_RUNTIME_DIR='$runtime_dir' HOME='$home' XDG_CONFIG_HOME='$home/.config' XDG_STATE_HOME='$home/.local/state' XDG_DATA_HOME='$home/.local/share' RDC_ACCEPTANCE_CALLS='$calls'; $*"
 }
 
 log "== Card 1: artifact versions =="
@@ -165,9 +165,9 @@ as_user "systemctl --user is-active remote-commander.service" | grep -q '^active
 log "enabled service started with a new user session"
 
 log "== Card 4: journal read and follow cancellation =="
-as_user "$cli logs --no-follow --lines 5" > "$work/log.out" 2>&1 || { cat "$work/log.out"; fail 'journal read'; }
+as_user "$cli logs --lines 5" > "$work/log.out" 2>&1 || { cat "$work/log.out"; fail 'journal read'; }
 set +e
-as_user "timeout 3 $cli logs --lines 5" > "$work/log-follow.out" 2>&1
+as_user "timeout 3 $cli logs --follow --lines 5" > "$work/log-follow.out" 2>&1
 follow_code=$?
 set -e
 [ "$follow_code" = 0 ] || [ "$follow_code" = 124 ] || fail "journal follow exited $follow_code"

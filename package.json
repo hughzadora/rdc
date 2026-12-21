@@ -50,6 +50,7 @@
     "test:version": "bun scripts/build-version-fixture.ts 0.0.2 .test-version-fixture && uv run --locked python tests/version_pty.py . .test-version-fixture",
     "check:static": "bunx --bun --no-install turbo run typecheck lint check:architecture",
     "check:api": "bun scripts/api.ts check",
+    "check:standard": "bun scripts/check-standard.ts",
     "sync:api": "bun scripts/api.ts sync",
     "action-pins": "bun scripts/check-actions.ts"
   },
@@ -63,6 +64,7 @@
   "devDependencies": {
     "@commitlint/cli": "21.3.0",
     "@commitlint/config-conventional": "21.3.0",
+    "@rill/standard": "https://github.com/hughzadora/rill/releases/download/v0.1.38/rill-standard-0.1.38.tgz",
     "@types/bun": "1.4.5",
     "dependency-cruiser": "18.9.1",
     "knip": "6.55.0",

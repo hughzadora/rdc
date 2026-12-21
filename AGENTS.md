@@ -25,8 +25,12 @@ uv run --locked just hooks-install
 uv run --locked just ci
 ```
 
-The canonical gate is `just ci` in the uv environment. `just action-pins`
-checks every workflow action against `toolchain/actions.json`. `just sync` updates
+The canonical gate is `just ci` in the uv environment. Every Rill rebuild
+must also pass `just check:standard`. This validates
+`docs/rebuild-evidence.json` with the versioned `@rill/standard` release and
+rejects any non-PASS outcome or stale candidate SHA. `just action-pins`
+checks every workflow action against `toolchain/actions.json`. `just sync`
+updates
 `docs/openapi.json` from `APP_SCHEMA` through zod-openapi. Commit the generated
 file when its inputs change.
 

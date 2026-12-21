@@ -1,0 +1,47 @@
+{
+  "candidate": "c62c7517c3637e8403d8be49905ef3e6d0be90fc",
+  "outcomes": {
+    "quality-floor": {
+      "status": "PASS",
+      "implementation": "just check and just test execute the repository-native quality and behavioral gates",
+      "verification": "Static checks, Bun tests, build and PTY suite passed on the candidate",
+      "evidence": ["docs/rebuild-acceptance-2026-12-21.md"]
+    },
+    "security-privacy": {
+      "status": "PASS",
+      "implementation": "safe activity extraction, redaction, bounded local storage and gitleaks/semgrep gates",
+      "verification": "Privacy, redaction, argument-boundary and security tests passed",
+      "evidence": ["docs/rebuild-acceptance-2026-12-21.md"]
+    },
+    "reliability-recovery": {
+      "status": "PASS",
+      "implementation": "transactional setup, upgrade, rollback, uninstall, service lifecycle and PTY recovery tests",
+      "verification": "Isolated systemd cards 1-8 passed with upgrade, rollback, failure compensation and uninstall ownership",
+      "evidence": ["docs/rebuild-acceptance-2026-12-21.md"]
+    },
+    "caller-migration": {
+      "status": "PASS",
+      "implementation": "single Commander command tree and activity facade with retired workspace and parser references removed",
+      "verification": "CLI contract tests, architecture check and retired-reference search passed",
+      "evidence": ["docs/rebuild-acceptance-2026-12-21.md"]
+    },
+    "release-integrity": {
+      "status": "PASS",
+      "implementation": "exact source release, archive checksum, package consumer and rollback verification",
+      "verification": "Build, package consumer, version policy and isolated upgrade/rollback checks passed",
+      "evidence": ["docs/rebuild-acceptance-2026-12-21.md"]
+    },
+    "real-device-customer-acceptance": {
+      "status": "PASS",
+      "implementation": "isolated Linux/systemd acceptance with synthetic state and real host Plugin boundary probe",
+      "verification": "Exact compiled candidate passed all disposable systemd cards and an authorized read-only host Plugin call completed",
+      "evidence": ["docs/rebuild-acceptance-2026-12-21.md"]
+    },
+    "external-plugin-delivery": {
+      "status": "UNVERIFIED",
+      "implementation": "live external Plugin request routed through the rebuilt candidate service",
+      "verification": "Requires live service cutover and credential/profile mutation, which remain outside the authorized isolated acceptance",
+      "evidence": ["docs/rebuild-acceptance-2026-12-21.md"]
+    }
+  }
+}

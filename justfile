@@ -33,6 +33,7 @@ check:
     bun run check:static
     bun run check:unused
     bun run check:api
+    bun run check:standard
     uv run --locked ruff check tests
     uv run --locked tombi lint --offline pyproject.toml uv.lock
     uv run --locked rumdl check AGENTS.md INDEX.md THIRD_PARTY_NOTICES.md docs .github
