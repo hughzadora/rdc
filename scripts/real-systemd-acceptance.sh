@@ -43,6 +43,7 @@ su - "$user_name" -c "systemctl --user stop remote-commander.service" >/dev/null
 su - "$user_name" -c "systemctl --user disable remote-commander.service" >/dev/null 2>&1 || true
 rm -rf "$work" "$data" "$unit" "$home/.config/tunnel-client"
 install -d -o "$user_name" -g "$user_name" -m 0700 "$work" "$data" "$home/.config/systemd/user" "$home/.config/tunnel-client"
+install -o "$user_name" -g "$user_name" -m 0600 /dev/null "$calls"
 
 cat > "$tunnel" <<'SCRIPT'
 #!/bin/sh
