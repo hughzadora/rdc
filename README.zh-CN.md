@@ -283,7 +283,7 @@ flowchart TD
     Init --> Doctor
     Doctor --> Confirm["确认 (--yes)"]
     Confirm --> Write[写入单元 → daemon-reload → 启动/重启 → 设置自动启动]
-    Write --> Wait[waitReady(10s)]
+    Write --> Wait["waitReady(10s)"]
     Wait --> Receipt[写入凭证]
     Confirm -.->|任一失败| Compensate[有界补偿:\n恢复实例/自动启动/单元/管理器/health-url/运行状态/凭证]
     Write -.->|任一失败| Compensate

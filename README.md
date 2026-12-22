@@ -283,7 +283,7 @@ flowchart TD
     Init --> Doctor
     Doctor --> Confirm["confirm (--yes)"]
     Confirm --> Write[write unit → daemon-reload → start/restart → set autostart]
-    Write --> Wait[waitReady(10s)]
+    Write --> Wait["waitReady(10s)"]
     Wait --> Receipt[write receipt]
     Confirm -.->|any failure| Compensate[bounded compensation:\nrestore instance/autostart/unit/manager/health-url/running-state/receipt]
     Write -.->|any failure| Compensate
