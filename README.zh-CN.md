@@ -75,7 +75,7 @@ flowchart LR
     Client[外部 MCP 调用] --> Tunnel[OpenAI Secure MCP Tunnel]
     Tunnel --> TC[官方 tunnel-client]
     TC --> Guard[RDC MCP guard]
-    Guard --> DC[Desktop Commander<br/>(stdio)]
+    Guard --> DC["Desktop Commander<br/>(stdio)"]
     CLI[rdc CLI] -->|systemctl --user| SVC[remote-commander.service]
 ```
 
