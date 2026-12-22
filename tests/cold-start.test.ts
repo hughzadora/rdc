@@ -83,7 +83,7 @@ test("only the matching Tunnel child can select a legacy health path after migra
 test("XDG runtime is private, separate from state and rejects a redirected health pointer", () => {
   const home = mkdtempSync(join(tmpdir(), "rdc-xdg-"));
   try {
-    const probe = (runtime = home) =>
+    const probe = (runtime = home, state = "state") =>
       Bun.spawnSync(
         [
           process.execPath,
@@ -96,7 +96,7 @@ test("XDG runtime is private, separate from state and rejects a redirected healt
             HOME: home,
             XDG_CONFIG_HOME: "relative",
             XDG_RUNTIME_DIR: runtime,
-            XDG_STATE_HOME: join(home, "state"),
+            XDG_STATE_HOME: join(home, state),
             RDC_HOME: "",
             RDC_SETUP_STAGED: "0",
           },
@@ -105,10 +105,16 @@ test("XDG runtime is private, separate from state and rejects a redirected healt
     expect(probe(join(home, "missing")).stdout.toString().trim()).toBe(
       join(home, "state/rdc/health-url") + " " + join(home, ".config"),
     );
-    expect(probe().stdout.toString().trim()).toBe(
-      join(home, "rdc/health-url") + " " + join(home, ".config"),
-    );
-    symlinkSync("/dev/null", join(home, "rdc/health-url"));
+    const pointer = probe().stdout.toString().trim().split(" ")[0]!;
+    expect(pointer.startsWith(join(home, "rdc/health-"))).toBe(true);
+    writeFileSync(pointer, "http://127.0.0.1:1");
+    const second = probe(home, "other").stdout.toString().trim().split(" ")[0]!;
+    expect(second).not.toBe(pointer);
+    expect(probe().stdout.toString().trim()).toBe(pointer + " " + join(home, ".config"));
+    symlinkSync("/dev/null", second);
+    expect(probe(home, "other").exitCode).not.toBe(0);
+    rmSync(pointer);
+    symlinkSync("/dev/null", pointer);
     expect(probe().exitCode).not.toBe(0);
   } finally {
     rmSync(home, { recursive: true, force: true });

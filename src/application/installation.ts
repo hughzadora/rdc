@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { lstatSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
@@ -31,7 +32,10 @@ export function healthUrlPath(create = false): string {
   if (!root || !isAbsolute(root) || process.env.RDC_HOME || process.env.RDC_SETUP_STAGED === "1")
     return fallback;
   const dir = join(root, "rdc");
-  const path = join(dir, "health-url");
+  // User managers and isolated consumers can share one runtime directory.
+  // Scope ephemeral pointers to the same state identity as their receipt.
+  const scope = createHash("sha256").update(dataRoot()).digest("hex").slice(0, 24);
+  const path = join(dir, "health-" + scope + ".url");
   let prepared = false;
   try {
     const parent = lstatSync(root);

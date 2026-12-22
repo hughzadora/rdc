@@ -251,7 +251,7 @@ rdc --version
 | `XDG_CONFIG_HOME`                                         | Unit directory base               | `${XDG_CONFIG_HOME:-~/.config}/systemd/user/` (`src/application/commands.ts:120-121`)     |
 | `${XDG_STATE_HOME:-~/.local/state}/rdc/auth.json`         | Stored key (0600 under 0700 dir)  | Plaintext key; permissions enforced on write (`src/storage/auth.ts:57-62`)                |
 | `${XDG_STATE_HOME:-~/.local/state}/rdc/installation.json` | Service receipt                   | Version, executable, profile, autostart, Tunnel client                                    |
-| `$XDG_RUNTIME_DIR/rdc/health-url`                         | Dynamic loopback URL              | Written by service; read by `status`/`upgrade`/`doctor`                                   |
+| `$XDG_RUNTIME_DIR/rdc/health-<state-id>.url`              | Dynamic loopback URL              | Written by service; read by `status`/`upgrade`/`doctor`                                   |
 | `${XDG_STATE_HOME:-~/.local/state}/rdc/activity/`         | Bounded private activity JSONL    | Safe metadata only; no parameters or results                                              |
 
 **Setup flags table**

@@ -251,7 +251,7 @@ rdc --version
 | `XDG_CONFIG_HOME`                                         | 单元目录基础                    | `${XDG_CONFIG_HOME:-~/.config}/systemd/user/`（`src/application/commands.ts:120-121`） |
 | `${XDG_STATE_HOME:-~/.local/state}/rdc/auth.json`         | 存储密钥（0600 在 0700 目录下） | 纯文本密钥；写入时强制权限（`src/storage/auth.ts:57-62`）                              |
 | `${XDG_STATE_HOME:-~/.local/state}/rdc/installation.json` | 服务凭证                        | 版本、可执行文件、配置、自动启动、Tunnel 客户端                                        |
-| `$XDG_RUNTIME_DIR/rdc/health-url`                         | 动态回环 URL                    | 服务启动时写入；`status`/`upgrade`/`doctor` 读取                                       |
+| `$XDG_RUNTIME_DIR/rdc/health-<state-id>.url`              | 动态回环 URL                    | 服务启动时写入；`status`/`upgrade`/`doctor` 读取                                       |
 | `${XDG_STATE_HOME:-~/.local/state}/rdc/activity/`         | 有界私有 JSONL 活动记录         | 仅安全元数据；不含参数或结果                                                           |
 
 **setup 标志表**
