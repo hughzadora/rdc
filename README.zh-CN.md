@@ -75,7 +75,7 @@ flowchart LR
     Client[外部 MCP 调用] --> Tunnel[OpenAI Secure MCP Tunnel]
     Tunnel --> TC[官方 tunnel-client]
     TC --> Guard[RDC MCP guard]
-    Guard --> DC[Desktop Commander<br/>(stdio)]
+    Guard --> DC["Desktop Commander<br/>(stdio)"]
     CLI[rdc CLI] -->|systemctl --user| SVC[remote-commander.service]
 ```
 
@@ -89,7 +89,7 @@ flowchart TB
     Unit --> Serve[__serve]
     Serve --> TC[tunnel-client]
     TC --> CP[Tunnel 控制平面]
-    CLI[rdc CLI] --> State[${XDG_STATE_HOME:-~/.local/state}/rdc<br/>auth.json 0600<br/>installation.json<br/>activity/*.jsonl]
+    CLI[rdc CLI] --> State["${XDG_STATE_HOME:-~/.local/state}/rdc<br/>auth.json 0600<br/>installation.json<br/>activity/*.jsonl"]
     Runtime -->|health-url 文件| Health[回环端点<br/>/readyz<br/>/health/control-plane<br/>/health/mcp]
     Health -.-> Unit
     SM -.-> Journal[journalctl --user]
@@ -140,8 +140,8 @@ export RDC_API_KEY="your-tunnel-runtime-key"
 
 ```mermaid
 flowchart TD
-    Pre[前置检查:\nx86_64, systemd --user,\ncurl/sha256sum/tar, RDC_API_KEY] --> Inst[安装\n(第 5 节)]
-    Inst --> Setup[rdc setup --yes\n[--profile=NAME]\n[--tunnel-id=ID]]
+    Pre["前置检查:\nx86_64, systemd --user,\ncurl/sha256sum/tar, RDC_API_KEY"] --> Inst["安装\n(第 5 节)"]
+    Inst --> Setup["rdc setup --yes\n[--profile=NAME]\n[--tunnel-id=ID]"]
     Setup --> Status[rdc status]
     Status --> Ready{本地就绪: yes?}
     Ready -- yes --> Done[完成]
@@ -272,7 +272,7 @@ rdc --version
 
 ```mermaid
 flowchart TD
-    Resolve[解析 tunnel-client:\n配置的 RDC_TUNNEL_CLIENT → 记录的 → 托管的 → PATH;\n否则下载 + SHA256SUMS 验证] --> Profiles[列出配置]
+    Resolve["解析 tunnel-client:\n配置的 RDC_TUNNEL_CLIENT → 记录的 → 托管的 → PATH;\n否则下载 + SHA256SUMS 验证"] --> Profiles[列出配置]
     Profiles --> Single{单一配置?}
     Single -- yes --> Reuse[复用它]
     Single -- no --> Multi{多个?}
@@ -281,9 +281,9 @@ flowchart TD
     Reuse --> Doctor[doctor]
     Select --> Doctor
     Init --> Doctor
-    Doctor --> Confirm[确认 (--yes)]
+    Doctor --> Confirm["确认 (--yes)"]
     Confirm --> Write[写入单元 → daemon-reload → 启动/重启 → 设置自动启动]
-    Write --> Wait[waitReady(10s)]
+    Write --> Wait["waitReady(10s)"]
     Wait --> Receipt[写入凭证]
     Confirm -.->|任一失败| Compensate[有界补偿:\n恢复实例/自动启动/单元/管理器/health-url/运行状态/凭证]
     Write -.->|任一失败| Compensate
@@ -379,7 +379,7 @@ flowchart TD
     Goal{你需要什么?}
     Goal -- 首次运行 --> Setup[rdc setup --yes]
     Goal -- 日常状态 --> Status[rdc status / rdc status --json]
-    Goal -- 日志 --> Log[rdc logs [--lines n] [--follow] [--json]]
+    Goal -- 日志 --> Log["rdc logs [--lines n] [--follow] [--json]"]
     Goal -- 服务控制 --> Svc[rdc start / stop / restart]
     Goal -- 自动启动 --> Auto[rdc enable / disable]
     Goal -- 密钥管理 --> Auth[rdc auth login / status / logout]
