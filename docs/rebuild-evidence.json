@@ -1,65 +1,65 @@
 {
-  "candidate": "sha256:3bfd78f9c1c1fa4cc0d5220081e31273da1608d097b931064b262b9c1e858aad",
+  "candidate": "sha256:76b9b95ab77f5e31305eddc51a1f142c6cc6cd2c7d1bec715b1379f647947601",
   "outcomes": {
     "product-correctness": {
       "status": "PASS",
       "implementation": "Commander CLI, activity contracts and service behavior implement the authorized rebuild intent",
       "verification": "CLI contract tests, isolated systemd cards and host boundary probe passed",
-      "evidence": ["docs/rdc-108.md"]
+      "evidence": ["https://github.com/hughzadora/rdc/issues/117"]
     },
     "code-quality": {
       "status": "PASS",
       "implementation": "Bun typecheck, Oxlint, Oxfmt, dependency-cruiser and Knip are native gates",
-      "verification": "Static checks and format check passed",
-      "evidence": ["docs/rdc-108.md"]
+      "verification": "TypeScript 7.1.2 under native Node for dependency analysis. 82 modules, 233 dependencies. Format, lint, type and unused checks passed.",
+      "evidence": ["https://github.com/hughzadora/rdc/issues/117"]
     },
     "testing": {
       "status": "PASS",
       "implementation": "Bun, PTY, MCP differential, failure and recovery tests cover the changed contracts",
-      "verification": "114 tests, 526 assertions. PTY and transport fixtures remain mandatory for draft and hosted CI.",
-      "evidence": ["docs/rdc-108.md"]
+      "verification": "114 tests passed, plus PTY checks for default color, plain output, JSON and forced-color pipes.",
+      "evidence": ["https://github.com/hughzadora/rdc/issues/117"]
     },
     "security": {
       "status": "PASS",
       "implementation": "argument bounds, fail-closed credentials, supply-chain checks and private service boundaries",
       "verification": "Gitleaks, Semgrep quality rules, guard tests and credential tests passed",
-      "evidence": ["docs/rdc-108.md"]
+      "evidence": ["https://github.com/hughzadora/rdc/issues/117"]
     },
     "privacy": {
       "status": "PASS",
       "implementation": "redacted bounded activity records, private permissions and ownership-safe migration",
       "verification": "Redaction, permission, migration and uninstall ownership checks passed",
-      "evidence": ["docs/rdc-108.md"]
+      "evidence": ["https://github.com/hughzadora/rdc/issues/117"]
     },
     "reliability-recovery": {
       "status": "PASS",
       "implementation": "transactional setup, upgrade, rollback, uninstall and service lifecycle compensation",
-      "verification": "Disposable systemd cards 1-8 passed on the 0.0.108 candidate. Rollback and staging failure tested with a 0.0.109 fixture.",
-      "evidence": ["docs/rdc-108.md"]
+      "verification": "Disposable systemd cards 1-8 passed with 0.0.109 and upgrade fixture 0.0.110.",
+      "evidence": ["https://github.com/hughzadora/rdc/issues/117"]
     },
     "accessibility-usability": {
       "status": "PASS",
       "implementation": "conventional help-first CLI, stable exit codes, JSON output and TTY/piped behavior",
       "verification": "PTY, non-TTY, color, help, cancellation and machine-output checks passed",
-      "evidence": ["docs/rdc-108.md"]
+      "evidence": ["https://github.com/hughzadora/rdc/issues/117"]
     },
     "compatibility-migration": {
       "status": "PASS",
       "implementation": "XDG migration, markerless legacy unit recovery and explicit command migration documentation",
       "verification": "Legacy receipt, migration, upgrade and rollback cards passed",
-      "evidence": ["docs/rdc-108.md"]
+      "evidence": ["https://github.com/hughzadora/rdc/issues/117"]
     },
     "delivery-integrity": {
       "status": "PASS",
       "implementation": "exact source version, fallback recovery, Standard asset pin and package provenance gates",
-      "verification": "Rill Standard 0.1.40. Verified local tarball fc7fb6949db1ca86bb47fdcadf9cceccfc3eaffaecfd9d0fee6605ae59c5d4d0 and archive 647cd194529b74964cbf577a35933515019f724e961a067f34a28b341400a7f5.",
-      "evidence": ["docs/rdc-108.md"]
+      "verification": "Rill Standard 0.1.40. Isolated npm and standalone consumers passed. Artifact digests recorded on #117.",
+      "evidence": ["https://github.com/hughzadora/rdc/issues/117"]
     },
     "external-plugin-delivery": {
       "status": "PASS",
       "implementation": "live external Plugin request routed through the rebuilt candidate service",
-      "verification": "Live external write_file followed by read_file through transient standalone 4094e8c after one polling window. Exactly one synthetic line, tool and masked target recorded with no body. Automatic restoration scheduled.",
-      "evidence": ["https://github.com/hughzadora/rdc/issues/115"]
+      "verification": "External write_file and read_file returned one synthetic line on the 2d5f06d standalone. Active binary compared byte-for-byte. Profile and credentials unchanged.",
+      "evidence": ["https://github.com/hughzadora/rdc/issues/117"]
     },
     "transport-matrix": {
       "status": "PASS",
@@ -70,9 +70,9 @@
     "independent-review": {
       "status": "PASS",
       "implementation": "Fresh integrated review of source, transport, migration and release",
-      "verification": "Independent review cleared production code 4094e8c after recovery, privacy and manager deadline corrections. Manifest and test-only updates receive exact-head review on the PR.",
+      "verification": "Independent review of 2d5f06d05a63dcfcd32159fa2fb1465adf0807de cleared terminal behavior, dependency updates and analysis. Evidence-only delta reviewed separately on PR.",
       "evidence": [
-        "https://github.com/hughzadora/rdc/issues/115",
+        "https://github.com/hughzadora/rdc/issues/117",
         "tests/migration.test.ts",
         "tests/tool-call-recorder.test.ts",
         "tests/version-policy.test.ts"
@@ -82,19 +82,19 @@
       "status": "PASS",
       "implementation": "Oxfmt and rumdl on both README files and INDEX",
       "verification": "Format and local navigation checks passed",
-      "evidence": ["docs/rdc-108.md"]
+      "evidence": ["https://github.com/hughzadora/rdc/issues/117"]
     },
     "commit-policy": {
       "status": "PASS",
       "implementation": "Distributed commitlint via Lefthook and PR workflow",
       "verification": "Distributed Why and How positive and negative probes passed. GitHub checks the adoption range.",
-      "evidence": ["docs/rdc-108.md"]
+      "evidence": ["https://github.com/hughzadora/rdc/issues/117"]
     },
     "metrics": {
       "status": "PASS",
       "implementation": "Adoption window counters and explicit unknowns",
       "verification": "Totals checked against the outcome matrix",
-      "evidence": ["docs/rdc-108.md"]
+      "evidence": ["https://github.com/hughzadora/rdc/issues/117"]
     }
   },
   "contract": {
@@ -118,12 +118,12 @@
       ]
     },
     "metrics": {
-      "startedAt": "2026-12-22T01:21:00Z",
+      "startedAt": "2026-12-22T06:29:00Z",
       "completedAt": null,
       "elapsedMinutes": null,
       "ownerInterventions": 1,
-      "retryCount": 4,
-      "reworkCount": 4,
+      "retryCount": 3,
+      "reworkCount": 3,
       "qualityChecks": {
         "required": 15,
         "passed": 15,
