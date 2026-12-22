@@ -1,5 +1,5 @@
 {
-  "candidate": "sha256:a1ed484079951ec2f080d3d628e246368d8fed86a12ab782ab1dcad5fee04356",
+  "candidate": "sha256:68d10a5b308ea27b5756fef949d409c150da0386d2b1ba98866d9f311f1ec518",
   "outcomes": {
     "product-correctness": {
       "status": "PASS",

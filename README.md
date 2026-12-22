@@ -89,7 +89,7 @@ flowchart TB
     Unit --> Serve[__serve]
     Serve --> TC[tunnel-client]
     TC --> CP[Tunnel control plane]
-    CLI[rdc CLI] --> State[${XDG_STATE_HOME:-~/.local/state}/rdc<br/>auth.json 0600<br/>installation.json<br/>activity/*.jsonl]
+    CLI[rdc CLI] --> State["${XDG_STATE_HOME:-~/.local/state}/rdc<br/>auth.json 0600<br/>installation.json<br/>activity/*.jsonl"]
     Runtime -->|health-url file| Health[loopback endpoints<br/>/readyz<br/>/health/control-plane<br/>/health/mcp]
     Health -.-> Unit
     SM -.-> Journal[journalctl --user]
