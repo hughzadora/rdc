@@ -1,5 +1,5 @@
 {
-  "candidate": "sha256:25359351b467ac809ae0230caa661442eb8a034eeeb2e25b77cc638fa4e756e4",
+  "candidate": "sha256:3bfd78f9c1c1fa4cc0d5220081e31273da1608d097b931064b262b9c1e858aad",
   "outcomes": {
     "product-correctness": {
       "status": "PASS",
@@ -16,7 +16,7 @@
     "testing": {
       "status": "PASS",
       "implementation": "Bun, PTY, MCP differential, failure and recovery tests cover the changed contracts",
-      "verification": "114 tests, 523 assertions. PTY and transport fixtures remain mandatory for draft and hosted CI.",
+      "verification": "114 tests, 526 assertions. PTY and transport fixtures remain mandatory for draft and hosted CI.",
       "evidence": ["docs/rdc-108.md"]
     },
     "security": {
@@ -52,13 +52,13 @@
     "delivery-integrity": {
       "status": "PASS",
       "implementation": "exact source version, fallback recovery, Standard asset pin and package provenance gates",
-      "verification": "Rill Standard 0.1.40. Verified local tarball a7801005a096c9cf3b75230c4d8ed33eab41ace76080bf009286c115ca28d095 and archive 3f86a8df47fe34539a8603e3903fc22e134881e92ea071724bf09fd3511dbf37.",
+      "verification": "Rill Standard 0.1.40. Verified local tarball fc7fb6949db1ca86bb47fdcadf9cceccfc3eaffaecfd9d0fee6605ae59c5d4d0 and archive 647cd194529b74964cbf577a35933515019f724e961a067f34a28b341400a7f5.",
       "evidence": ["docs/rdc-108.md"]
     },
     "external-plugin-delivery": {
       "status": "PASS",
       "implementation": "live external Plugin request routed through the rebuilt candidate service",
-      "verification": "2026-12-22 09:50:53 +08:00. First write_file on candidate 7a27608 after the polling window appended one synthetic line. External read_file matched. Local activity showed tool, masked target and elapsed time without payload. Original unit intentionally inactive during this transient probe.",
+      "verification": "Live external write_file followed by read_file through transient standalone 4094e8c after one polling window. Exactly one synthetic line, tool and masked target recorded with no body. Automatic restoration scheduled.",
       "evidence": ["https://github.com/hughzadora/rdc/issues/115"]
     },
     "transport-matrix": {
@@ -70,7 +70,7 @@
     "independent-review": {
       "status": "PASS",
       "implementation": "Fresh integrated review of source, transport, migration and release",
-      "verification": "Independent review cleared production code e397589 after recovery, privacy and manager deadline corrections. Manifest and test-only updates receive exact-head review on the PR.",
+      "verification": "Independent review cleared production code 4094e8c after recovery, privacy and manager deadline corrections. Manifest and test-only updates receive exact-head review on the PR.",
       "evidence": [
         "https://github.com/hughzadora/rdc/issues/115",
         "tests/migration.test.ts",
@@ -122,8 +122,8 @@
       "completedAt": null,
       "elapsedMinutes": null,
       "ownerInterventions": 1,
-      "retryCount": 3,
-      "reworkCount": 3,
+      "retryCount": 4,
+      "reworkCount": 4,
       "qualityChecks": {
         "required": 15,
         "passed": 15,
