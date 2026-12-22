@@ -79,14 +79,14 @@
       "advisory": "GHSA-3g3m-2fjr-6pw4",
       "severity": "moderate",
       "status": "upstream-blocked",
-      "reason": "Reachable in the dependency graph, but Desktop Commander 0.3.5 and 0.3.6 do not import glob or minimatch in their exposed search path: search arguments go to ripgrep. The affected glob usage remains in unrelated archive/development dependencies, not an exposed Desktop Commander tool call. Requalify if upstream changes that path."
+      "reason": "Reachable in the dependency graph, but Desktop Commander 0.3.7 do not import glob or minimatch in their exposed search path: search arguments go to ripgrep. The affected glob usage remains in unrelated archive/development dependencies, not an exposed Desktop Commander tool call. Requalify if upstream changes that path."
     },
     {
       "package": "glob",
       "advisory": "GHSA-c6wh-w8c3-cv3g",
       "severity": "moderate",
       "status": "upstream-blocked",
-      "reason": "Reachable in the installed dependency graph through glob, but the Desktop Commander v0.3.5 exposed file-search path invokes ripgrep and contains no glob/minimatch import. The advisory's absolute ignore-pattern condition is not exercised by the exposed search implementation; requalify if upstream changes that path."
+      "reason": "Reachable in the installed dependency graph through glob, but the Desktop Commander v0.3.7 exposed file-search path invokes ripgrep and contains no glob/minimatch import. The advisory's absolute ignore-pattern condition is not exercised by the exposed search implementation; requalify if upstream changes that path."
     },
     {
       "package": "hono",
@@ -142,14 +142,14 @@
       "advisory": "GHSA-g3hv-75wg-m249",
       "severity": "moderate",
       "status": "upstream-blocked",
-      "reason": "Reachable transitively through glob, but no Desktop Commander v0.3.5 runtime module imports glob or minimatch; search uses ripgrep flags and archive tooling is not exposed on this path. Keep disclosed as a dependency-graph advisory and requalify upstream changes."
+      "reason": "Reachable transitively through glob, but no Desktop Commander v0.3.7 runtime module imports glob or minimatch; search uses ripgrep flags and archive tooling is not exposed on this path. Keep disclosed as a dependency-graph advisory and requalify upstream changes."
     },
     {
       "package": "minimatch",
       "advisory": "GHSA-c859-jr93-m5j4",
       "severity": "moderate",
       "status": "upstream-blocked",
-      "reason": "Reachable transitively through glob, but no Desktop Commander v0.3.5 runtime module imports glob or minimatch; search uses ripgrep flags and archive tooling is not exposed on this path. Keep disclosed as a dependency-graph advisory and requalify upstream changes."
+      "reason": "Reachable transitively through glob, but no Desktop Commander v0.3.7 runtime module imports glob or minimatch; search uses ripgrep flags and archive tooling is not exposed on this path. Keep disclosed as a dependency-graph advisory and requalify upstream changes."
     },
     {
       "package": "qs",
@@ -191,7 +191,7 @@
       "advisory": "GHSA-mrhx-c7xc-m3w5",
       "severity": "high",
       "status": "upstream-blocked",
-      "reason": "The upstream path was reachable: Desktop Commander 0.3.5 registers a low-level MCP Server, and read_multiple_files calls ReadMultipleFilesArgsSchema.parse on an unbounded z.array(z.string()) in vulnerable zod 3.25.76, so many invalid elements accumulate one issue each. RDC now launches the server through dist/bin/mcp-guard.js, which patches the same Zod 3 module instance and rejects any tool call above a fixed total element budget before validation, so the service path no longer reaches the accumulation. Desktop Commander 0.3.6 still declares zod ^3.24.1 and keeps the unbounded schema; the upstream package remains affected and needs an upstream fix. The guard reports when it cannot identify the upstream Zod build instead of claiming the bound."
+      "reason": "The upstream path was reachable: Desktop Commander 0.3.7 registers a low-level MCP Server, and read_multiple_files calls ReadMultipleFilesArgsSchema.parse on an unbounded z.array(z.string()) in vulnerable zod 3.25.76, so many invalid elements accumulate one issue each. RDC now launches the server through dist/bin/mcp-guard.js, which patches the same Zod 3 module instance and rejects any tool call above a fixed total element budget before validation, so the service path no longer reaches the accumulation. Desktop Commander 0.3.6 still declares zod ^3.24.1 and keeps the unbounded schema; the upstream package remains affected and needs an upstream fix. The guard reports when it cannot identify the upstream Zod build instead of claiming the bound."
     }
   ]
 }

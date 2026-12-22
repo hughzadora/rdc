@@ -204,7 +204,7 @@ and checksum sidecars.
 - CI audits the exact production
   closures of both release artifacts. The `glob`/`minimatch` packages are
   present
-  transitively, but Desktop Commander 0.3.5's exposed search uses ripgrep and
+  transitively, but Desktop Commander 0.3.7's exposed search uses ripgrep and
   does
   not import those modules; the `uuid` advisory affects v3/v5/v6 buffer APIs
   while
@@ -231,7 +231,7 @@ and checksum sidecars.
   writer. The Desktop Commander runtime contains no unzipper import. This
   finding is recorded with its evidence and must be requalified if the upstream
   implementation changes.
-- Desktop Commander 0.3.5 declares an upstream postinstall installation tracker.
+- Desktop Commander 0.3.7 declares an upstream postinstall installation tracker.
   RDC's release consumer checks use lifecycle scripts disabled. The systemd
   journal is the service log source; Desktop Commander stderr is inherited by
   the

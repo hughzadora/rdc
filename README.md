@@ -51,6 +51,7 @@ In one sentence: **a Linux x86-64 CLI that runs the official Desktop Commander M
 - **MCP guard**: bounds every tool call to 10,000 elements before Desktop Commander's Zod 3 validation
 - **Version separation**: `rdc status` shows CLI version vs service version; local readiness vs external Plugin call
 - **Human-readable logs**: redaction, folding, and private JSONL activity records
+  Interactive logs use cyan for starts and tools, green for success, red for failures and yellow for uncertain outcomes. Labels remain readable with `--no-color`, `NO_COLOR`, pipes and JSON.
 - **Maturity**: pre-release candidate (`.github/repo-metadata.json`)
 
 ---
@@ -67,7 +68,7 @@ In one sentence: **a Linux x86-64 CLI that runs the official Desktop Commander M
 | **Local readiness vs external Plugin call** | `/readyz`, `/health/control-plane`, `/health/mcp` report local state only; they do not confirm a Plugin invoked a tool      | Your service can be "ready" while no external Plugin has called anything |
 
 **Why the guard budget is 10,000**
-Desktop Commander 0.3.5 uses Zod 3.25.76 with unbounded caller arrays (`read_multiple_files` accepts `z.array(z.string())`). An oversized array of invalid elements accumulates one issue per element and can exhaust memory. The MCP stdio reader caps one message at 10 MiB, which still admits that input. The guard rejects the call first, so the RDC service path no longer reaches the accumulation. Upstream remains affected (`docs/design.md:221-231`; `security/audit-policy.json`).
+Desktop Commander 0.3.7 uses Zod 3.25.76 with unbounded caller arrays (`read_multiple_files` accepts `z.array(z.string())`). An oversized array of invalid elements accumulates one issue per element and can exhaust memory. The MCP stdio reader caps one message at 10 MiB, which still admits that input. The guard rejects the call first, so the RDC service path no longer reaches the accumulation. Upstream remains affected (`docs/design.md:221-231`; `security/audit-policy.json`).
 
 ```mermaid
 flowchart LR
@@ -110,7 +111,7 @@ flowchart TB
 | `systemd` user service                                               | Runs `__serve`, restarts on failure, tracks version                 |
 | `tunnel-client` (resolution: configured → recorded → managed → PATH) | Official OpenAI client; downloaded + SHA256 verified when missing   |
 | `__mcp` in binary / `dist/bin/mcp-guard.js` (Bun package)            | Bounds tool arguments to 10,000 elements before upstream Zod        |
-| Desktop Commander 0.3.5 (`@wonderwhy-er/desktop-commander`)          | Upstream MCP server (stdio)                                         |
+| Desktop Commander 0.3.7 (`@wonderwhy-er/desktop-commander`)          | Upstream MCP server (stdio)                                         |
 | State files                                                          | `auth.json` (0600), `installation.json`, bounded `activity/*.jsonl` |
 
 ---
@@ -585,7 +586,7 @@ All facts from `docs/v0.0.100-acceptance.md` only:
 - **No listening network surface**: Health/readiness endpoints are loopback-only by enforcement (`http` + `127.0.0.1`/`::1`; `src/application/commands.ts:290,313-314`). No fixed port is claimed.
 - **Key handling**: Plaintext at `${XDG_STATE_HOME:-~/.local/state}/rdc/auth.json` (0600/0700). Passed only as `CONTROL_PLANE_API_KEY` env to `doctor`/`run`; never in the unit or profile (`docs/design.md:121-126`; `src/platform/service.ts:55`).
 - **Activity privacy**: bounded private JSONL records contain safe event metadata only; tool arguments, responses and secrets are omitted (`src/storage/activity.ts`, `src/tunnel/guard.ts`). Journal output remains local under systemd retention and follows the upstream client's logging behavior.
-- **Tool-argument guard**: Mitigates the exposed Zod 3 unbounded-array path on the RDC service route. Upstream Desktop Commander 0.3.5/0.3.6 remains affected — state both halves (`security/audit-policy.json:187`; `docs/design.md:221-231`). Advisory register expires 2027-03-31 (`security/audit-policy.json:4`).
+- **Tool-argument guard**: Mitigates the exposed Zod 3 unbounded-array path on the RDC service route. Upstream Desktop Commander 0.3.7/0.3.6 remains affected — state both halves (`security/audit-policy.json:187`; `docs/design.md:221-231`). Advisory register expires 2027-03-31 (`security/audit-policy.json:4`).
 - **Gitleaks**: Scans the tree in the gate (`justfile:43-44`).
 - **Vulnerabilities**: Reported privately per `.github/SECURITY.md`. Never post keys, Tunnel IDs, profile contents, or unredacted paths (`.github/SUPPORT.md:12-14`).
 
@@ -599,7 +600,7 @@ All facts from `docs/v0.0.100-acceptance.md` only:
 
 **Upstream components**:
 
-- `@wonderwhy-er/desktop-commander` 0.3.5 (`package.json:60`)
+- `@wonderwhy-er/desktop-commander` 0.3.7 (`package.json:60`)
 - Official OpenAI `tunnel-client` (`src/tunnel/installer.ts:16`)
 - OpenAPI contract `docs/openapi.json` from `APP_SCHEMA` (`scripts/api.ts`)
 

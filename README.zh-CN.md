@@ -51,6 +51,7 @@
 - **MCP guard**：在 Desktop Commander 的 Zod 3 验证前，将每个工具调用限制在 10,000 个元素以内
 - **版本分离**：`rdc status` 显示 CLI 版本 vs 服务版本；本地就绪 vs 外部 Plugin 调用
 - **活动记录**：有界私有 JSONL，仅含安全元数据；不保存工具参数或结果
+  交互终端用青色标识开始和工具名，绿色标识成功，红色标识失败，黄色标识结果未确认。使用 `--no-color`、`NO_COLOR`、管道或 JSON 时保留纯文本。
 - **成熟度**：预发布候选版（`.github/repo-metadata.json`）
 
 ---
@@ -67,7 +68,7 @@
 | **本地就绪 vs 外部 Plugin 调用** | `/readyz`、`/health/control-plane`、`/health/mcp` 仅报告本地状态；不确认 Plugin 调用了工具             | 你的服务可能 "ready"，但外部 Plugin 尚未调用任何工具 |
 
 **为什么 guard 预算是 10,000**
-Desktop Commander 0.3.5 使用 Zod 3.25.76，调用方数组无界（`read_multiple_files` 接受 `z.array(z.string())`）。超大无效元素数组会逐元素累积问题并耗尽内存。MCP stdio 读取器单条消息上限 10 MiB，仍能接纳该输入。guard 优先拒绝调用，使 RDC 服务路径不再触达累积。上游仍受影响（`docs/design.md:221-231`；`security/audit-policy.json`）。
+Desktop Commander 0.3.7 使用 Zod 3.25.76，调用方数组无界（`read_multiple_files` 接受 `z.array(z.string())`）。超大无效元素数组会逐元素累积问题并耗尽内存。MCP stdio 读取器单条消息上限 10 MiB，仍能接纳该输入。guard 优先拒绝调用，使 RDC 服务路径不再触达累积。上游仍受影响（`docs/design.md:221-231`；`security/audit-policy.json`）。
 
 ```mermaid
 flowchart LR
@@ -110,7 +111,7 @@ flowchart TB
 | `systemd` 用户服务                                          | 运行 `__serve`，失败重启，跟踪版本                                             |
 | `tunnel-client`（解析顺序：配置 → 记录 → 托管 → PATH）      | 官方 OpenAI 客户端；缺失时下载 + SHA256 验证                                   |
 | `__mcp` 在二进制内 / `dist/bin/mcp-guard.js`（Bun 包）      | 在上游 Zod 前将工具参数限制在 10,000 元素以内                                  |
-| Desktop Commander 0.3.5 (`@wonderwhy-er/desktop-commander`) | 上游 MCP 服务器 (stdio)                                                        |
+| Desktop Commander 0.3.7 (`@wonderwhy-er/desktop-commander`) | 上游 MCP 服务器 (stdio)                                                        |
 | 状态文件                                                    | `auth.json` (0600)、`installation.json`、`health-url`、有界 `activity/*.jsonl` |
 
 ---
@@ -585,7 +586,7 @@ uv run --locked just test
 - **无监听网络面**：健康/就绪端点仅回环（强制 `http` + `127.0.0.1`/`::1`；`src/application/commands.ts:290,313-314`）。不占用固定端口。
 - **密钥处理**：`${XDG_STATE_HOME:-~/.local/state}/rdc/auth.json` 纯文本（0600/0700）。仅作为 `CONTROL_PLANE_API_KEY` 环境变量传给 `doctor`/`run`；绝不写入单元或配置（`docs/design.md:121-126`；`src/platform/service.ts:55`）。
 - **日志脱敏**：活动记录使用私有权限、有界 JSONL 文件；参数与结果不会保存。Guard stderr 行：`rdc-mcp: tool=<name> ok|failed elapsed=<n>ms`，名称经语法检查（`src/tunnel/guard.ts:17-19,86`；`docs/design.md:175-177`）。Journal 留在本地 systemd 保留策略下；无远程日志保留（`docs/design.md:168-169`）。
-- **工具参数 guard**：缓解 RDC 服务路径上暴露的 Zod 3 无界数组路径。上游 Desktop Commander 0.3.5/0.3.6 仍受影响——需同时说明两端（`security/audit-policy.json:187`；`docs/design.md:221-231`）。建议登记于 2027-03-31 过期（`security/audit-policy.json:4`）。
+- **工具参数 guard**：缓解 RDC 服务路径上暴露的 Zod 3 无界数组路径。上游 Desktop Commander 0.3.7/0.3.6 仍受影响——需同时说明两端（`security/audit-policy.json:187`；`docs/design.md:221-231`）。建议登记于 2027-03-31 过期（`security/audit-policy.json:4`）。
 - **Gitleaks**：关卡中扫描全树（`justfile:43-44`）。
 - **漏洞上报**：按 `.github/SECURITY.md` 私下上报。绝不公开密钥、Tunnel ID、配置内容、未脱敏路径（`.github/SUPPORT.md:12-14`）。
 
@@ -599,7 +600,7 @@ uv run --locked just test
 
 **上游组件**：
 
-- `@wonderwhy-er/desktop-commander` 0.3.5（`package.json:60`）
+- `@wonderwhy-er/desktop-commander` 0.3.7（`package.json:60`）
 - 官方 OpenAI `tunnel-client`（`src/tunnel/installer.ts:16`）
 - OpenAPI 契约 `docs/openapi.json` 来自 `APP_SCHEMA`（`scripts/api.ts`）
 

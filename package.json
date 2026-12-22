@@ -1,6 +1,6 @@
 {
   "name": "rdc",
-  "version": "0.0.108",
+  "version": "0.0.109",
   "description": "Self-hosted Desktop Commander over OpenAI Secure MCP Tunnel",
   "homepage": "https://github.com/hughzadora/rdc#readme",
   "bugs": {
@@ -41,14 +41,14 @@
     "ci": "uv run --locked just ci",
     "check": "uv run --locked just check",
     "check:package": "bun scripts/verify-package.ts",
-    "check:architecture": "bun --bun run depcruise src tests scripts *.ts --config .dependency-cruiser.cjs --output-type err",
-    "check:unused": "bun --bun run knip",
+    "check:architecture": "node node_modules/.bin/depcruise src tests scripts *.ts --config .dependency-cruiser.cjs --output-type err",
+    "check:unused": "node node_modules/.bin/knip",
     "check:quality": "bun scripts/quality.ts",
     "check:deps": "uv run --locked just consumer",
     "hooks:install": "bun --bun run lefthook install",
     "hooks:uninstall": "bun --bun run lefthook uninstall",
     "test:version": "bun scripts/build-version-fixture.ts 0.0.2 .test-version-fixture && uv run --locked python tests/version_pty.py . .test-version-fixture",
-    "check:static": "bunx --bun --no-install turbo run typecheck lint check:architecture",
+    "check:static": "bunx --no-install turbo run typecheck lint check:architecture",
     "check:api": "bun scripts/api.ts check",
     "check:standard": "bun scripts/check-standard.ts",
     "sync:api": "bun scripts/api.ts sync",
@@ -56,7 +56,7 @@
   },
   "dependencies": {
     "@clack/prompts": "1.9.0",
-    "@wonderwhy-er/desktop-commander": "0.3.5",
+    "@wonderwhy-er/desktop-commander": "0.3.7",
     "commander": "15.1.0",
     "picocolors": "1.1.1",
     "zod": "4.6.7"
@@ -68,12 +68,12 @@
     "dependency-cruiser": "18.9.1",
     "knip": "6.55.0",
     "lefthook": "2.3.2",
-    "oxfmt": "0.82.0",
-    "oxlint": "1.97.0",
+    "oxfmt": "0.83.0",
+    "oxlint": "1.98.0",
     "tsdown": "0.23.10",
     "tsrs": "7.1.0-rc.3",
-    "turbo": "2.11.14",
-    "typescript": "5.9.3",
+    "turbo": "2.11.17",
+    "typescript": "7.1.2",
     "zod-openapi": "6.0.3"
   },
   "engines": {

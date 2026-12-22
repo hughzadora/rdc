@@ -33,7 +33,7 @@ import { readActivity } from "../storage/activity.js";
 import type { ActivityEvent } from "../contracts/events.js";
 import { ui } from "../core/ui/index.js";
 import { formatDuration } from "../core/ui/format.js";
-import { paint, symbols } from "../core/ui/theme.js";
+import { paint, paintLog, symbols } from "../core/ui/theme.js";
 import { toolTitle } from "../core/ui/tool-summary.js";
 import { version } from "../../app-metadata.js";
 
@@ -1378,7 +1378,19 @@ const commands: CommandDefinition[] = [
                 level: row.level,
                 message,
               }) + "\n"
-            : row.timestamp + "  " + row.level + "  " + message + "\n";
+            : paintLog(row.timestamp, "muted") +
+                "  " +
+                paintLog(
+                  row.level,
+                  row.level === "WARN"
+                    ? "warning"
+                    : ["ERROR", "CRIT", "ALERT", "EMERG"].includes(row.level)
+                      ? "failure"
+                      : "accent",
+                ) +
+                "  " +
+                message +
+                "\n";
         });
         if (failure) throw failure;
         return code;

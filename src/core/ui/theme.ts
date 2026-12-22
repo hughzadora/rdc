@@ -50,3 +50,9 @@ export function toneForSymbol(glyph: string): Tone {
 export function guide(): string {
   return paint(symbols.bar, "muted");
 }
+
+export function paintLog(text: string, tone: Tone): string {
+  return process.stdout.isTTY && process.env.TERM !== "dumb" && process.env.NO_COLOR === undefined
+    ? paint(text, tone)
+    : text;
+}
