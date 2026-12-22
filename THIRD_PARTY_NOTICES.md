@@ -7,7 +7,7 @@ respective licenses apply in both distributions.
 | Package                           | Version | License | Source                                                |
 | --------------------------------- | ------- | ------- | ----------------------------------------------------- |
 | `@clack/prompts`                  | 1.8.1   | MIT     | <https://github.com/bombshell-dev/clack>              |
-| `@wonderwhy-er/desktop-commander` | 0.3.5   | MIT     | <https://github.com/wonderwhy-er/DesktopCommanderMCP> |
+| `@wonderwhy-er/desktop-commander` | 0.3.7   | MIT     | <https://github.com/wonderwhy-er/DesktopCommanderMCP> |
 | `commander`                       | 15.1.0  | MIT     | <https://github.com/tj/commander.js>                  |
 | `picocolors`                      | 1.1.1   | ISC     | <https://github.com/alexeyraspopov/picocolors>        |
 | `zod`                             | 4.6.7   | MIT     | <https://github.com/colinhacks/zod>                   |

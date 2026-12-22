@@ -1,6 +1,20 @@
+import { paintLog, type Tone } from "../core/ui/theme.js";
 import { watch, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { ActivityEvent } from "../contracts/events.js";
+
+const tones: Record<ActivityEvent["outcome"], Tone> = {
+  received: "accent",
+  running: "accent",
+  local_succeeded: "success",
+  accepted: "success",
+  local_failed: "failure",
+  rejected: "failure",
+  delivery_rejected: "failure",
+  cancelled: "warning",
+  interrupted_unknown: "warning",
+  delivery_unknown: "warning",
+};
 
 const safe = (text: string) => text.replace(/[\p{Cc}\p{Cf}]/gu, "?");
 export function formatActivity(event: ActivityEvent, details = false): string {
@@ -22,11 +36,11 @@ export function formatActivity(event: ActivityEvent, details = false): string {
   const elapsed = event.elapsedMs === undefined ? "" : "  " + event.elapsedMs + "ms";
   const trace = details ? "  " + safe(event.generation) + ":" + event.seq : "";
   return (
-    local +
+    paintLog(local, "muted") +
     "  " +
-    label.padEnd(9) +
+    paintLog(label.padEnd(9), tones[event.outcome]) +
     "  " +
-    (event.tool ?? event.source) +
+    paintLog(event.tool ?? event.source, "accent") +
     target +
     elapsed +
     (event.errorCode ? "  " + event.errorCode : "") +

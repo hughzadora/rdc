@@ -27,7 +27,7 @@ def capture(home, args, color):
     }
     if color:
         env["FORCE_COLOR"] = "1"
-    else:
+    elif color is False:
         env["NO_COLOR"] = "1"
     master, slave = pty.openpty()
     try:
@@ -62,6 +62,12 @@ def capture(home, args, color):
         raise AssertionError("journal credential was visible")
     if color and "--json" not in args and args != ["--help"] and "\x1b[" not in text:
         raise AssertionError(f"missing terminal styling for {args}")
+    if args[0] == "logs":
+        if color is None and "--json" not in args and "--no-color" not in args:
+            for code in (36, 32, 31, 33):
+                assert f"\x1b[{code}m" in text, repr(text)
+        else:
+            assert "\x1b[" not in text
     return re.sub(r"\x1b\[[0-9;]*m", "", text)
 
 
@@ -113,4 +119,54 @@ with tempfile.TemporaryDirectory(prefix="rdc-terminal-") as home:
                 print(text)
             if not all(item in text for item in expected):
                 raise AssertionError(f"missing content in {args}: {text!r}")
+    directory = Path(home) / ".local/state/rdc/activity"
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    fixture = directory / "activity-2026-12-22.jsonl"
+    with fixture.open("w") as stream:
+        for seq, (phase, outcome) in enumerate(
+            [
+                ("received", "received"),
+                ("completed", "local_succeeded"),
+                ("completed", "local_failed"),
+                ("delivery", "delivery_unknown"),
+            ],
+            1,
+        ):
+            print(
+                json.dumps(
+                    {
+                        "schemaVersion": 1,
+                        "timestamp": "2026-12-22T01:00:00.000Z",
+                        "source": "mcp",
+                        "generation": "fixture",
+                        "seq": seq,
+                        "phase": phase,
+                        "outcome": outcome,
+                        "tool": "write_file",
+                        "target": "~/target",
+                        "deliveryEvidence": "none",
+                    }
+                ),
+                file=stream,
+            )
+    fixture.chmod(0o600)
+    args = ["logs", "-n", "4"]
+    plain = capture(home, args, False)
+    assert "write_file" in plain
+    assert capture(home, args, None) == plain
+    assert capture(home, [*args, "--no-color"], None) == plain
+    assert len(capture(home, [*args, "--json"], True).splitlines()) == 4
+    assert (
+        subprocess.check_output(
+            [*cli, *args],
+            env={
+                "HOME": home,
+                "PATH": os.environ["PATH"],
+                "TZ": "UTC",
+                "FORCE_COLOR": "1",
+            },
+            text=True,
+        )
+        == plain
+    )
 print("Terminal help, local status, journal redaction, color modes and JSON passed")
