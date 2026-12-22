@@ -44,7 +44,11 @@ function run(
   args: string[],
   env = process.env,
 ): { code: number; stdout: string; stderr: string } {
-  const result = Bun.spawnSync([command, ...args], { env });
+  const result = Bun.spawnSync([command, ...args], {
+    env,
+    timeout: command === "systemctl" ? (args[1] === "show" ? 2000 : 15000) : 60000,
+    killSignal: "SIGKILL",
+  });
   return {
     code: result.exitCode,
     stdout: result.stdout.toString(),

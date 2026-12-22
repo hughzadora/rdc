@@ -461,7 +461,7 @@ rdc --verbose <command>
 启动时的 `tools/list` 探测在 stdio 通道上被跳过。私有活动存储中的 `observedToolCalls` 是本地证据——即使 `discoveredTools` 为空，也可能显示成功调用（`src/application/commands.ts`；`src/storage/activity.ts`）。
 
 **真实的工具调用历史在哪？**
-在授权的 Plugin 客户端中使用 Desktop Commander 原生的 `get_recent_tool_calls` 工具。RDC 仅在 `${XDG_STATE_HOME:-~/.local/state}/rdc/activity` 下的私有活动记录中保留安全元数据。工具参数、响应、文件路径按设计省略（`docs/design.md:171-178`）。
+RDC 的私有活动文件保留工具名、脱敏请求路径、本地结果和耗时。文件名仍可能包含敏感信息。命令正文和文件内容不入库。用 `rdc logs -f` 查看实时调用。
 
 **CLI 版本与服务版本不同——正常吗？**
 正常。安装新二进制后，CLI 版本是新的；服务版本保持旧的，直到 `rdc upgrade` 切换。`rdc status` 显示两者（`docs/design.md:102-108`）。

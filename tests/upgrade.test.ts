@@ -261,3 +261,23 @@ describe("distributable upgrade lifecycle", () => {
     },
   );
 });
+
+test(
+  "a hung manager inspection fails closed without replacing the unit",
+  { timeout: 8000 },
+  async () => {
+    const home = mkdtempSync(join(tmpdir(), "rdc-hung-"));
+    try {
+      const env = setupFixture(home, "http://127.0.0.1:1", true);
+      const unit = join(home, ".config/systemd/user/remote-commander.service");
+      const before = readFileSync(unit);
+      writeFileSync(join(home, "tools/systemctl"), "#!/bin/sh\nexec sleep 60\n");
+      const result = await runCli(["upgrade"], env);
+      expect(result.code).toBe(1);
+      expect(result.output).toContain("manager");
+      expect(readFileSync(unit)).toEqual(before);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  },
+);

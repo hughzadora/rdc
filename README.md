@@ -461,7 +461,7 @@ No. `rdc uninstall --yes` stops the service, disables autostart, and removes the
 The startup `tools/list` probe is skipped on a stdio channel. `observedToolCalls` from the private activity store is the local evidence — it can show successful calls even while `discoveredTools` stays empty (`src/application/commands.ts`; `src/storage/activity.ts`).
 
 **Where is the real tool-call history?**
-Use Desktop Commander's native `get_recent_tool_calls` tool in the authorized Plugin client. RDC keeps only tool names, outcomes, and durations in private activity JSONL under `${XDG_STATE_HOME:-~/.local/state}/rdc/activity`. Tool parameters, responses, and file paths are omitted by design (`docs/design.md:171-178`).
+RDC stores tool names, masked requested paths, local outcomes and durations in private activity files. Treat filenames as potentially sensitive. Shell commands and file bodies are excluded. Use `rdc logs -f` to follow live calls.
 
 **CLI version vs service version differ — is that expected?**
 Yes. After installing a new binary, the CLI version is the new one; the service version remains the old one until `rdc upgrade` cuts over. `rdc status` shows both (`docs/design.md:102-108`).

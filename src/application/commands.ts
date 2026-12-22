@@ -149,7 +149,8 @@ const servicePath = join(configHome, "systemd", "user", "remote-commander.servic
 const platformService = createSystemdService({
   servicePath,
   executable: entrypoint(),
-  run: execute,
+  run: (command, args, env, forward, timeout) =>
+    execute(command, args, env, forward, timeout ?? 15000),
 });
 
 type RunResult = { code: number; stdout: string };

@@ -32,6 +32,7 @@ export function healthUrlPath(create = false): string {
     return fallback;
   const dir = join(root, "rdc");
   const path = join(dir, "health-url");
+  let prepared = false;
   try {
     const parent = lstatSync(root);
     if (!parent.isDirectory() || parent.uid !== process.getuid?.() || parent.mode & 0o077)
@@ -40,13 +41,14 @@ export function healthUrlPath(create = false): string {
     const st = lstatSync(dir);
     if (!st.isDirectory() || st.uid !== parent.uid || st.mode & 0o077)
       throw new Error("Insecure RDC runtime directory.");
+    prepared = true;
     const file = lstatSync(path);
     if (!file.isFile() || file.nlink !== 1 || file.uid !== parent.uid)
       throw new Error("Unexpected RDC runtime health file.");
     return path;
   } catch (error) {
     if (error instanceof Error && "code" in error && error.code === "ENOENT")
-      return create ? path : fallback;
+      return create && prepared ? path : fallback;
     throw error;
   }
 }

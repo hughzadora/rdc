@@ -268,3 +268,23 @@ test("records bounded move and multi-read targets without payload or terminal co
   expect(JSON.stringify(events)).not.toContain("auth.json");
   recorder.close();
 });
+
+test("unrelated argument names never enter activity targets", () => {
+  const { recorder, events } = harness();
+  for (const name of ["get_config", "unknown", "read_file", "start_process"]) {
+    recorder.receive({
+      id: name,
+      method: "tools/call",
+      params: {
+        name,
+        arguments: {
+          source: "PRIVATE_SENTINEL",
+          paths: ["PRIVATE_SENTINEL"],
+          command: "PRIVATE_SENTINEL",
+        },
+      },
+    });
+  }
+  expect(JSON.stringify(events)).not.toContain("PRIVATE_SENTINEL");
+  recorder.close();
+});

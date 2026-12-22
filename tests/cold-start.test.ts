@@ -83,7 +83,7 @@ test("only the matching Tunnel child can select a legacy health path after migra
 test("XDG runtime is private, separate from state and rejects a redirected health pointer", () => {
   const home = mkdtempSync(join(tmpdir(), "rdc-xdg-"));
   try {
-    const probe = () =>
+    const probe = (runtime = home) =>
       Bun.spawnSync(
         [
           process.execPath,
@@ -95,12 +95,16 @@ test("XDG runtime is private, separate from state and rejects a redirected healt
             ...process.env,
             HOME: home,
             XDG_CONFIG_HOME: "relative",
-            XDG_RUNTIME_DIR: home,
+            XDG_RUNTIME_DIR: runtime,
+            XDG_STATE_HOME: join(home, "state"),
             RDC_HOME: "",
             RDC_SETUP_STAGED: "0",
           },
         },
       );
+    expect(probe(join(home, "missing")).stdout.toString().trim()).toBe(
+      join(home, "state/rdc/health-url") + " " + join(home, ".config"),
+    );
     expect(probe().stdout.toString().trim()).toBe(
       join(home, "rdc/health-url") + " " + join(home, ".config"),
     );
