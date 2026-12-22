@@ -55,7 +55,7 @@ export async function runCli(args: string[], options: RunOptions = {}): Promise<
               throw new InvalidArgumentError("must be an integer from 0 to 10000");
             return lines;
           })
-          .option("-f, --follow", "Follow the systemd journal")
+          .option("-f, --follow", "Stream tool activity and service events")
           .option("--since <time>", "Filter events since an ISO timestamp", (value) => {
             if (!Number.isFinite(Date.parse(value)))
               throw new InvalidArgumentError("must be a valid date or ISO timestamp");
@@ -74,7 +74,7 @@ export async function runCli(args: string[], options: RunOptions = {}): Promise<
           .option("--tool <name>", "Filter by MCP tool name")
           .option("--call-id <id>", "Filter by local activity call ID")
           .option("--json", "Write NDJSON")
-          .option("--details", "Include safe target summaries");
+          .option("--details", "Include full call IDs and generation sequence");
         break;
       case "auth login":
       case "auth logout":

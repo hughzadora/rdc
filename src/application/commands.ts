@@ -1,7 +1,11 @@
+import { formatActivity, followActivity } from "./activity-stream.js";
+import { configRoot } from "./installation.js";
+import { activeHealthPath } from "./active-health.js";
+import { pollConfirmed } from "./poll.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { supervise } from "../platform/process.js";
 import { existsSync, lstatSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+
 import { join } from "node:path";
 import { mcpServerCommand } from "../tunnel/command.js";
 import { createSystemdService } from "../platform/service.js";
@@ -140,12 +144,13 @@ function stagedSetup(): boolean {
   return process.env.RDC_SETUP_STAGED === "1";
 }
 
-const configHome = process.env.XDG_CONFIG_HOME ?? join(homedir(), ".config");
+const configHome = configRoot();
 const servicePath = join(configHome, "systemd", "user", "remote-commander.service");
 const platformService = createSystemdService({
   servicePath,
   executable: entrypoint(),
-  run: execute,
+  run: (command, args, env, forward, timeout) =>
+    execute(command, args, env, forward, timeout ?? 15000),
 });
 
 type RunResult = { code: number; stdout: string };
@@ -310,7 +315,7 @@ async function login(options: CommandOptions = {}): Promise<number> {
 
 async function healthComponent(name: "control-plane" | "mcp") {
   try {
-    const base = (await Bun.file(healthUrlPath()).text()).trim();
+    const base = (await Bun.file(activeHealthPath()).text()).trim();
     const url = new URL(base);
     if (url.protocol !== "http:" || !["127.0.0.1", "[::1]", "::1"].includes(url.hostname))
       return null;
@@ -330,9 +335,11 @@ async function healthComponent(name: "control-plane" | "mcp") {
  * A missing, rotated, or unreachable health listener means the service is not
  * ready at this instant; the caller retries until its deadline.
  */
-async function probeReady(previousUrl?: string): Promise<boolean> {
+async function probeReady(previousUrl?: string): Promise<boolean | "polling"> {
   try {
-    const currentUrl = (await Bun.file(healthUrlPath()).text()).trim();
+    const path = activeHealthPath();
+    const started = lstatSync(path).mtimeMs;
+    const currentUrl = (await Bun.file(path).text()).trim();
     if (previousUrl !== undefined && currentUrl === previousUrl.trim()) return false;
     const url = new URL(currentUrl);
     if (url.protocol !== "http:" || !["127.0.0.1", "[::1]", "::1"].includes(url.hostname))
@@ -341,7 +348,8 @@ async function probeReady(previousUrl?: string): Promise<boolean> {
       redirect: "error",
       signal: AbortSignal.timeout(500),
     });
-    return response.ok;
+    if (!response.ok) return false;
+    return (await pollConfirmed(url, started)) || "polling";
   } catch {
     return false;
   }
@@ -349,10 +357,15 @@ async function probeReady(previousUrl?: string): Promise<boolean> {
 
 async function waitReady(timeout: number, previousUrl?: string): Promise<boolean> {
   const deadline = Date.now() + timeout;
+  const localDeadline = Date.now() + 10000;
+  let listening = false;
   while (Date.now() < deadline) {
     if (currentSignal()?.aborted) return false;
-    if (await probeReady(previousUrl)) return true;
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    const ready = await probeReady(previousUrl);
+    if (ready === true) return true;
+    if (ready === "polling") listening = true;
+    if (!listening && Date.now() >= localDeadline) return false;
+    await Bun.sleep(listening ? 350 : 100);
   }
   return false;
 }
@@ -610,7 +623,7 @@ async function localHealthReport(): Promise<Record<string, HealthProbe>> {
   const paths = Object.values(APP_SCHEMA.paths);
   let base: URL;
   try {
-    base = new URL((await Bun.file(healthUrlPath()).text()).trim());
+    base = new URL((await Bun.file(activeHealthPath()).text()).trim());
     if (base.protocol !== "http:" || !["127.0.0.1", "[::1]", "::1"].includes(base.hostname))
       throw new Error("invalid loopback health URL");
   } catch {
@@ -866,7 +879,8 @@ async function setup(options: CommandOptions = {}): Promise<number> {
       if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
     }
     previousReceipt = existsSync(statePath()) ? readFileSync(statePath()) : null;
-    previousHealthUrl = existsSync(healthUrlPath()) ? readFileSync(healthUrlPath()) : null;
+    const previousPath = activeHealthPath();
+    previousHealthUrl = existsSync(previousPath) ? readFileSync(previousPath) : null;
     previousAutostart = prior ? await autostartState() : "disabled";
     if (previousAutostart === "unknown")
       throw new Error(
@@ -901,7 +915,7 @@ async function setup(options: CommandOptions = {}): Promise<number> {
       if ((await platformService.setAutostart(autostart, 15_000)) !== 0)
         throw new Error("Could not apply RDC autostart state.");
       const progress = ui().mode === "pretty" ? ui().spinner("等待本地 Tunnel 就绪") : undefined;
-      if (!(await waitReady(10_000, previousHealthUrl?.toString("utf8")))) {
+      if (!(await waitReady(50_000, previousHealthUrl?.toString("utf8")))) {
         progress?.fail("本地 Tunnel 尚未就绪");
         throwIfAborted();
         throw new Error("RDC service did not become locally ready.");
@@ -1061,7 +1075,17 @@ async function serviceAction(action: "start" | "stop" | "restart"): Promise<numb
     )
       throw new Error("Tunnel profile is not ready.");
   }
+  const prior =
+    action === "restart"
+      ? await Bun.file(activeHealthPath())
+          .text()
+          .catch(() => undefined)
+      : undefined;
   const code = await platformService.action(action);
+  if (code === 0 && action !== "stop" && !(await waitReady(50_000, prior)))
+    throw new Error(
+      "Service started but control-plane readiness was not confirmed. Check rdc status.",
+    );
   if (code === 0) {
     // Starting or stopping a service changes its state, not the version it
     // runs. The receipt records what setup registered, not the CLI in use.
@@ -1279,15 +1303,14 @@ const commands: CommandDefinition[] = [
   },
   {
     name: "logs",
-    description: "Show local activity and follow the systemd journal",
+    description: "Stream activity in local time or print a bounded snapshot",
     run: async (options = {}) => {
       requireTarget();
       const requested = options.lines ?? 50;
-      if (options.follow)
-        return platformService.log(requested, true, currentSignal(), outputContext.getStore());
-      const events = readActivity(dataRoot(), requested);
-      if (events === null) throw new Error("Activity history is unavailable or unreadable.");
-      const filtered = events.filter((event) => {
+      const follow =
+        options.follow ??
+        (Boolean(process.stdout.isTTY) && !options.json && options.lines === undefined);
+      const matches = (event: ActivityEvent) => {
         if (options.source && event.source !== options.source) return false;
         if (options.tool && event.tool !== options.tool) return false;
         if (options.callId && event.callId !== options.callId) return false;
@@ -1305,18 +1328,63 @@ const commands: CommandDefinition[] = [
           return false;
         if (options.since && Date.parse(event.timestamp) < Date.parse(options.since)) return false;
         return true;
-      });
-      if (options.json) {
-        for (const event of filtered) writeOutput(`${JSON.stringify(event)}\n`);
-      } else {
-        for (const event of filtered) {
-          const detail = options.details && event.target ? ` ${event.target}` : "";
+      };
+      const show = (event: ActivityEvent) => {
+        if (matches(event))
           writeOutput(
-            `${event.timestamp} ${event.outcome} ${event.tool ?? event.source}${detail} [${event.callId ?? "unmatched"}]\n`,
+            options.json ? JSON.stringify(event) + "\n" : formatActivity(event, options.details),
           );
-        }
+      };
+      const history = () => {
+        const events = readActivity(dataRoot(), 10000);
+        if (events === null) throw new Error("Activity history is unavailable or unreadable.");
+        return events;
+      };
+      const events = history();
+      if (requested) for (const event of events.filter(matches).slice(-requested)) show(event);
+      if (!follow) return 0;
+      const controller = new AbortController();
+      const parent = currentSignal();
+      const signal = parent ? AbortSignal.any([parent, controller.signal]) : controller.signal;
+      let failure: unknown;
+      const stop = followActivity(dataRoot(), events, history, show, (error) => {
+        failure = error;
+        controller.abort();
+      });
+      try {
+        const code = await platformService.log(0, true, signal, outputContext.getStore(), (row) => {
+          if (
+            options.tool ||
+            options.callId ||
+            options.since ||
+            options.level ||
+            options.source === "mcp" ||
+            options.source === "rdc"
+          )
+            return "";
+          const source = row.tunnel ? "tunnel" : "systemd";
+          if (options.source && options.source !== source) return "";
+          if (
+            !options.source &&
+            !row.message.startsWith("RDC service ") &&
+            !["ERROR", "WARN", "CRIT", "ALERT", "EMERG"].includes(row.level)
+          )
+            return "";
+          const message = row.tunnel ? String(row.tunnel.msg ?? "Tunnel event") : row.message;
+          return options.json
+            ? JSON.stringify({
+                timestamp: new Date(row.timestamp.replace(" ", "T")).toISOString(),
+                source,
+                level: row.level,
+                message,
+              }) + "\n"
+            : row.timestamp + "  " + row.level + "  " + message + "\n";
+        });
+        if (failure) throw failure;
+        return code;
+      } finally {
+        stop();
       }
-      return 0;
     },
   },
   { name: "uninstall", description: "Remove RDC-owned service and data", run: uninstall },

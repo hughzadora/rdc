@@ -20,6 +20,7 @@ import sys
 import tempfile
 import threading
 import time
+from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 cwd = sys.argv[1]
@@ -30,6 +31,14 @@ if bun is None:
 
 class ReadyHandler(BaseHTTPRequestHandler):
     def do_GET(self):
+        if self.path == "/health/control-plane":
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(
+                b'{"state":"polling","status":"ok","details":{"last_success":"%s","configured_wait_seconds":0.01,"consecutive_failures":0}}'
+                % datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ").encode()
+            )
+            return
         self.send_response(200 if self.path == "/readyz" else 404)
         self.end_headers()
         if self.path == "/readyz":
@@ -48,14 +57,14 @@ def write_client(path):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as script:
         script.write(
-            '#!/bin/sh\n'
+            "#!/bin/sh\n"
             'printf "%s\\n" "$*" >> "$RDC_TEST_CLIENT_CALLS"\n'
             'case "$1" in\n'
             '  --version) printf "tunnel-client v9.9.9\\n"; exit 0 ;;\n'
             '  profiles) printf \'[{"name":"existing"}]\\n\'; exit 0 ;;\n'
-            '  doctor) exit 0 ;;\n'
-            '  *) exit 9 ;;\n'
-            'esac\n'
+            "  doctor) exit 0 ;;\n"
+            "  *) exit 9 ;;\n"
+            "esac\n"
         )
     os.chmod(path, 0o700)
 
@@ -71,7 +80,9 @@ def scenario(label, managed):
         client_log = os.path.join(home, "tunnel-client.calls")
         if managed:
             write_client(managed_client)
-            with open(os.path.join(managed_root, "current-version"), "w", encoding="utf-8") as pointer:
+            with open(
+                os.path.join(managed_root, "current-version"), "w", encoding="utf-8"
+            ) as pointer:
                 pointer.write("9.9.9\n")
             os.chmod(os.path.join(managed_root, "current-version"), 0o600)
             expected_client = managed_client
@@ -85,23 +96,25 @@ def scenario(label, managed):
         systemctl = os.path.join(tools, "systemctl")
         with open(systemctl, "w", encoding="utf-8") as script:
             script.write(
-                '#!/bin/sh\n'
+                "#!/bin/sh\n"
                 'printf "%s\\n" "$*" >> "$RDC_TEST_SYSTEMCTL_CALLS"\n'
                 'case "$2" in\n'
                 '  is-active) printf "inactive\\n"; exit 3 ;;\n'
                 '  is-enabled) printf "disabled\\n"; exit 1 ;;\n'
-                '  daemon-reload) exit 0 ;;\n'
+                "  daemon-reload) exit 0 ;;\n"
                 '  start) printf "%s\\n" "$RDC_TEST_HEALTH_URL" > "$HOME/.local/state/rdc/health-url"; exit 0 ;;\n'
-                '  stop) exit 0 ;;\n'
-                '  *) exit 0 ;;\n'
-                'esac\n'
+                "  stop) exit 0 ;;\n"
+                "  *) exit 0 ;;\n"
+                "esac\n"
             )
         os.chmod(systemctl, 0o700)
 
         data_root = os.path.join(home, ".local/state/rdc")
         os.makedirs(data_root, mode=0o700)
         with open(os.path.join(data_root, "auth.json"), "w", encoding="utf-8") as auth:
-            json.dump({"version": 1, "controlPlaneApiKey": "synthetic-tunnel-key"}, auth)
+            json.dump(
+                {"version": 1, "controlPlaneApiKey": "synthetic-tunnel-key"}, auth
+            )
         os.chmod(os.path.join(data_root, "auth.json"), 0o600)
 
         search_path = f"{tools}:{os.path.dirname(bun)}:/usr/bin:/bin"
@@ -180,50 +193,76 @@ def scenario(label, managed):
         if code != 0:
             raise AssertionError(f"{label}: setup failed: {output[-2000:]!r}")
 
-        unit_path = os.path.join(home, ".config", "systemd", "user", "remote-commander.service")
+        unit_path = os.path.join(
+            home, ".config", "systemd", "user", "remote-commander.service"
+        )
         with open(unit_path, encoding="utf-8") as unit:
             unit_text = unit.read()
         expected = f'Environment=RDC_TUNNEL_CLIENT="{expected_client}"'
         if expected not in unit_text:
-            raise AssertionError(f"{label}: the unit does not record the client: {unit_text!r}")
+            raise AssertionError(
+                f"{label}: the unit does not record the client: {unit_text!r}"
+            )
         client_lines = [
-            line for line in unit_text.splitlines() if line.startswith("Environment=RDC_TUNNEL_CLIENT=")
+            line
+            for line in unit_text.splitlines()
+            if line.startswith("Environment=RDC_TUNNEL_CLIENT=")
         ]
         if len(client_lines) != 1:
-            raise AssertionError(f"{label}: the unit records an ambiguous client: {unit_text!r}")
+            raise AssertionError(
+                f"{label}: the unit records an ambiguous client: {unit_text!r}"
+            )
         recorded_path = client_lines[0].split('"')[1]
         if not os.path.isabs(recorded_path) or not os.path.isfile(recorded_path):
-            raise AssertionError(f"{label}: the unit records an unusable path: {recorded_path!r}")
+            raise AssertionError(
+                f"{label}: the unit records an unusable path: {recorded_path!r}"
+            )
 
-        with open(os.path.join(data_root, "installation.json"), encoding="utf-8") as receipt:
+        with open(
+            os.path.join(data_root, "installation.json"), encoding="utf-8"
+        ) as receipt:
             recorded = json.load(receipt)
         if recorded.get("tunnelClient", {}).get("path") != expected_client:
-            raise AssertionError(f"{label}: the receipt does not record the client: {recorded!r}")
+            raise AssertionError(
+                f"{label}: the receipt does not record the client: {recorded!r}"
+            )
         if recorded.get("tunnelClient", {}).get("source") != expected_source:
-            raise AssertionError(f"{label}: the receipt misreports the source: {recorded!r}")
+            raise AssertionError(
+                f"{label}: the receipt misreports the source: {recorded!r}"
+            )
 
         with open(client_log, encoding="utf-8") as log:
             setup_calls = log.read()
         if "profiles list --json" not in setup_calls or "doctor" not in setup_calls:
-            raise AssertionError(f"{label}: setup did not use the resolved client: {setup_calls!r}")
+            raise AssertionError(
+                f"{label}: setup did not use the resolved client: {setup_calls!r}"
+            )
 
         # A later shell or user-manager session has the same PATH and must
         # still reach the same client through the recorded receipt.
         code, output = run(["doctor"])
         if code != 0:
-            raise AssertionError(f"{label}: doctor failed after setup: {output[-2000:]!r}")
+            raise AssertionError(
+                f"{label}: doctor failed after setup: {output[-2000:]!r}"
+            )
         with open(client_log, encoding="utf-8") as log:
             doctor_calls = log.read()
         if "doctor" not in doctor_calls[len(setup_calls) :]:
-            raise AssertionError(f"{label}: doctor did not use the resolved client: {doctor_calls!r}")
+            raise AssertionError(
+                f"{label}: doctor did not use the resolved client: {doctor_calls!r}"
+            )
 
         code, output = run(["start"])
         if code != 0:
-            raise AssertionError(f"{label}: start failed after setup: {output[-2000:]!r}")
+            raise AssertionError(
+                f"{label}: start failed after setup: {output[-2000:]!r}"
+            )
         with open(client_log, encoding="utf-8") as log:
             start_calls = log.read()
         if "doctor" not in start_calls[len(doctor_calls) :]:
-            raise AssertionError(f"{label}: start did not use the resolved client: {start_calls!r}")
+            raise AssertionError(
+                f"{label}: start did not use the resolved client: {start_calls!r}"
+            )
 
         print(f"Tunnel client resolution passed: {label}")
 

@@ -35,13 +35,39 @@ function printableToolName(name: string): string {
   return /^[A-Za-z0-9_-]{1,64}$/.test(name) ? name : "unknown-tool";
 }
 
-function safeTarget(arguments_: unknown, home: string): string | undefined {
+function safeTarget(name: string, arguments_: unknown, home: string): string | undefined {
   if (arguments_ === null || typeof arguments_ !== "object" || Array.isArray(arguments_))
     return undefined;
   const fields = arguments_ as Record<string, unknown>;
   const targets: string[] = [];
-  for (const key of ["path", "file_path", "directory_path", "cwd", "root"]) {
-    const value = fields[key];
+  const paths: unknown[] = [];
+  switch (name) {
+    case "start_process":
+      paths.push(process.cwd());
+      break;
+    case "move_file":
+      paths.push(fields.source, fields.destination);
+      break;
+    case "read_multiple_files":
+      if (Array.isArray(fields.paths)) paths.push(...fields.paths.slice(0, 4));
+      break;
+    case "edit_block":
+      paths.push(fields.file_path);
+      break;
+    case "read_file":
+    case "write_file":
+    case "write_pdf":
+    case "get_file_info":
+    case "create_directory":
+    case "list_directory":
+    case "start_search":
+      paths.push(fields.path);
+      break;
+    default:
+      return undefined;
+  }
+  for (const value of paths) {
+    if (targets.length >= 4) break;
     if (typeof value !== "string" || value.length === 0) continue;
     const segments = value.split(/[\\/]/).filter(Boolean);
     if (
@@ -57,7 +83,15 @@ function safeTarget(arguments_: unknown, home: string): string | undefined {
       targets.push("[sensitive path]");
       continue;
     }
-    let safe = value.replaceAll(/[\r\n\t\0]/g, "?").slice(0, 512);
+    if (
+      /^[a-z][a-z0-9+.-]*:|[?#]|(?:^|[/\\])(?:auth|credentials?|secrets?|tokens?)(?:[.][^/\\]+)?(?:[/\\]|$)/i.test(
+        value,
+      )
+    ) {
+      targets.push("[redacted]");
+      continue;
+    }
+    let safe = value.replaceAll(/[\p{Cc}\p{Cf}]/gu, "?").slice(0, 512);
     if (home !== "" && home !== "/") {
       if (safe === home) safe = "~";
       else if (safe.startsWith(`${home}/`)) safe = `~/${safe.slice(home.length + 1)}`;
@@ -69,7 +103,7 @@ function safeTarget(arguments_: unknown, home: string): string | undefined {
     if (!targets.includes(safe)) targets.push(safe);
     if (targets.length === 4) break;
   }
-  return targets.length ? targets.join(", ") : undefined;
+  return targets.length ? targets.join(", ").slice(0, 512) : undefined;
 }
 
 export function createToolCallRecorder(options: RecorderOptions = {}) {
@@ -136,7 +170,8 @@ export function createToolCallRecorder(options: RecorderOptions = {}) {
         return;
       const name = printableToolName(message.params.name);
       const callId = randomUUID();
-      const target = safeTarget(message.params.arguments, home);
+      const summary = safeTarget(name, message.params.arguments, home);
+      const target = name === "start_process" && summary ? "cwd " + summary.slice(0, 508) : summary;
       const call = { name, callId, jsonRpcId: message.id, ...(target ? { target } : {}) };
       record({
         schemaVersion: 1,

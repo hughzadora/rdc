@@ -112,9 +112,15 @@ log "== Card 2: first setup from flags and the environment =="
 # A loopback health endpoint stands in for the Tunnel health server; only
 # local readiness is asserted, never an external Plugin call.
 uv run --locked python -I - <<'PY' &
+from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, HTTPServer
 class H(BaseHTTPRequestHandler):
     def do_GET(self):
+        if self.path == "/health/control-plane":
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b'{"state":"polling","status":"ok","details":{"last_success":"%s","configured_wait_seconds":0.01,"consecutive_failures":0}}' % datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ").encode())
+            return
         self.send_response(200 if self.path.endswith('/readyz') else 404)
         self.end_headers()
     def log_message(self, *_args):

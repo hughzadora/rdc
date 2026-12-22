@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 cwd = sys.argv[1]
@@ -28,6 +29,14 @@ if not v2_root or not os.path.isfile(os.path.join(v2_root, "dist", "rdc")):
 
 class ReadyHandler(BaseHTTPRequestHandler):
     def do_GET(self):
+        if self.path == "/health/control-plane":
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(
+                b'{"state":"polling","status":"ok","details":{"last_success":"%s","configured_wait_seconds":0.01,"consecutive_failures":0}}'
+                % datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ").encode()
+            )
+            return
         self.send_response(200 if self.path == "/readyz" else 404)
         self.end_headers()
 
@@ -45,9 +54,9 @@ def write_client(path):
     with open(os.path.join(path, "tunnel-client"), "w", encoding="utf-8") as script:
         script.write(
             '#!/bin/sh\ncase "$1" in\n'
-            '  --version) exit 0 ;;\n'
+            "  --version) exit 0 ;;\n"
             '  profiles) printf \'[{"name":"existing"}]\\n\'; exit 0 ;;\n'
-            '  doctor) exit 0 ;;\n  *) exit 9 ;;\nesac\n'
+            "  doctor) exit 0 ;;\n  *) exit 9 ;;\nesac\n"
         )
     os.chmod(os.path.join(path, "tunnel-client"), 0o700)
 
@@ -58,7 +67,9 @@ def build_home(root, tools, version):
     with open(os.path.join(data, "auth.json"), "w", encoding="utf-8") as auth:
         json.dump({"version": 1, "controlPlaneApiKey": "synthetic-version-key"}, auth)
     os.chmod(os.path.join(data, "auth.json"), 0o600)
-    with open(os.path.join(data, "installation.json"), "w", encoding="utf-8") as receipt:
+    with open(
+        os.path.join(data, "installation.json"), "w", encoding="utf-8"
+    ) as receipt:
         json.dump(
             {
                 "product": "rdc",
@@ -90,16 +101,16 @@ def build_home(root, tools, version):
         script.write(
             '#!/bin/sh\nprintf "%s\\n" "$*" >> "$RDC_TEST_SYSTEMCTL_CALLS"\n'
             'case "$2" in\n'
-            '  show)\n'
+            "  show)\n"
             '    case "$*" in\n'
             '      *LoadState*) printf "loaded\\n" ;;\n'
             '      *Environment*) printf "%s\\n" "$RDC_TEST_UNIT_ENV" ;;\n'
-            '    esac\n'
-            '    exit 0 ;;\n'
+            "    esac\n"
+            "    exit 0 ;;\n"
             '  is-active) printf "active\\n"; exit 0 ;;\n'
             '  is-enabled) printf "enabled\\n"; exit 0 ;;\n'
-            '  *) exit 0 ;;\n'
-            'esac\n'
+            "  *) exit 0 ;;\n"
+            "esac\n"
         )
     os.chmod(systemctl, 0o700)
     with open(os.path.join(data, "health-url"), "w", encoding="utf-8") as health:
@@ -200,9 +211,13 @@ with tempfile.TemporaryDirectory(prefix="rdc-version-identity-") as home:
         end = text.rfind("}") + 1
         status = json.loads(text[start:end])
         if status.get("version") == status.get("serviceVersion"):
-            raise AssertionError(f"the selected and service versions were not distinguished: {status!r}")
+            raise AssertionError(
+                f"the selected and service versions were not distinguished: {status!r}"
+            )
         if status.get("serviceVersion") != "0.0.1":
-            raise AssertionError(f"the service version was not read from the unit: {status!r}")
+            raise AssertionError(
+                f"the service version was not read from the unit: {status!r}"
+            )
     finally:
         if process.poll() is None:
             process.kill()
@@ -227,7 +242,9 @@ with tempfile.TemporaryDirectory(prefix="rdc-version-identity-") as home:
         with open(os.path.join(data, "installation.json"), encoding="utf-8") as receipt:
             after = json.load(receipt)
         if after != original:
-            raise AssertionError(f"start silently changed the recorded version: {after!r}")
+            raise AssertionError(
+                f"start silently changed the recorded version: {after!r}"
+            )
     finally:
         if process.poll() is None:
             process.kill()

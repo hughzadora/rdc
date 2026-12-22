@@ -158,6 +158,10 @@ describe("MCP tool-argument guard", () => {
             arguments: { path: join(home, "project", ".env", "private-value") },
           });
           expect(unknownTool.result?.isError).toBe(true);
+          await mcp.request("tools/call", {
+            name: "read_file",
+            arguments: { path: join(home, "project", ".env", "private-value") },
+          });
 
           const edited = await mcp.request("tools/call", {
             name: "edit_block",
@@ -198,6 +202,11 @@ describe("MCP tool-argument guard", () => {
             ),
           ).toBe(true);
           expect(JSON.stringify(events)).toContain("~/sample.txt");
+          expect(
+            events
+              .filter((event) => event.tool === "rdc_test_unknown_tool")
+              .every((event) => event.target === undefined),
+          ).toBe(true);
           expect(JSON.stringify(events)).toContain("~/project/[redacted]");
           expect(JSON.stringify(events)).not.toContain(".env");
           expect(JSON.stringify(events)).toContain("~/project/");
