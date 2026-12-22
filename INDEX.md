@@ -22,3 +22,5 @@
 | [Manifest](package.json)                       | Version and commands          | Build a candidate           |
 | [CI](.github/workflows/ci.yml)                 | Hosted checks                 | Verify a pull request       |
 | [Rebuild evidence](docs/rebuild-evidence.json) | Standard contract             | Check outstanding gates     |
+
+- [0.0.108 cold starts and activity stream](docs/rdc-108.md)

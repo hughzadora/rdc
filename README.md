@@ -43,7 +43,7 @@ In one sentence: **a Linux x86-64 CLI that runs the official Desktop Commander M
 | Run Desktop Commander over stdio yourself; manage the Tunnel profile, key, and service manually | `rdc setup` registers one systemd user service, stores the key at 0600, and validates the Tunnel profile   |
 | No guard on tool-call size; an oversized array can accumulate Zod issues                        | MCP guard rejects calls over 10,000 array elements/object keys before upstream Zod validation              |
 | Service state and readiness are opaque; no distinction between CLI and service version          | `rdc status` separates CLI version from service version, and local readiness from external Plugin evidence |
-| Logs are raw journalctl; credentials and noise are not filtered                                 | `rdc logs` reads bounded local activity records; `--follow` follows the systemd journal                    |
+| Logs are raw journalctl; credentials and noise are not filtered                                 | `rdc logs` reads bounded local activity records; `--follow` streams activity and service events            |
 
 **Highlights**
 
@@ -88,8 +88,8 @@ flowchart TB
     Unit --> Serve[__serve]
     Serve --> TC[tunnel-client]
     TC --> CP[Tunnel control plane]
-    CLI[rdc CLI] --> State[${XDG_STATE_HOME:-~/.local/state}/rdc<br/>auth.json 0600<br/>installation.json<br/>health-url<br/>activity/*.jsonl]
-    State -->|health-url file| Health[loopback endpoints<br/>/readyz<br/>/health/control-plane<br/>/health/mcp]
+    CLI[rdc CLI] --> State[${XDG_STATE_HOME:-~/.local/state}/rdc<br/>auth.json 0600<br/>installation.json<br/>activity/*.jsonl]
+    Runtime -->|health-url file| Health[loopback endpoints<br/>/readyz<br/>/health/control-plane<br/>/health/mcp]
     Health -.-> Unit
     SM -.-> Journal[journalctl --user]
     Journal --> Log[rdc logs]
@@ -104,14 +104,14 @@ flowchart TB
 
 **Component inventory**
 
-| Component                                                            | Role                                                                              |
-| -------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `rdc` CLI (`src/cli/entry.ts`)                                       | Conventional shell commands                                                       |
-| `systemd` user service                                               | Runs `__serve`, restarts on failure, tracks version                               |
-| `tunnel-client` (resolution: configured → recorded → managed → PATH) | Official OpenAI client; downloaded + SHA256 verified when missing                 |
-| `__mcp` in binary / `dist/bin/mcp-guard.js` (Bun package)            | Bounds tool arguments to 10,000 elements before upstream Zod                      |
-| Desktop Commander 0.3.5 (`@wonderwhy-er/desktop-commander`)          | Upstream MCP server (stdio)                                                       |
-| State files                                                          | `auth.json` (0600), `installation.json`, `health-url`, bounded `activity/*.jsonl` |
+| Component                                                            | Role                                                                |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `rdc` CLI (`src/cli/entry.ts`)                                       | Conventional shell commands                                         |
+| `systemd` user service                                               | Runs `__serve`, restarts on failure, tracks version                 |
+| `tunnel-client` (resolution: configured → recorded → managed → PATH) | Official OpenAI client; downloaded + SHA256 verified when missing   |
+| `__mcp` in binary / `dist/bin/mcp-guard.js` (Bun package)            | Bounds tool arguments to 10,000 elements before upstream Zod        |
+| Desktop Commander 0.3.5 (`@wonderwhy-er/desktop-commander`)          | Upstream MCP server (stdio)                                         |
+| State files                                                          | `auth.json` (0600), `installation.json`, bounded `activity/*.jsonl` |
 
 ---
 
@@ -251,7 +251,7 @@ rdc --version
 | `XDG_CONFIG_HOME`                                         | Unit directory base               | `${XDG_CONFIG_HOME:-~/.config}/systemd/user/` (`src/application/commands.ts:120-121`)     |
 | `${XDG_STATE_HOME:-~/.local/state}/rdc/auth.json`         | Stored key (0600 under 0700 dir)  | Plaintext key; permissions enforced on write (`src/storage/auth.ts:57-62`)                |
 | `${XDG_STATE_HOME:-~/.local/state}/rdc/installation.json` | Service receipt                   | Version, executable, profile, autostart, Tunnel client                                    |
-| `${XDG_STATE_HOME:-~/.local/state}/rdc/health-url`        | Dynamic loopback URL              | Written by service; read by `status`/`upgrade`/`doctor`                                   |
+| `$XDG_RUNTIME_DIR/rdc/health-url`                         | Dynamic loopback URL              | Written by service; read by `status`/`upgrade`/`doctor`                                   |
 | `${XDG_STATE_HOME:-~/.local/state}/rdc/activity/`         | Bounded private activity JSONL    | Safe metadata only; no parameters or results                                              |
 
 **Setup flags table**
@@ -341,12 +341,12 @@ Measured numbers (from `docs/v0.0.100-acceptance.md` v0.0.100 on-host verificati
 
 The CLI now uses conventional commands. Migrate previous invocations as follows:
 
-| Previous invocation                | Current command                                          |
-| ---------------------------------- | -------------------------------------------------------- |
-| `rdc log`                          | `rdc logs`; add `--follow` to follow the systemd journal |
-| `rdc autostart enable` / `disable` | `rdc enable` / `rdc disable`                             |
-| `rdc autostart status`             | `rdc status`                                             |
-| Workspace and `demo`               | Removed; use the command tree shown by `rdc --help`      |
+| Previous invocation                | Current command                                                  |
+| ---------------------------------- | ---------------------------------------------------------------- |
+| `rdc log`                          | `rdc logs`; add `--follow` to stream activity and service events |
+| `rdc autostart enable` / `disable` | `rdc enable` / `rdc disable`                                     |
+| `rdc autostart status`             | `rdc status`                                                     |
+| Workspace and `demo`               | Removed; use the command tree shown by `rdc --help`              |
 
 ### Command table
 
@@ -360,7 +360,7 @@ The CLI now uses conventional commands. Migrate previous invocations as follows:
 | `rdc start`                       | —                                                                                                                                         | Start registered service                                                                                 |
 | `rdc stop`                        | —                                                                                                                                         | Stop registered service                                                                                  |
 | `rdc restart`                     | —                                                                                                                                         | Restart registered service                                                                               |
-| `rdc logs`                        | `-n, --lines <count>` (default 50, max 10000), `--follow`, `--since`, `--level`, `--source`, `--tool`, `--call-id`, `--json`, `--details` | Read private local activity events; `--follow` follows the systemd journal                               |
+| `rdc logs`                        | `-n, --lines <count>` (default 50, max 10000), `--follow`, `--since`, `--level`, `--source`, `--tool`, `--call-id`, `--json`, `--details` | Read private local activity events; `--follow` streams activity and service events                       |
 | `rdc enable` / `rdc disable`      | —                                                                                                                                         | Enable or disable service autostart                                                                      |
 | `rdc uninstall`                   | `--yes`                                                                                                                                   | Remove RDC service and RDC-owned data                                                                    |
 | `rdc auth status`                 | —                                                                                                                                         | Show key configuration state                                                                             |
@@ -391,7 +391,8 @@ flowchart TD
 - TTY output may use color; `--no-color` and `NO_COLOR` disable it.
 - Piped and `--json` output stays free of ANSI decoration.
 - `status --json` writes a JSON object. `logs --json` writes one activity event per NDJSON line.
-- `logs --follow` follows the systemd journal; the default `logs` view reads the bounded private activity store.
+- In a terminal, `rdc logs` streams local time, tool, masked target, elapsed time and local outcome. Use `-n 20` for a snapshot, `-f` to follow a pipe and `--details` for full IDs. NDJSON retains UTC.
+- [Cold starts and live logs](docs/rdc-108.md) explains polling and reconnection. The health URL falls back to the state directory without a private runtime directory.
 - Any sample output shown in this document is labeled **Example (not measured)**.
 
 ---

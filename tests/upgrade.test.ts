@@ -27,6 +27,20 @@ async function serverWithReadyz(
   ready: boolean,
 ): Promise<{ server: ReturnType<typeof createServer>; url: string }> {
   const server = createServer((request, response) => {
+    if (request.url === "/health/control-plane") {
+      response.writeHead(200).end(
+        JSON.stringify({
+          state: "polling",
+          status: "ok",
+          details: {
+            last_success: new Date().toISOString(),
+            configured_wait_seconds: 0.01,
+            consecutive_failures: 0,
+          },
+        }),
+      );
+      return;
+    }
     response.writeHead(ready && request.url === "/readyz" ? 200 : 404);
     response.end();
   });

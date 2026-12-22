@@ -20,7 +20,8 @@ immutable `v<version>` tag directly on that commit. Release tooling builds once
 from that SHA and publishes the same tested assets. Checksums and provenance
 identify the repository, source commit, version, tag and artifact digests. A
 repeated publication verifies existing tag and assets and refuses mismatches.
-An interrupted draft publication resumes by skipping matching uploaded assets and
+An interrupted draft publication resumes by skipping matching uploaded assets
+and
 uploading missing assets; unexpected or mismatched assets fail closed and are
 never replaced. Historical published releases with missing or incomplete assets
 require operator review; the automatic publisher does not rewrite their tags or
@@ -43,7 +44,7 @@ in the README.
 - `start`, `stop`, and `restart` control the running service. `enable` and
   `disable` control autostart; Setup does not change systemd user lingering.
 - `status --json` reports local service state and readiness. `logs` reads the
-  private activity store; `logs --follow` follows the RDC systemd user journal.
+  private activity store; `logs --follow` streams activity and service events.
   `logs --json` emits NDJSON records.
 - `auth login|status|logout` manages the runtime key. Shell login reads
   `RDC_API_KEY` or `--env <name>` and replaces a saved key only with `--yes`.
@@ -144,11 +145,14 @@ and `uninstall`. Previous command paths have these migrations:
 
 `logs` reads bounded, private JSONL activity records. It records safe tool
 names, local outcomes, durations and coarse error metadata; it never stores tool
-arguments, results, secrets or file contents. `logs --follow` reads the local
-systemd journal and tears down its reader when the caller exits or its output
-closes. `logs --json` emits NDJSON. Recognized sensitive path roots and private-key
+arguments, results, secrets or file contents. `logs --follow` streams activity
+and lifecycle events and tears down its reader when the caller exits or its
+output
+closes. `logs --json` emits NDJSON. Recognized sensitive path roots and
+private-key
 filenames are recorded only as `[sensitive path]`; targets remain requested
-metadata, not proof of filesystem access. Local completion means the local Tunnel
+metadata, not proof of filesystem access. Local completion means the local
+Tunnel
 client completed the MCP exchange; it does not establish downstream delivery
 or an external Plugin invocation.
 
@@ -180,7 +184,8 @@ permission-checked and atomic writes (`wx` plus rename, `O_NOFOLLOW` appends and
 Semgrep. Use `uv run --locked just ci` for the gate. Turbo caches tsrs,
 Oxlint and dependency-cruiser. `just sync` explicitly regenerates the
 OpenAPI contract. CI checks the generated file without rewriting it.
-`scripts/quality.ts` fails if the Semgrep scan is incomplete. ShellCheck lints the
+`scripts/quality.ts` fails if the Semgrep scan is incomplete. ShellCheck lints
+the
 shell scripts, and Gitleaks scans the tree for credentials through a pinned
 release whose checksum the installer verifies.
 

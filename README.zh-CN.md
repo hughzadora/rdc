@@ -43,7 +43,7 @@
 | 自己通过 stdio 运行 Desktop Commander；手动管理 Tunnel 配置、密钥和服务 | `rdc setup` 注册一个 systemd 用户服务，以 0600 权限存储密钥，并验证 Tunnel 配置 |
 | 无工具调用大小防护；超大数组会累积 Zod 问题                             | MCP guard 在上游 Zod 验证前拒绝超过 10,000 个数组元素/对象键的调用              |
 | 服务状态与就绪不透明；无法区分 CLI 版本与服务版本                       | `rdc status` 区分 CLI 版本与服务版本，本地就绪与外部 Plugin 证据                |
-| 日志为原始 journalctl；未过滤凭据和噪音                                 | `rdc logs` 读取有界本地活动记录；`--follow` 跟踪 systemd journal                |
+| 日志为原始 journalctl；未过滤凭据和噪音                                 | `rdc logs` 读取有界本地活动记录；`--follow` 持续显示工具活动和服务事件          |
 
 **亮点**
 
@@ -88,8 +88,8 @@ flowchart TB
     Unit --> Serve[__serve]
     Serve --> TC[tunnel-client]
     TC --> CP[Tunnel 控制平面]
-    CLI[rdc CLI] --> State[${XDG_STATE_HOME:-~/.local/state}/rdc<br/>auth.json 0600<br/>installation.json<br/>health-url<br/>activity/*.jsonl]
-    State -->|health-url 文件| Health[回环端点<br/>/readyz<br/>/health/control-plane<br/>/health/mcp]
+    CLI[rdc CLI] --> State[${XDG_STATE_HOME:-~/.local/state}/rdc<br/>auth.json 0600<br/>installation.json<br/>activity/*.jsonl]
+    Runtime -->|health-url 文件| Health[回环端点<br/>/readyz<br/>/health/control-plane<br/>/health/mcp]
     Health -.-> Unit
     SM -.-> Journal[journalctl --user]
     Journal --> Log[rdc logs]
@@ -251,7 +251,7 @@ rdc --version
 | `XDG_CONFIG_HOME`                                         | 单元目录基础                    | `${XDG_CONFIG_HOME:-~/.config}/systemd/user/`（`src/application/commands.ts:120-121`） |
 | `${XDG_STATE_HOME:-~/.local/state}/rdc/auth.json`         | 存储密钥（0600 在 0700 目录下） | 纯文本密钥；写入时强制权限（`src/storage/auth.ts:57-62`）                              |
 | `${XDG_STATE_HOME:-~/.local/state}/rdc/installation.json` | 服务凭证                        | 版本、可执行文件、配置、自动启动、Tunnel 客户端                                        |
-| `${XDG_STATE_HOME:-~/.local/state}/rdc/health-url`        | 动态回环 URL                    | 服务启动时写入；`status`/`upgrade`/`doctor` 读取                                       |
+| `$XDG_RUNTIME_DIR/rdc/health-url`                         | 动态回环 URL                    | 服务启动时写入；`status`/`upgrade`/`doctor` 读取                                       |
 | `${XDG_STATE_HOME:-~/.local/state}/rdc/activity/`         | 有界私有 JSONL 活动记录         | 仅安全元数据；不含参数或结果                                                           |
 
 **setup 标志表**
@@ -341,12 +341,12 @@ flowchart LR
 
 CLI 已改为常规命令形式，旧调用迁移如下：
 
-| 旧调用                             | 当前命令                                         |
-| ---------------------------------- | ------------------------------------------------ |
-| `rdc log`                          | `rdc logs`；添加 `--follow` 跟踪 systemd journal |
-| `rdc autostart enable` / `disable` | `rdc enable` / `rdc disable`                     |
-| `rdc autostart status`             | `rdc status`                                     |
-| 工作区和 `demo`                    | 已移除；用 `rdc --help` 查看命令树               |
+| 旧调用                             | 当前命令                                               |
+| ---------------------------------- | ------------------------------------------------------ |
+| `rdc log`                          | `rdc logs`；添加 `--follow` 持续显示工具活动和服务事件 |
+| `rdc autostart enable` / `disable` | `rdc enable` / `rdc disable`                           |
+| `rdc autostart status`             | `rdc status`                                           |
+| 工作区和 `demo`                    | 已移除；用 `rdc --help` 查看命令树                     |
 
 ### 命令表
 
@@ -360,7 +360,7 @@ CLI 已改为常规命令形式，旧调用迁移如下：
 | `rdc start`                     | —                                                                                                                                        | 启动已注册服务                                                                |
 | `rdc stop`                      | —                                                                                                                                        | 停止已注册服务                                                                |
 | `rdc restart`                   | —                                                                                                                                        | 重启已注册服务                                                                |
-| `rdc logs`                      | `-n, --lines <count>`（默认 50，最大 10000）、`--follow`、`--since`、`--level`、`--source`、`--tool`、`--call-id`、`--json`、`--details` | 读取本地私有活动事件；`--follow` 跟踪 systemd journal                         |
+| `rdc logs`                      | `-n, --lines <count>`（默认 50，最大 10000）、`--follow`、`--since`、`--level`、`--source`、`--tool`、`--call-id`、`--json`、`--details` | 读取本地私有活动事件；`--follow` 持续显示工具活动和服务事件                   |
 | `rdc enable` / `rdc disable`    | —                                                                                                                                        | 启用或禁用服务自动启动                                                        |
 | `rdc uninstall`                 | `--yes`                                                                                                                                  | 移除 RDC 服务和 RDC 自有数据                                                  |
 | `rdc auth status`               | —                                                                                                                                        | 显示密钥配置状态                                                              |
@@ -391,7 +391,8 @@ flowchart TD
 - TTY 输出可使用颜色；`--no-color` 和 `NO_COLOR` 会禁用颜色。
 - 管道和 `--json` 输出不含 ANSI 装饰。
 - `status --json` 输出 JSON 对象；`logs --json` 每行输出一个 NDJSON 活动事件。
-- `logs --follow` 跟踪 systemd journal；默认 `logs` 读取有界的私有活动存储。
+- 终端中 `rdc logs` 默认滚动显示本机时间、工具、脱敏目标、耗时和本地结果。用 `-n 20` 查看快照，管道用 `-f` 持续跟踪，`--details` 展开完整编号。NDJSON 保留 UTC。
+- [冷启动与实时日志](docs/rdc-108.md) 说明轮询与重连。没有私有运行目录时，健康地址回退到状态目录。
 - 本文档中展示的任何示例输出均标注 **示例（未实测）**。
 
 ---

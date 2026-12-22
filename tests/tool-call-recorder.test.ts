@@ -230,3 +230,41 @@ test("a bounded response retains local success separately from delivery", () => 
   expect(events.map((e) => e.outcome)).toEqual(["received", "local_succeeded", "delivery_unknown"]);
   expect(events.at(-1)?.errorCode).toBe("response_budget_exceeded");
 });
+
+test("records bounded move and multi-read targets without payload or terminal control leakage", () => {
+  const home = join(tmpdir(), "test-home");
+  const { recorder, events } = harness({ home });
+  recorder.receive({
+    id: 1,
+    method: "tools/call",
+    params: {
+      name: "move_file",
+      arguments: {
+        source: join(home, "input"),
+        destination: join(home, "output"),
+        content: "PRIVATE_SENTINEL",
+      },
+    },
+  });
+  recorder.receive({
+    id: 2,
+    method: "tools/call",
+    params: {
+      name: "read_multiple_files",
+      arguments: {
+        paths: [
+          "/tmp/report",
+          "/tmp/auth.json",
+          "https://host/?PRIVATE_SENTINEL",
+          "/tmp/\u001b[2J",
+        ],
+      },
+    },
+  });
+  expect(events[0]?.target).toBe("~/input, ~/output");
+  expect(events[1]?.target).toContain("/tmp/report");
+  expect(events[1]?.target).not.toContain("\u001b");
+  expect(JSON.stringify(events)).not.toContain("PRIVATE_SENTINEL");
+  expect(JSON.stringify(events)).not.toContain("auth.json");
+  recorder.close();
+});

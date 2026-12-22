@@ -1,6 +1,10 @@
+import { configRoot } from "./installation.js";
+import { activeHealthPath } from "./active-health.js";
+import { pollConfirmed } from "./poll.js";
 import { APP_SCHEMA } from "../contracts/status.js";
 import { entrypoint } from "./entrypoint.js";
 import {
+  lstatSync,
   cpSync,
   existsSync,
   mkdirSync,
@@ -10,15 +14,15 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { homedir } from "node:os";
+
 import { join } from "node:path";
-import { authPath, dataRoot, healthUrlPath, readInstallation, statePath } from "./installation.js";
+import { authPath, dataRoot, readInstallation, statePath } from "./installation.js";
 import { compensate } from "./compensation.js";
 import { version } from "../../app-metadata.js";
 import { ui } from "../core/ui/index.js";
 
 const unitName = "remote-commander.service";
-const configHome = process.env.XDG_CONFIG_HOME ?? join(homedir(), ".config");
+const configHome = configRoot();
 const unitPath = join(configHome, "systemd", "user", unitName);
 const backupRoot = join(dataRoot(), "upgrade-backup");
 const pendingBackup = join(dataRoot(), `upgrade-backup-${process.pid}`);
@@ -112,6 +116,11 @@ function unitExecutable(command: readonly string[]): string {
   return command[1] === "__serve" ? command[0]! : command[1]!;
 }
 
+function liveHealth(pid: string) {
+  const path = activeHealthPath(pid);
+  return existsSync(path) ? readFileSync(path) : null;
+}
+
 async function isReady(contents: Buffer | string | null): Promise<boolean> {
   if (!contents) return false;
   try {
@@ -148,7 +157,7 @@ async function currentSnapshot(): Promise<Snapshot> {
   if (!command) throw new Error("Cannot safely parse the installed RDC service command.");
   const state = runtimeState();
   const executable = receipt.serviceExecutable ?? unitExecutable(command);
-  const health = existsSync(healthUrlPath()) ? readFileSync(healthUrlPath()) : null;
+  const health = liveHealth(state.pid);
   if (state.running && !processMatches(state.pid, executable))
     throw new Error("The running process does not match the installed RDC service executable.");
   if (state.running && !(await isReady(health)))
@@ -236,20 +245,32 @@ function stageCurrentCli(old: Snapshot, stage: string): { unit: Buffer; receipt:
 
 async function waitForNewService(previousHealth: Buffer | null): Promise<void> {
   const oldUrl = previousHealth?.toString();
-  const deadline = Date.now() + 15_000;
+  const deadline = Date.now() + 50_000;
+  const localDeadline = Date.now() + 15000;
+  let listening = false;
   while (Date.now() < deadline) {
     const state = runtimeState();
     const runningVersion = serviceVersion();
-    const health = existsSync(healthUrlPath()) ? readFileSync(healthUrlPath()) : null;
+    const health = liveHealth(state.pid);
     if (
       state.running &&
       runningVersion === version &&
       processMatches(state.pid, entrypoint()) &&
       health?.toString().trim() !== oldUrl?.trim() &&
+      health &&
       (await isReady(health))
-    )
-      return;
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    ) {
+      listening = true;
+      if (
+        await pollConfirmed(
+          new URL(health.toString().trim()),
+          lstatSync(activeHealthPath(state.pid)).mtimeMs,
+        )
+      )
+        return;
+    }
+    if (!listening && Date.now() >= localDeadline) break;
+    await Bun.sleep(listening ? 400 : 100);
   }
   throw new Error("The new RDC process did not pass version and local readiness checks.");
 }
@@ -307,7 +328,7 @@ async function restore(snapshot: Snapshot, reason: string, operation = "Upgrade"
       while (Date.now() < deadline) {
         const state = runtimeState();
         const exec = parseExecStart(snapshot.unit.toString("utf8"));
-        const currentHealth = existsSync(healthUrlPath()) ? readFileSync(healthUrlPath()) : null;
+        const currentHealth = liveHealth(state.pid);
         if (
           state.running &&
           exec &&
@@ -423,7 +444,7 @@ export async function rollback(): Promise<number> {
       while (Date.now() < deadline) {
         const runtime = runtimeState();
         const exec = parseExecStart(previous.unit.toString("utf8"));
-        const health = existsSync(healthUrlPath()) ? readFileSync(healthUrlPath()) : null;
+        const health = liveHealth(runtime.pid);
         if (
           runtime.running &&
           exec &&

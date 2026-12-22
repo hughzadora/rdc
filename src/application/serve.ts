@@ -21,10 +21,12 @@ export async function serve(profile: string): Promise<number> {
         profile,
         "--mcp.command",
         mcpServerCommand(),
+        "--control-plane.initial-poll-timeout",
+        "5s",
         "--health.listen-addr",
         "127.0.0.1:0",
         "--health.url-file",
-        healthUrlPath(),
+        healthUrlPath(true),
       ],
       {
         detached: true,

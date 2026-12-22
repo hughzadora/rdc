@@ -64,6 +64,20 @@ async function startReadyServer(): Promise<{
   port: number;
 }> {
   const server = createServer((request, response) => {
+    if (request.url === "/health/control-plane") {
+      response.writeHead(200).end(
+        JSON.stringify({
+          state: "polling",
+          status: "ok",
+          details: {
+            last_success: new Date().toISOString(),
+            configured_wait_seconds: 0.01,
+            consecutive_failures: 0,
+          },
+        }),
+      );
+      return;
+    }
     response.writeHead(request.url === "/readyz" ? 200 : 404);
     response.end();
   });
@@ -230,9 +244,17 @@ describe("CLI contract", () => {
     const server = createServer((request, response) => {
       if (request.url === "/readyz") response.writeHead(200).end("ready");
       else if (request.url === "/health/control-plane")
-        response
-          .writeHead(200, { "content-type": "application/json" })
-          .end(JSON.stringify({ state: "healthy", status: "connected" }));
+        response.writeHead(200, { "content-type": "application/json" }).end(
+          JSON.stringify({
+            state: "polling",
+            status: "ok",
+            details: {
+              last_success: new Date().toISOString(),
+              configured_wait_seconds: 0.01,
+              consecutive_failures: 0,
+            },
+          }),
+        );
       else if (request.url === "/health/mcp")
         response.writeHead(200, { "content-type": "application/json" }).end(
           JSON.stringify({
@@ -280,8 +302,8 @@ describe("CLI contract", () => {
       expect(value).toMatchObject({
         service: "running",
         ready: true,
-        tunnelPoll: "healthy",
-        tunnelPollStatus: "connected",
+        tunnelPoll: "polling",
+        tunnelPollStatus: "ok",
         mcpDiscovery: "ready",
         discoveredTools: ["read_file"],
       });

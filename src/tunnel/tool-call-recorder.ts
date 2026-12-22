@@ -40,8 +40,18 @@ function safeTarget(arguments_: unknown, home: string): string | undefined {
     return undefined;
   const fields = arguments_ as Record<string, unknown>;
   const targets: string[] = [];
-  for (const key of ["path", "file_path", "directory_path", "cwd", "root"]) {
-    const value = fields[key];
+  const paths = Array.isArray(fields.paths) ? fields.paths.slice(0, 4) : [];
+  for (const value of [
+    fields.path,
+    fields.file_path,
+    fields.directory_path,
+    fields.cwd,
+    fields.root,
+    fields.source,
+    fields.destination,
+    ...paths,
+  ]) {
+    if (targets.length >= 4) break;
     if (typeof value !== "string" || value.length === 0) continue;
     const segments = value.split(/[\\/]/).filter(Boolean);
     if (
@@ -57,7 +67,15 @@ function safeTarget(arguments_: unknown, home: string): string | undefined {
       targets.push("[sensitive path]");
       continue;
     }
-    let safe = value.replaceAll(/[\r\n\t\0]/g, "?").slice(0, 512);
+    if (
+      /^[a-z][a-z0-9+.-]*:|[?#]|(?:^|[/\\])(?:auth|credentials?|secrets?|tokens?)(?:[.][^/\\]+)?(?:[/\\]|$)/i.test(
+        value,
+      )
+    ) {
+      targets.push("[redacted]");
+      continue;
+    }
+    let safe = value.replaceAll(/[\p{Cc}\p{Cf}]/gu, "?").slice(0, 512);
     if (home !== "" && home !== "/") {
       if (safe === home) safe = "~";
       else if (safe.startsWith(`${home}/`)) safe = `~/${safe.slice(home.length + 1)}`;
@@ -69,7 +87,7 @@ function safeTarget(arguments_: unknown, home: string): string | undefined {
     if (!targets.includes(safe)) targets.push(safe);
     if (targets.length === 4) break;
   }
-  return targets.length ? targets.join(", ") : undefined;
+  return targets.length ? targets.join(", ").slice(0, 512) : undefined;
 }
 
 export function createToolCallRecorder(options: RecorderOptions = {}) {
@@ -136,7 +154,9 @@ export function createToolCallRecorder(options: RecorderOptions = {}) {
         return;
       const name = printableToolName(message.params.name);
       const callId = randomUUID();
-      const target = safeTarget(message.params.arguments, home);
+      const target =
+        safeTarget(message.params.arguments, home) ??
+        (name === "start_process" ? "cwd " + safeTarget({ cwd: process.cwd() }, home) : undefined);
       const call = { name, callId, jsonRpcId: message.id, ...(target ? { target } : {}) };
       record({
         schemaVersion: 1,

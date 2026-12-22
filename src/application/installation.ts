@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import type { TunnelClientSource } from "../tunnel/resolve.js";
@@ -21,7 +21,35 @@ export function dataRoot(): string {
 }
 export const authPath = (): string => join(dataRoot(), "auth.json");
 export const statePath = (): string => join(dataRoot(), "installation.json");
-export const healthUrlPath = (): string => join(dataRoot(), "health-url");
+export function configRoot(): string {
+  const root = process.env.XDG_CONFIG_HOME;
+  return root && isAbsolute(root) ? root : join(homedir(), ".config");
+}
+export function healthUrlPath(create = false): string {
+  const root = process.env.XDG_RUNTIME_DIR;
+  const fallback = join(dataRoot(), "health-url");
+  if (!root || !isAbsolute(root) || process.env.RDC_HOME || process.env.RDC_SETUP_STAGED === "1")
+    return fallback;
+  const dir = join(root, "rdc");
+  const path = join(dir, "health-url");
+  try {
+    const parent = lstatSync(root);
+    if (!parent.isDirectory() || parent.uid !== process.getuid?.() || parent.mode & 0o077)
+      return fallback;
+    if (create) mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const st = lstatSync(dir);
+    if (!st.isDirectory() || st.uid !== parent.uid || st.mode & 0o077)
+      throw new Error("Insecure RDC runtime directory.");
+    const file = lstatSync(path);
+    if (!file.isFile() || file.nlink !== 1 || file.uid !== parent.uid)
+      throw new Error("Unexpected RDC runtime health file.");
+    return path;
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT")
+      return create ? path : fallback;
+    throw error;
+  }
+}
 
 export type Installation = {
   product: "rdc";
