@@ -140,8 +140,8 @@ export RDC_API_KEY="your-tunnel-runtime-key"
 
 ```mermaid
 flowchart TD
-    Pre[Prechecks:\nx86_64, systemd --user,\ncurl/sha256sum/tar, RDC_API_KEY] --> Inst[Install\n(section 5)]
-    Inst --> Setup[rdc setup --yes\n[--profile=NAME]\n[--tunnel-id=ID]]
+    Pre["Prechecks:\nx86_64, systemd --user,\ncurl/sha256sum/tar, RDC_API_KEY"] --> Inst["Install\n(section 5)"]
+    Inst --> Setup["rdc setup --yes\n[--profile=NAME]\n[--tunnel-id=ID]"]
     Setup --> Status[rdc status]
     Status --> Ready{Local ready: yes?}
     Ready -- yes --> Done[Done]
@@ -272,7 +272,7 @@ rdc --version
 
 ```mermaid
 flowchart TD
-    Resolve[resolve tunnel-client:\nconfigured RDC_TUNNEL_CLIENT → recorded → managed → PATH;\nelse download + SHA256SUMS verify] --> Profiles[profiles list]
+    Resolve["resolve tunnel-client:\nconfigured RDC_TUNNEL_CLIENT → recorded → managed → PATH;\nelse download + SHA256SUMS verify"] --> Profiles[profiles list]
     Profiles --> Single{single profile?}
     Single -- yes --> Reuse[reuse it]
     Single -- no --> Multi{multiple?}
@@ -281,7 +281,7 @@ flowchart TD
     Reuse --> Doctor[doctor]
     Select --> Doctor
     Init --> Doctor
-    Doctor --> Confirm[confirm (--yes)]
+    Doctor --> Confirm["confirm (--yes)"]
     Confirm --> Write[write unit → daemon-reload → start/restart → set autostart]
     Write --> Wait[waitReady(10s)]
     Wait --> Receipt[write receipt]
@@ -379,7 +379,7 @@ flowchart TD
     Goal{What do you need?}
     Goal -- first run --> Setup[rdc setup --yes]
     Goal -- daily state --> Status[rdc status / rdc status --json]
-    Goal -- logs --> Log[rdc logs [--lines n] [--follow] [--json]]
+    Goal -- logs --> Log["rdc logs [--lines n] [--follow] [--json]"]
     Goal -- service control --> Svc[rdc start / stop / restart]
     Goal -- autostart --> Auto[rdc enable / disable]
     Goal -- key management --> Auth[rdc auth login / status / logout]
