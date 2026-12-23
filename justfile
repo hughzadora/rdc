@@ -86,7 +86,7 @@ draft: verify
   bun scripts/check-standard.ts --draft
 
 ci: verify
-  bun run check:standard
+  bun scripts/check-standard.ts --draft
 
 release-ci:
   just check
