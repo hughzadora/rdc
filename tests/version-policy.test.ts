@@ -11,7 +11,7 @@ const release = readFileSync(join(root, ".github/workflows/release.yml"), "utf8"
 
 describe("release version and source policy", () => {
   test("uses package.json as the sole release version source", () => {
-    expect(packageManifest.version).toBe("0.0.109");
+    expect(packageManifest.version).toBe("0.0.110");
     expect(autoRelease).toContain("path: 'package.json'");
     expect(autoRelease).toContain("const tag = `v${version}`;");
     expect(release).toContain('if [[ "$tag" != "v$version" ]]');
