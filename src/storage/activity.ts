@@ -10,21 +10,14 @@ import {
   unlinkSync,
   writeSync,
 } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
+import { stateRoot } from "../platform/xdg.js";
 import { ActivityEventSchema, type ActivityEvent } from "../contracts/events.js";
 
 const KEEP_FILES = 5;
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 const MAX_READ_BYTES = 512 * 1024;
 const DATE_FILE = /^activity-(\d{4}-\d{2}-\d{2})(?:-(\d+))?\.jsonl$/;
-
-function stateRoot(): string {
-  const override = process.env.RDC_HOME;
-  if (override?.startsWith("/")) return override;
-  const stateHome = process.env.XDG_STATE_HOME;
-  return join(stateHome?.startsWith("/") ? stateHome : join(homedir(), ".local", "state"), "rdc");
-}
 
 function localDate(now: Date): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;

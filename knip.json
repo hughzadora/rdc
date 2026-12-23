@@ -1,5 +1,6 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "entry": ["src/bin/*.ts", "scripts/*.ts"],
-  "ignoreBinaries": ["uv"]
+  "entry": ["src/bin/*.ts", "scripts/*.ts", "scripts/*.cjs"],
+  "ignoreBinaries": ["uv"],
+  "ignoreDependencies": ["@swc/core"]
 }

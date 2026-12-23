@@ -24,7 +24,12 @@ jobs:
       tag: ${{ steps.release.outputs.tag }}
       target_sha: ${{ steps.release.outputs.target_sha }}
       ci_run_id: ${{ steps.release.outputs.ci_run_id }}
+      publish: ${{ steps.release.outputs.publish }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.workflow_run.head_sha }}
       - name: Validate the successful main CI candidate and reserve its release tag
         id: release
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
@@ -60,22 +65,38 @@ jobs:
               throw new Error('package.json must declare a stable numeric SemVer release version.');
             }
             const tag = `v${version}`;
+            const { classifyExistingTag } = require(`${process.env.GITHUB_WORKSPACE}/scripts/release-policy.cjs`);
             let tagRef = null;
             try {
               ({ data: tagRef } = await github.rest.git.getRef({ owner, repo, ref: `tags/${tag}` }));
             } catch (error) {
               if (error.status !== 404) throw error;
             }
+            let publish = true;
             if (tagRef) {
               let object = tagRef.object;
               while (object.type === 'tag') {
                 const { data: annotated } = await github.rest.git.getTag({ owner, repo, tag_sha: object.sha });
                 object = annotated.object;
               }
-              if (object.type !== 'commit' || object.sha !== targetSha) {
-                throw new Error(`Existing release tag ${tag} does not resolve to verified main ${targetSha}.`);
+              if (object.type !== 'commit' || !/^[0-9a-f]{40}$/.test(object.sha)) {
+                throw new Error(`Existing release tag ${tag} does not resolve to a commit.`);
               }
-              core.info(`Reusing ${tag}, already anchored to verified main ${targetSha}.`);
+              if (object.sha === targetSha) {
+                core.info(`Reusing ${tag}, already anchored to verified main ${targetSha}.`);
+              } else {
+                const { data: compare } = await github.rest.repos.compareCommits({
+                  owner, repo, base: object.sha, head: targetSha,
+                });
+                const decision = classifyExistingTag({ tag, tagCommit: object.sha, targetSha, compare });
+                if (decision.action === 'skip') {
+                  publish = false;
+                  core.notice(`No release for ${tag}: ${targetSha} changes documentation only since ${object.sha}.`);
+                  core.info(`Documentation-only paths since ${object.sha}: ${decision.changedPaths.join(', ')}`);
+                } else {
+                  core.info(`Reusing ${tag}, already anchored to verified main ${targetSha}.`);
+                }
+              }
             } else {
               const { data: annotated } = await github.rest.git.createTag({
                 owner, repo, tag, message: `RDC ${version}`, object: targetSha, type: 'commit',
@@ -97,10 +118,11 @@ jobs:
             core.setOutput('tag', tag);
             core.setOutput('target_sha', targetSha);
             core.setOutput('ci_run_id', String(runId));
+            core.setOutput('publish', String(publish));
 
   publish:
     needs: tag-main
-    if: ${{ needs.tag-main.result == 'success' }}
+    if: ${{ needs.tag-main.result == 'success' && needs.tag-main.outputs.publish == 'true' }}
     uses: ./.github/workflows/release.yml
     with:
       tag: ${{ needs.tag-main.outputs.tag }}

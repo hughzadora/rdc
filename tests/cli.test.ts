@@ -132,6 +132,35 @@ describe("CLI contract", () => {
     expect(result.stdout).toContain("Usage: rdc");
   });
 
+  test("read-only commands leave synthetic legacy receipts and missing XDG roots untouched", () => {
+    const dir = mkdtempSync(join(tmpdir(), "rdc-cli-readonly-"));
+    const legacy = join(dir, ".rdc");
+    const config = join(dir, "xdg-config");
+    const state = join(dir, "xdg-state");
+    const data = join(dir, "xdg-data");
+    const runtime = join(dir, "xdg-runtime");
+    mkdirSync(legacy, { mode: 0o700 });
+    const receipt = join(legacy, "installation.json");
+    const bytes = Buffer.from('{"product":"rdc","version":"0.0.109","profile":"synthetic"}\\n');
+    writeFileSync(receipt, bytes, { mode: 0o600 });
+    try {
+      const env = {
+        ...process.env,
+        HOME: dir,
+        XDG_CONFIG_HOME: config,
+        XDG_STATE_HOME: state,
+        XDG_DATA_HOME: data,
+        XDG_RUNTIME_DIR: runtime,
+      };
+      for (const args of [["status", "--json"], ["doctor"], ["logs", "--json"], ["auth", "status"]])
+        spawnSync(process.execPath, [cli, ...args], { encoding: "utf8", env });
+      expect(readFileSync(receipt)).toEqual(bytes);
+      for (const path of [config, state, data, runtime]) expect(existsSync(path)).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   test("status --json emits only parseable JSON in an isolated home", () => {
     const dir = mkdtempSync(join(tmpdir(), "rdc-cli-status-"));
     try {

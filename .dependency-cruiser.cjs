@@ -23,7 +23,7 @@ module.exports = {
       severity: "error",
       name: "contracts-are-leaves",
       from: { path: "^src/contracts" },
-      to: { path: "^src/(application|platform|storage|tui|cli|bin)" },
+      to: { path: "^src/(application|platform|storage|cli|bin)" },
     },
     {
       severity: "error",
@@ -35,19 +35,13 @@ module.exports = {
       severity: "error",
       name: "adapters-are-leaves",
       from: { path: "^src/(platform|storage|tunnel)" },
-      to: { path: "^src/(application|tui|cli|bin)" },
+      to: { path: "^src/(application|cli|bin)" },
     },
     {
       severity: "error",
       name: "ui-is-a-leaf",
       from: { path: "^src/core/ui" },
-      to: { path: "^src/(application|platform|storage|tunnel|contracts|tui|cli|bin)" },
-    },
-    {
-      severity: "error",
-      name: "tui-does-not-reach-platforms",
-      from: { path: "^src/tui" },
-      to: { path: "^src/(platform|cli|bin)" },
+      to: { path: "^src/(application|platform|storage|tunnel|contracts|cli|bin)" },
     },
     {
       severity: "error",

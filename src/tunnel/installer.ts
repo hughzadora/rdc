@@ -10,29 +10,24 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { homedir } from "node:os";
-import { isAbsolute, join } from "node:path";
+import { join } from "node:path";
+import { dataHome as xdgDataHome } from "../platform/xdg.js";
 
 const supportedVersion = "0.0.23";
 const maxArchiveBytes = 128 * 1024 * 1024;
 
-function managedTunnelRoot(dataHome = defaultDataHome()): string {
-  return join(dataHome, "rdc", "tunnel-client");
+function managedTunnelRoot(root = xdgDataHome()): string {
+  return join(root, "rdc", "tunnel-client");
 }
-function defaultDataHome(): string {
-  return isAbsolute(process.env.XDG_DATA_HOME ?? "")
-    ? process.env.XDG_DATA_HOME!
-    : join(homedir(), ".local", "share");
-}
-export function managedTunnelClientPath(dataHome = defaultDataHome()): string | null {
-  const root = managedTunnelRoot(dataHome);
+export function managedTunnelClientPath(root = xdgDataHome()): string | null {
+  const managedRoot = managedTunnelRoot(root);
   try {
-    const versionPath = join(root, "current-version");
+    const versionPath = join(managedRoot, "current-version");
     const stat = lstatSync(versionPath);
     if (!stat.isFile() || stat.isSymbolicLink()) return null;
     const version = readFileSync(versionPath, "utf8").trim();
     if (!/^\d+\.\d+\.\d+$/.test(version)) return null;
-    const binary = join(root, "versions", version, "tunnel-client");
+    const binary = join(managedRoot, "versions", version, "tunnel-client");
     const binaryStat = lstatSync(binary);
     return binaryStat.isFile() && !binaryStat.isSymbolicLink() ? binary : null;
   } catch (error) {
@@ -117,7 +112,7 @@ export async function installLinuxTunnelClient(
   } = {},
 ): Promise<string> {
   const {
-    dataHome = defaultDataHome(),
+    dataHome = xdgDataHome(),
     fetchImpl = fetch,
     extract = extractArchive,
     onProgress = () => {},

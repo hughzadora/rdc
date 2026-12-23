@@ -1,6 +1,7 @@
 import { formatActivity, followActivity } from "./activity-stream.js";
-import { configRoot } from "./installation.js";
+import { configHome, stateRoot } from "../platform/xdg.js";
 import { activeHealthPath } from "./active-health.js";
+import { migrateStateRoot, migrationNeeded } from "./migration.js";
 import { pollConfirmed } from "./poll.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { supervise } from "../platform/process.js";
@@ -21,7 +22,6 @@ type ToolCallEvidence = {
 import { compensate } from "./compensation.js";
 import {
   authPath,
-  dataRoot,
   healthUrlPath,
   readInstallation,
   statePath,
@@ -144,8 +144,21 @@ function stagedSetup(): boolean {
   return process.env.RDC_SETUP_STAGED === "1";
 }
 
-const configHome = configRoot();
-const servicePath = join(configHome, "systemd", "user", "remote-commander.service");
+/** Diagnose legacy state without creating, copying, or modifying anything. */
+function migrationNotice(): void {
+  try {
+    if (migrationNeeded())
+      process.stderr.write(
+        "Legacy RDC state was found. Run `rdc setup` to migrate it into the XDG state directory.\n",
+      );
+  } catch (error) {
+    process.stderr.write(
+      `Could not inspect legacy RDC state: ${error instanceof Error ? error.message : String(error)}\n`,
+    );
+  }
+}
+
+const servicePath = join(configHome(), "systemd", "user", "remote-commander.service");
 const platformService = createSystemdService({
   servicePath,
   executable: entrypoint(),
@@ -308,7 +321,7 @@ async function login(options: CommandOptions = {}): Promise<number> {
   )
     return 0;
   writeAuth(authPath(), value);
-  if (standalonePretty()) ui().log("运行时密钥已保存（权限 0600）", { tone: "success" });
+  if (standalonePretty()) ui().log("Tunnel runtime API key saved (0600).", { tone: "success" });
   else writeOutput(`Saved Tunnel runtime API key to ${authPath()} (0600).\n`);
   return 0;
 }
@@ -395,6 +408,7 @@ function toolCallEvidence(events: ActivityEvent[]): ToolCallEvidence | null {
 
 async function status(options: CommandOptions = {}): Promise<number> {
   requireTarget();
+  migrationNotice();
   const record = readInstallation();
   const serviceState = record ? await platformService.currentRuntimeState() : "stopped";
   const normalizedState = serviceState;
@@ -405,7 +419,7 @@ async function status(options: CommandOptions = {}): Promise<number> {
       ? await Promise.all([healthComponent("control-plane"), healthComponent("mcp")])
       : [null, null];
   const serviceVersion = record ? await platformService.serviceVersion() : null;
-  const activity = readActivity(dataRoot());
+  const activity = readActivity(stateRoot());
   const observedCalls = activity === null ? null : toolCallEvidence(activity);
   const result: Status = APP_SCHEMA.status.parse({
     installed: record !== null,
@@ -465,13 +479,13 @@ async function status(options: CommandOptions = {}): Promise<number> {
         ? "failure"
         : "warning";
     ui().intro(`RDC ${result.version ?? "unknown"}`, "Desktop Commander over Secure MCP Tunnel");
-    ui().section("服务状态");
+    ui().section("Service");
     ui().fields([
-      { label: "服务", value: result.service, tone: stateTone },
-      { label: "服务版本", value: result.serviceVersion ?? "unknown" },
-      { label: "自启动", value: result.autostart },
+      { label: "Service", value: result.service, tone: stateTone },
+      { label: "Service version", value: result.serviceVersion ?? "unknown" },
+      { label: "Autostart", value: result.autostart },
       {
-        label: "本地就绪",
+        label: "Local ready",
         value: result.ready ? "yes" : "no",
         tone: stateTone,
       },
@@ -481,28 +495,28 @@ async function status(options: CommandOptions = {}): Promise<number> {
       {
         label: "Profile",
         value: !result.profile
-          ? "未选择"
-          : `${result.profile}（${result.profileManagedByRdc ? "RDC 管理" : "Tunnel 客户端/用户"}）`,
+          ? "not selected"
+          : `${result.profile} (${result.profileManagedByRdc ? "managed by RDC" : "Tunnel client/user"})`,
       },
-      { label: "轮询状态", value: pollSummary(result) },
-      { label: "MCP 通道", value: channel },
+      { label: "Polling", value: pollSummary(result) },
+      { label: "MCP channel", value: channel },
       {
-        label: "已观察调用",
+        label: "Observed calls",
         value: observedCallsText(observedCalls),
         ...(observedCalls ? { tone: "success" as const } : {}),
       },
     ]);
     ui().log(
       observedCalls
-        ? "已完成调用来自本机 RDC 记录的 Tunnel 通道，未包含调用方身份"
-        : "外部 Plugin 调用未验证——本地就绪不等于远端已调用",
+        ? "Completed calls come from local RDC records; caller identity is not included."
+        : "External Plugin calls are unverified: local readiness does not prove a remote call.",
       { tone: "muted" },
     );
-    ui().outro(result.ready ? "本地服务正常" : hint, stateTone);
+    ui().outro(result.ready ? "Local service is ready" : hint, stateTone);
     return code;
   }
   writeOutput(
-    `CLI version: ${result.version ?? "unknown"}\nService version: ${result.serviceVersion ?? "unknown"}\nProfile: ${result.profile ?? "none"}\nProfile owner: ${result.profileManagedByRdc ? "RDC" : "Tunnel client/user"}\nService: ${result.service}\nAutostart: ${result.autostart}\nLocal ready: ${result.ready ? "yes" : "no"}\nTunnel polling: ${pollState(result, true)}\nMCP channel: ${mcpChannel(result, true)}\n${toolsLine}\n${callsLine}\n`,
+    `CLI version: ${result.version ?? "unknown"}\nService version: ${result.serviceVersion ?? "unknown"}\nProfile: ${result.profile ?? "none"}\nProfile owner: ${result.profileManagedByRdc ? "RDC" : "Tunnel client/user"}\nService: ${result.service}\nAutostart: ${result.autostart}\nLocal ready: ${result.ready ? "yes" : "no"}\nTunnel polling: ${pollState(result)}\nMCP channel: ${mcpChannel(result, true)}\n${toolsLine}\n${callsLine}\n`,
   );
   return code;
 }
@@ -534,18 +548,18 @@ function mcpChannel(result: Status, plain: boolean): string {
   if (result.discoveredTools.length > 0) {
     const names = result.discoveredTools;
     if (plain) return `${names.length} tools: ${names.join(", ")}`;
-    return `${names.length} 个工具  ${names.slice(0, 6).join(", ")}${names.length > 6 ? " …" : ""}`;
+    return `${names.length} tools  ${names.slice(0, 6).join(", ")}${names.length > 6 ? " …" : ""}`;
   }
   switch (result.mcpDiscovery) {
     case "initialized":
       return plain
         ? "initialized (stdio channel lists no tools)"
-        : "已初始化（stdio 通道不列出工具）";
+        : "initialized (stdio channel lists no tools)";
     case "not_observed":
     case "not-observed":
       // The health snapshot starts over with the service, so this says nothing
       // about calls recorded before the current process started.
-      return plain ? "no call yet since this start" : "本次启动后尚无调用";
+      return plain ? "no call yet since this start" : "no call yet since this start";
     default:
       return result.mcpDiscovery;
   }
@@ -553,30 +567,24 @@ function mcpChannel(result: Status, plain: boolean): string {
 
 /** The control-plane poll state in words. */
 function pollSummary(result: Status): string {
-  return pollState(result, false);
+  return pollState(result);
 }
 
 /** The same state for the English label lines. */
-function pollState(result: Status, plain: boolean): string {
+function pollState(result: Status): string {
   const state =
     result.tunnelPoll === "polling"
-      ? plain
-        ? "polling"
-        : "轮询中"
+      ? "polling"
       : result.tunnelPoll === "not-observed"
-        ? plain
-          ? "not observed"
-          : "未观察"
+        ? "not observed"
         : result.tunnelPoll;
   const health =
     result.tunnelPollStatus === "ok"
-      ? plain
-        ? "ok"
-        : "正常"
+      ? "ok"
       : result.tunnelPollStatus === "unknown"
         ? ""
         : result.tunnelPollStatus;
-  return health ? (plain ? `${health} (${state})` : `${health}（${state}）`) : state;
+  return health ? `${health} (${state})` : state;
 }
 
 /** Completed calls RDC recorded, or an explicit absence. */
@@ -589,11 +597,11 @@ function observedCallsSummary(calls: ToolCallEvidence | null): string {
 
 /** The same evidence for a reader of the Chinese terminal view. */
 function observedCallsText(calls: ToolCallEvidence | null): string {
-  if (!calls?.last) return "尚无记录";
+  if (!calls?.last) return "none recorded";
   const { name, ok, elapsedMs, at } = calls.last;
-  const outcome = ok ? "成功" : "失败";
-  const count = calls.retainedCount > 1 ? `  最近记录 ${calls.retainedCount} 条` : "";
-  return `最近 ${toolTitle(name)} (${name}) ${outcome} ${formatDuration(elapsedMs)} · ${at}${count}`;
+  const outcome = ok ? "ok" : "failed";
+  const count = calls.retainedCount > 1 ? `  ${calls.retainedCount} retained` : "";
+  return `last ${toolTitle(name)} (${name}) ${outcome} ${formatDuration(elapsedMs)} · ${at}${count}`;
 }
 
 /**
@@ -656,6 +664,7 @@ async function localHealthReport(): Promise<Record<string, HealthProbe>> {
 
 async function doctor(options: CommandOptions = {}): Promise<number> {
   requireTarget();
+  migrationNotice();
   const record = readInstallation();
   const key = readAuth(authPath());
   const client = tunnelClient();
@@ -741,6 +750,7 @@ async function ensureTunnelClient(): Promise<TunnelClient> {
 
 async function setup(options: CommandOptions = {}): Promise<number> {
   requireTarget();
+  migrateStateRoot();
   if (!readAuth(authPath())) {
     const key =
       process.env.RDC_API_KEY ??
@@ -751,12 +761,12 @@ async function setup(options: CommandOptions = {}): Promise<number> {
     writeOutput("Saved Tunnel runtime API key.\n");
   }
   const banner = standalonePretty();
-  if (banner) ui().intro("RDC 安装向导", "检查 Tunnel、注册 systemd 用户服务");
+  if (banner) ui().intro("RDC setup", "Check Tunnel and register the systemd user service");
   if (!banner) writeOutput("Step 1/3: check official Tunnel client and profiles.\n");
-  const clientStep = banner ? ui().step("检查官方 Tunnel 客户端与配置") : null;
-  clientStep?.update("正在检查官方 Tunnel 客户端…");
+  const clientStep = banner ? ui().step("Check the official Tunnel client and profiles") : null;
+  clientStep?.update("Checking the official Tunnel client…");
   const client = await ensureTunnelClient();
-  clientStep?.succeed(`官方 Tunnel 客户端就绪（${client.source}）`);
+  clientStep?.succeed(`Official Tunnel client ready (${client.source})`);
   const tunnelBinary = client.path;
   const listed = await execute(tunnelBinary, ["profiles", "list", "--json"], process.env, false);
   if (listed.code !== 0)
@@ -788,7 +798,7 @@ async function setup(options: CommandOptions = {}): Promise<number> {
         : await readHidden("Existing OpenAI Tunnel ID: "));
     if (!/^tunnel_[A-Za-z0-9_-]+$/.test(tunnelId)) throw new Error("Tunnel ID format is invalid.");
     const profileDirectory =
-      process.env.TUNNEL_CLIENT_PROFILE_DIR ?? join(configHome, "tunnel-client");
+      process.env.TUNNEL_CLIENT_PROFILE_DIR ?? join(configHome(), "tunnel-client");
     const profileFile = join(profileDirectory, `${profile}.yaml`);
     if (existsSync(profileFile))
       throw new Error(`Refusing to replace an existing Tunnel profile: ${profileFile}`);
@@ -858,8 +868,8 @@ async function setup(options: CommandOptions = {}): Promise<number> {
     throw error;
   }
   if (!banner) writeOutput(`Step 2/3: write ${servicePath} and register the service.\n`);
-  const serviceStep = banner ? ui().step("写入单元文件并注册服务") : null;
-  serviceStep?.update("正在注册 systemd 用户服务…");
+  const serviceStep = banner ? ui().step("Write the unit file and register the service") : null;
+  serviceStep?.update("Registering the systemd user service…");
   let prior: Installation | null = null;
   let previousService: Buffer | null = null;
   let previousReceipt: Buffer | null = null;
@@ -914,13 +924,14 @@ async function setup(options: CommandOptions = {}): Promise<number> {
       autostartAttempted = true;
       if ((await platformService.setAutostart(autostart, 15_000)) !== 0)
         throw new Error("Could not apply RDC autostart state.");
-      const progress = ui().mode === "pretty" ? ui().spinner("等待本地 Tunnel 就绪") : undefined;
+      const progress =
+        ui().mode === "pretty" ? ui().spinner("Waiting for local Tunnel readiness") : undefined;
       if (!(await waitReady(50_000, previousHealthUrl?.toString("utf8")))) {
-        progress?.fail("本地 Tunnel 尚未就绪");
+        progress?.fail("Local Tunnel is not ready yet");
         throwIfAborted();
         throw new Error("RDC service did not become locally ready.");
       }
-      progress?.succeed("本地 Tunnel 已就绪");
+      progress?.succeed("Local Tunnel is ready");
     }
     throwIfAborted();
     writeInstallation({
@@ -1025,10 +1036,14 @@ async function setup(options: CommandOptions = {}): Promise<number> {
       );
     throw error;
   }
-  serviceStep?.succeed(stagedSetup() ? "已暂存服务定义" : "服务已注册并通过本地就绪检查");
+  serviceStep?.succeed(
+    stagedSetup() ? "Service definition staged" : "Service registered and local readiness verified",
+  );
   if (banner) {
-    ui().log("本地就绪由 status 查看；外部 Plugin 调用仍未验证", { tone: "muted" });
-    ui().outro(`安装完成——profile ${profile}`);
+    ui().log("Local readiness is reported by status; external Plugin calls remain unverified.", {
+      tone: "muted",
+    });
+    ui().outro(`Setup complete — profile ${profile}`);
   } else {
     writeOutput(
       "Step 3/3: service registered. Local readiness is reported by /status; external plugin call is not verified.\n",
@@ -1093,9 +1108,9 @@ async function serviceAction(action: "start" | "stop" | "restart"): Promise<numb
       ...record,
       expectedState: action === "stop" ? "stopped" : "running",
     });
-    const result = { start: "已启动", stop: "已停止", restart: "已重启" };
+    const result = { start: "started", stop: "stopped", restart: "restarted" };
     if (standalonePretty())
-      ui().log(`RDC 服务${result[action]} · ${record.profile}`, { tone: "success" });
+      ui().log(`RDC service ${result[action]} · ${record.profile}`, { tone: "success" });
   }
   return code;
 }
@@ -1105,7 +1120,7 @@ async function autostart(action: "enable" | "disable" | "status"): Promise<numbe
   if (!readInstallation()) throw new Error("RDC is not set up. Run `rdc setup`.");
   if (action === "status") {
     const state = await platformService.autostartState();
-    if (standalonePretty()) ui().fields([{ label: "自启动", value: state }]);
+    if (standalonePretty()) ui().fields([{ label: "Autostart", value: state }]);
     else writeOutput(`Start with user manager: ${state}\n`);
     return 0;
   }
@@ -1113,7 +1128,7 @@ async function autostart(action: "enable" | "disable" | "status"): Promise<numbe
   if (code === 0) {
     const message = `Autostart ${action === "enable" ? "enabled" : "disabled"}. The current service state is unchanged.\n`;
     if (standalonePretty())
-      ui().log(`自启动已${action === "enable" ? "开启" : "关闭"}（当前服务状态不变）`, {
+      ui().log(message.trimEnd(), {
         tone: "success",
       });
     else writeOutput(message);
@@ -1156,7 +1171,7 @@ async function uninstall(options: CommandOptions = {}): Promise<number> {
     unitRemoved = true;
     if ((await platformService.reload(15_000)) !== 0)
       throw new Error("Could not reload the user service manager; no service data was removed.");
-    rmSync(dataRoot(), { recursive: true, force: true });
+    rmSync(stateRoot(), { recursive: true, force: true });
   } catch (error) {
     const { restored, errors } = await compensate([
       {
@@ -1205,9 +1220,12 @@ async function uninstall(options: CommandOptions = {}): Promise<number> {
     );
   }
   if (standalonePretty())
-    ui().log("RDC service and RDC-owned data removed. 已保留用户的 Tunnel 配置和上游数据。", {
-      tone: "success",
-    });
+    ui().log(
+      "RDC service and RDC-owned data removed. Tunnel profiles and upstream data were preserved.",
+      {
+        tone: "success",
+      },
+    );
   else
     writeOutput(
       "RDC service and RDC-owned data removed. Tunnel profiles and upstream state were preserved.\n",
@@ -1217,7 +1235,7 @@ async function uninstall(options: CommandOptions = {}): Promise<number> {
 
 async function logout(options: CommandOptions = {}): Promise<number> {
   if (!readAuth(authPath())) {
-    if (standalonePretty()) ui().log("没有已保存的运行时密钥", { tone: "muted" });
+    if (standalonePretty()) ui().log("No saved Tunnel runtime API key.", { tone: "muted" });
     else writeOutput("No Tunnel runtime API key is saved.\n");
     return 0;
   }
@@ -1275,7 +1293,9 @@ async function logout(options: CommandOptions = {}): Promise<number> {
     throw error;
   }
   if (standalonePretty())
-    ui().log("已移除运行时密钥，保留 Tunnel 配置和上游数据", { tone: "success" });
+    ui().log("Runtime API key removed. Tunnel profiles and upstream data were preserved.", {
+      tone: "success",
+    });
   else writeOutput("Runtime API key removed. Tunnel profile and upstream state were preserved.\n");
   return 0;
 }
@@ -1306,6 +1326,7 @@ const commands: CommandDefinition[] = [
     description: "Stream activity in local time or print a bounded snapshot",
     run: async (options = {}) => {
       requireTarget();
+      migrationNotice();
       const requested = options.lines ?? 50;
       const follow =
         options.follow ??
@@ -1336,7 +1357,7 @@ const commands: CommandDefinition[] = [
           );
       };
       const history = () => {
-        const events = readActivity(dataRoot(), 10000);
+        const events = readActivity(stateRoot(), 10000);
         if (events === null) throw new Error("Activity history is unavailable or unreadable.");
         return events;
       };
@@ -1347,7 +1368,7 @@ const commands: CommandDefinition[] = [
       const parent = currentSignal();
       const signal = parent ? AbortSignal.any([parent, controller.signal]) : controller.signal;
       let failure: unknown;
-      const stop = followActivity(dataRoot(), events, history, show, (error) => {
+      const stop = followActivity(stateRoot(), events, history, show, (error) => {
         failure = error;
         controller.abort();
       });
@@ -1405,20 +1426,23 @@ const commands: CommandDefinition[] = [
     name: "auth status",
     description: "Show key configuration state",
     run: async () => {
+      migrationNotice();
       const configured = readAuth(authPath()) !== null;
       if (standalonePretty()) {
         ui().intro("Tunnel runtime key", configured ? "configured" : "not configured");
         ui().fields([
           {
-            label: "运行时密钥",
-            value: configured ? "已配置" : "未配置",
+            label: "Runtime API key",
+            value: configured ? "configured" : "not configured",
             tone: configured ? "success" : "warning",
           },
         ]);
         if (!configured)
-          ui().log("运行 auth login 保存密钥，或在环境变量提供 RDC_API_KEY", { tone: "muted" });
+          ui().log("Run auth login to save a key, or set RDC_API_KEY in the environment.", {
+            tone: "muted",
+          });
         ui().outro(
-          configured ? "已保存密钥，尚未验证有效性" : "尚未配置凭据",
+          configured ? "Key saved; validity is not verified" : "No credential configured",
           configured ? "muted" : "warning",
         );
         return 0;

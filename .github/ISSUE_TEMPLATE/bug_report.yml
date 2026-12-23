@@ -13,7 +13,7 @@ body:
     attributes:
       label: RDC version
       description: Run `rdc --version`.
-      placeholder: 0.0.106
+      placeholder: 0.0.109
     validations:
       required: true
   - type: input

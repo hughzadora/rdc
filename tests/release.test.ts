@@ -20,7 +20,7 @@ describe("release metadata", () => {
     expect(pkg.version).toMatch(/^\d+\.\d+\.\d+$/);
     expect(pkg.license).toBe("MIT");
     expect(pkg.bin.rdc).toBe("bin/rdc");
-    expect(pkg.engines.bun).toBe(">=1.4.0");
+    expect(pkg.engines.bun).toBe(">=1.5.0");
   });
 
   test("ships the built CLI, notices, license and dual-language README", () => {

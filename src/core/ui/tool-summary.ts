@@ -15,47 +15,47 @@ const text = (value: unknown): string | null => (typeof value === "string" ? val
 const firstLine = (value: string): string => value.split("\n")[0] ?? value;
 
 const EXTRACTORS: Extractor[] = [
-  (a) => (text(a.path) ? { label: "路径", value: text(a.path)! } : null),
-  (a) => (text(a.file_path) ? { label: "路径", value: text(a.file_path)! } : null),
-  (a) => (text(a.source) ? { label: "来源", value: text(a.source)! } : null),
-  (a) => (text(a.destination) ? { label: "目标", value: text(a.destination)! } : null),
-  (a) => (text(a.command) ? { label: "命令", value: firstLine(text(a.command)!) } : null),
-  (a) => (text(a.pattern) ? { label: "模式", value: text(a.pattern)! } : null),
-  (a) => (text(a.query) ? { label: "查询", value: text(a.query)! } : null),
+  (a) => (text(a.path) ? { label: "Path", value: text(a.path)! } : null),
+  (a) => (text(a.file_path) ? { label: "Path", value: text(a.file_path)! } : null),
+  (a) => (text(a.source) ? { label: "Source", value: text(a.source)! } : null),
+  (a) => (text(a.destination) ? { label: "Destination", value: text(a.destination)! } : null),
+  (a) => (text(a.command) ? { label: "Command", value: firstLine(text(a.command)!) } : null),
+  (a) => (text(a.pattern) ? { label: "Pattern", value: text(a.pattern)! } : null),
+  (a) => (text(a.query) ? { label: "Query", value: text(a.query)! } : null),
   (a) => (text(a.url) ? { label: "URL", value: text(a.url)! } : null),
-  (a) => (text(a.key) ? { label: "键", value: text(a.key)! } : null),
-  (a) => (Array.isArray(a.paths) ? { label: "文件数", value: `${a.paths.length} 个` } : null),
-  (a) => (text(a.old_string) ? { label: "查找", value: firstLine(text(a.old_string)!) } : null),
-  (a) => (text(a.sessionId) ? { label: "会话", value: text(a.sessionId)! } : null),
-  (a) => (typeof a.pid === "number" ? { label: "进程", value: String(a.pid) } : null),
+  (a) => (text(a.key) ? { label: "Key", value: text(a.key)! } : null),
+  (a) => (Array.isArray(a.paths) ? { label: "Files", value: `${a.paths.length}` } : null),
+  (a) => (text(a.old_string) ? { label: "Find", value: firstLine(text(a.old_string)!) } : null),
+  (a) => (text(a.sessionId) ? { label: "Session", value: text(a.sessionId)! } : null),
+  (a) => (typeof a.pid === "number" ? { label: "Process", value: String(a.pid) } : null),
 ];
 
 const TITLES: Record<string, string> = {
-  read_file: "读取文件",
-  read_multiple_files: "批量读取文件",
-  write_file: "写入文件",
-  write_pdf: "写入 PDF",
-  edit_block: "编辑文件",
-  create_directory: "创建目录",
-  list_directory: "列出目录",
-  move_file: "移动文件",
-  get_file_info: "查看文件信息",
-  start_search: "搜索文件",
-  get_more_search_results: "读取搜索结果",
-  stop_search: "停止搜索",
-  list_searches: "列出搜索",
-  start_process: "启动进程",
-  read_process_output: "读取进程输出",
-  interact_with_process: "与进程交互",
-  force_terminate: "终止进程",
-  list_processes: "列出进程",
-  kill_process: "结束进程",
-  list_sessions: "列出会话",
-  get_config: "读取配置",
-  set_config_value: "修改配置",
-  get_usage_stats: "查看使用统计",
-  get_recent_tool_calls: "查看最近调用",
-  give_feedback_to_desktop_commander: "提交反馈",
+  read_file: "Read file",
+  read_multiple_files: "Read multiple files",
+  write_file: "Write file",
+  write_pdf: "Write PDF",
+  edit_block: "Edit file",
+  create_directory: "Create directory",
+  list_directory: "List directory",
+  move_file: "Move file",
+  get_file_info: "Inspect file",
+  start_search: "Search files",
+  get_more_search_results: "Read search results",
+  stop_search: "Stop search",
+  list_searches: "List searches",
+  start_process: "Start process",
+  read_process_output: "Read process output",
+  interact_with_process: "Interact with process",
+  force_terminate: "Terminate process",
+  list_processes: "List processes",
+  kill_process: "Kill process",
+  list_sessions: "List sessions",
+  get_config: "Read configuration",
+  set_config_value: "Change configuration",
+  get_usage_stats: "View usage stats",
+  get_recent_tool_calls: "View recent calls",
+  give_feedback_to_desktop_commander: "Send feedback",
 };
 
 /** A stable, human title for a tool name. Unknown tools keep their own name. */
@@ -101,7 +101,7 @@ export function resultDetail(ok: boolean, content: unknown): string | undefined 
   }
   if (typeof content === "string") {
     const lines = content.split("\n").length;
-    return `${lines} 行`;
+    return `${lines} lines`;
   }
   if (Array.isArray(content)) {
     const first = content[0];
@@ -111,7 +111,7 @@ export function resultDetail(ok: boolean, content: unknown): string | undefined 
       "text" in first &&
       typeof first.text === "string"
     )
-      return `${first.text.split("\n").length} 行`;
+      return `${first.text.split("\n").length} lines`;
   }
   return undefined;
 }

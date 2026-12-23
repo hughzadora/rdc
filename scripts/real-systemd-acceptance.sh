@@ -136,7 +136,7 @@ chown "$user_name:$user_name" "$home/.config/tunnel-client/existing.yaml"
 as_user "RDC_API_KEY='$key' $cli setup --yes --no-autostart" > "$work/setup.out" 2>&1 || { cat "$work/setup.out"; fail 'first setup'; }
 grep -q 'service registered' "$work/setup.out" || { cat "$work/setup.out"; fail 'setup did not register the service'; }
 ! grep -q "$key" "$work/setup.out" || fail 'runtime key leaked in setup output'
-as_user "systemctl --user is-active remote-commander.service" | grep -q '^active$' || fail 'service is not active after setup'
+grep -qx 'active' < <(as_user "systemctl --user is-active remote-commander.service") || fail 'service is not active after setup'
 grep -q "RDC_SERVICE_VERSION=\"$release_version\"" "$unit" || fail 'unit has no service version'
 grep -q "RDC_TUNNEL_CLIENT=\"$tunnel\"" "$unit" || fail 'unit has no resolved tunnel client'
 ! grep -q "$key" "$unit" || fail 'runtime key leaked into the unit'
@@ -146,7 +146,7 @@ log "== Card 3: lifecycle and autostart =="
 for action in stop start restart; do
   as_user "$cli $action" > "$work/$action.out" 2>&1 || { cat "$work/$action.out"; fail "$action"; }
 done
-as_user "systemctl --user is-active remote-commander.service" | grep -q '^active$' || fail 'service not active after lifecycle'
+grep -qx 'active' < <(as_user "systemctl --user is-active remote-commander.service") || fail 'service not active after lifecycle'
 as_user "$cli status" > "$work/status.out" 2>&1 || true
 grep -q "Service version: $release_version" "$work/status.out" || fail 'status does not report service version'
 as_user "$cli enable" >/dev/null 2>&1 || fail 'autostart enable'
@@ -160,14 +160,14 @@ as_user "$cli enable" >/dev/null 2>&1 || fail 'autostart enable'
 loginctl terminate-user "$user_name" >/dev/null 2>&1 || fail 'terminate the user session'
 started=false
 for _ in $(seq 1 30); do
-  if as_user "systemctl --user is-active remote-commander.service" 2>/dev/null | grep -q '^active$'; then
+  if grep -qx 'active' < <(as_user "systemctl --user is-active remote-commander.service" 2>/dev/null); then
     started=true
     break
   fi
   sleep 1
 done
 $started || fail 'service did not start in a new user session'
-as_user "systemctl --user is-active remote-commander.service" | grep -q '^active$' || fail 'service not active after new session'
+grep -qx 'active' < <(as_user "systemctl --user is-active remote-commander.service") || fail 'service not active after new session'
 log "enabled service started with a new user session"
 
 log "== Card 4: journal read and follow cancellation =="
@@ -196,7 +196,7 @@ log "== Card 6: failed-service recovery =="
 as_user "systemctl --user kill -s KILL remote-commander.service" >/dev/null 2>&1 || true
 sleep 1
 as_user "RDC_API_KEY='$rotated' $cli setup --yes --no-autostart" > "$work/recover.out" 2>&1 || { cat "$work/recover.out"; fail 'failed-service setup recovery'; }
-as_user "systemctl --user is-active remote-commander.service" | grep -q '^active$' || fail 'failed service was not repaired'
+grep -qx 'active' < <(as_user "systemctl --user is-active remote-commander.service") || fail 'failed service was not repaired'
 log "failed service repaired through setup"
 
 log "== Card 7: version divergence =="
@@ -210,13 +210,13 @@ log "selected CLI $upgrade_version and service $release_version distinguished"
 log "== Card 7b: packaged upgrade and actual rollback =="
 as_user "'$fixture/dist/rdc' upgrade" > "$work/upgrade.out" 2>&1 || { cat "$work/upgrade.out"; fail 'upgrade'; }
 grep -q "Upgraded RDC service to $upgrade_version" "$work/upgrade.out" || { cat "$work/upgrade.out"; fail "upgrade did not report $upgrade_version"; }
-as_user "systemctl --user is-active remote-commander.service" | grep -q '^active$' || fail 'service not active after upgrade'
+grep -qx 'active' < <(as_user "systemctl --user is-active remote-commander.service") || fail 'service not active after upgrade'
 grep -q "RDC_SERVICE_VERSION=\\\"$upgrade_version\\\"" "$unit" || fail "upgraded unit does not record $upgrade_version"
 as_user "$cli status" > "$work/upgraded-status.out" 2>&1 || true
 grep -q "Service version: $upgrade_version" "$work/upgraded-status.out" || { cat "$work/upgraded-status.out"; fail 'status does not report the upgraded service version'; }
 log "upgrade $release_version -> $upgrade_version kept the service running"
 as_user "'$fixture/dist/rdc' rollback" > "$work/rollback.out" 2>&1 || { cat "$work/rollback.out"; fail 'actual rollback'; }
-as_user "systemctl --user is-active remote-commander.service" | grep -q '^active$' || fail 'service not active after rollback'
+grep -qx 'active' < <(as_user "systemctl --user is-active remote-commander.service") || fail 'service not active after rollback'
 grep -q "RDC_SERVICE_VERSION=\\\"$release_version\\\"" "$unit" || fail 'rollback did not restore the actual previous release'
 as_user "'$fixture/dist/rdc' upgrade" > "$work/reupgrade.out" 2>&1 || { cat "$work/reupgrade.out"; fail 're-upgrade after rollback'; }
 log "actual rollback to $release_version and re-upgrade to $upgrade_version passed"
@@ -237,7 +237,7 @@ as_user "systemctl --user daemon-reload" || fail 'reload markerless legacy unit'
 as_user "'$fixture/dist/rdc' upgrade" > "$work/legacy-upgrade.out" 2>&1 || { cat "$work/legacy-upgrade.out"; fail 'legacy migration upgrade'; }
 as_user "'$fixture/dist/rdc' rollback" > "$work/legacy-rollback.out" 2>&1 || { cat "$work/legacy-rollback.out"; fail 'legacy rollback without version marker'; }
 grep -q "RDC_SERVICE_VERSION=\\\"$upgrade_version\\\"" "$unit" && fail 'legacy rollback did not restore markerless unit'
-as_user "systemctl --user is-active remote-commander.service" | grep -q '^active$' || fail 'legacy rollback did not restore running service'
+grep -qx 'active' < <(as_user "systemctl --user is-active remote-commander.service") || fail 'legacy rollback did not restore running service'
 log "markerless legacy receipt migrated via ExecStart and rollback verified the old process/readiness"
 
 log "== Card 7d: failed upgrade staging preserves the previous service =="
@@ -246,7 +246,7 @@ if as_user "RDC_ACCEPTANCE_FAIL_STAGE=1 '$fixture/dist/rdc' upgrade" > "$work/up
 fi
 grep -q 'Could not stage' "$work/upgrade-failed.out" || fail 'expected staging failure'
 if grep -q '^Environment=RDC_SERVICE_VERSION=' "$unit"; then fail 'failed staging changed the markerless legacy unit'; fi
-as_user "systemctl --user is-active remote-commander.service" | grep -q '^active$' || fail 'service not active after failed upgrade'
+grep -qx 'active' < <(as_user "systemctl --user is-active remote-commander.service") || fail 'service not active after failed upgrade'
 log "failed staging preserved the markerless legacy unit and running service"
 
 log "== Card 8: uninstall =="

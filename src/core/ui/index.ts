@@ -256,7 +256,7 @@ export class Ui {
           durationMs === undefined ? "" : paint(` (${formatDuration(durationMs)})`, "muted");
         const body = detail ? `${detail}${timing}` : timing.trim();
         this.#emit(
-          `${guide()}  ${paint(symbols.last, "muted")} ${paint("结果", "muted")}: ${paint(mark, ok ? "success" : "failure")} ${body}\n`,
+          `${guide()}  ${paint(symbols.last, "muted")} ${paint("Result", "muted")}: ${paint(mark, ok ? "success" : "failure")} ${body}\n`,
         );
       }
       this.#resumeSpinner();
@@ -288,8 +288,8 @@ export class Ui {
         message: `${paint(options.message, options.danger ? "warning" : "plain")}${options.detail ? `\n${paint(options.detail, "muted")}` : ""}`,
         ...(options.signal ? { signal: options.signal } : {}),
         initialValue: false,
-        active: "是",
-        inactive: "否",
+        active: "yes",
+        inactive: "no",
       }),
     );
     return isCancel(answer) ? false : answer === true;
@@ -332,9 +332,11 @@ export class Ui {
     }
     this.#enqueue(() => {
       this.#suspendSpinner();
-      emit(`${guide()}\n${paint(symbols.failure, "failure")}  ${paint("操作失败", "failure")}\n`);
-      emit(`${guide()}  ${paint(symbols.branch, "muted")} 发生了什么: ${report.what}\n`);
-      emit(`${guide()}  ${paint(symbols.last, "muted")} 怎么解决: ${report.fix}${command}\n`);
+      emit(
+        `${guide()}\n${paint(symbols.failure, "failure")}  ${paint("Operation failed", "failure")}\n`,
+      );
+      emit(`${guide()}  ${paint(symbols.branch, "muted")} What happened: ${report.what}\n`);
+      emit(`${guide()}  ${paint(symbols.last, "muted")} How to fix: ${report.fix}${command}\n`);
       emit(`${guide()}\n`);
       this.#resumeSpinner();
     });

@@ -9,4 +9,5 @@ if ! command -v actionlint >/dev/null; then
   exit 1
 fi
 actionlint
+editorconfig-checker
 bun run action-pins

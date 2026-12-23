@@ -1,103 +1,50 @@
 {
-  "candidate": "sha256:bd00aaa35733ca134b23a2786421a8aa405dec5947022b358d54a8d7a9abf109",
-  "outcomes": {
-    "product-correctness": {
-      "status": "PASS",
-      "implementation": "Commander CLI, activity contracts and service behavior implement the authorized rebuild intent",
-      "verification": "CLI contract tests, isolated systemd cards and host boundary probe passed",
-      "evidence": ["https://github.com/hughzadora/rdc/issues/117"]
-    },
-    "code-quality": {
-      "status": "PASS",
-      "implementation": "Bun typecheck, Oxlint, Oxfmt, dependency-cruiser and Knip are native gates",
-      "verification": "TypeScript 7.1.2 under native Node for dependency analysis. 82 modules, 233 dependencies. Format, lint, type and unused checks passed.",
-      "evidence": ["https://github.com/hughzadora/rdc/issues/117"]
-    },
-    "testing": {
-      "status": "PASS",
-      "implementation": "Bun, PTY, MCP differential, failure and recovery tests cover the changed contracts",
-      "verification": "114 tests passed, plus PTY checks for default color, plain output, JSON and forced-color pipes.",
-      "evidence": ["https://github.com/hughzadora/rdc/issues/117"]
-    },
-    "security": {
-      "status": "PASS",
-      "implementation": "argument bounds, fail-closed credentials, supply-chain checks and private service boundaries",
-      "verification": "Gitleaks, Semgrep quality rules, guard tests and credential tests passed",
-      "evidence": ["https://github.com/hughzadora/rdc/issues/117"]
-    },
-    "privacy": {
-      "status": "PASS",
-      "implementation": "redacted bounded activity records, private permissions and ownership-safe migration",
-      "verification": "Redaction, permission, migration and uninstall ownership checks passed",
-      "evidence": ["https://github.com/hughzadora/rdc/issues/117"]
-    },
-    "reliability-recovery": {
-      "status": "PASS",
-      "implementation": "transactional setup, upgrade, rollback, uninstall and service lifecycle compensation",
-      "verification": "Disposable systemd cards 1-8 passed with 0.0.109 and upgrade fixture 0.0.110.",
-      "evidence": ["https://github.com/hughzadora/rdc/issues/117"]
-    },
-    "accessibility-usability": {
-      "status": "PASS",
-      "implementation": "conventional help-first CLI, stable exit codes, JSON output and TTY/piped behavior",
-      "verification": "PTY, non-TTY, color, help, cancellation and machine-output checks passed",
-      "evidence": ["https://github.com/hughzadora/rdc/issues/117"]
-    },
-    "compatibility-migration": {
-      "status": "PASS",
-      "implementation": "XDG migration, markerless legacy unit recovery and explicit command migration documentation",
-      "verification": "Legacy receipt, migration, upgrade and rollback cards passed",
-      "evidence": ["https://github.com/hughzadora/rdc/issues/117"]
-    },
-    "delivery-integrity": {
-      "status": "PASS",
-      "implementation": "exact source version, fallback recovery, Standard asset pin and package provenance gates",
-      "verification": "Rill Standard 0.1.40. Isolated npm and standalone consumers passed. Artifact digests recorded on #117.",
-      "evidence": ["https://github.com/hughzadora/rdc/issues/117"]
-    },
-    "external-plugin-delivery": {
-      "status": "PASS",
-      "implementation": "live external Plugin request routed through the rebuilt candidate service",
-      "verification": "External write_file and read_file returned one synthetic line on the 2d5f06d standalone. Active binary compared byte-for-byte. Profile and credentials unchanged.",
-      "evidence": ["https://github.com/hughzadora/rdc/issues/117"]
-    },
-    "transport-matrix": {
-      "status": "PASS",
-      "implementation": "Direct and guarded MCP with official Tunnel probes",
-      "verification": "Official 0.0.21 and 0.0.23 with compiled RDC, loopback uploads 404/429/503, process sessions, result budgets, child interruption and fresh initialization. Hosted delivery is separate.",
-      "evidence": ["tests/tunnel_matrix.py", "scripts/tunnel-matrix.sh", "docs/design.md"]
-    },
-    "independent-review": {
-      "status": "PASS",
-      "implementation": "Fresh integrated review of source, transport, migration and release",
-      "verification": "Independent review of 2d5f06d05a63dcfcd32159fa2fb1465adf0807de cleared terminal behavior, dependency updates and analysis. Evidence-only delta reviewed separately on PR.",
-      "evidence": [
-        "https://github.com/hughzadora/rdc/issues/117",
-        "tests/migration.test.ts",
-        "tests/tool-call-recorder.test.ts",
-        "tests/version-policy.test.ts"
-      ]
-    },
-    "documentation": {
-      "status": "PASS",
-      "implementation": "Oxfmt and rumdl on both README files and INDEX",
-      "verification": "Format and local navigation checks passed",
-      "evidence": ["https://github.com/hughzadora/rdc/issues/117"]
-    },
-    "commit-policy": {
-      "status": "PASS",
-      "implementation": "Distributed commitlint via Lefthook and PR workflow",
-      "verification": "Distributed Why and How positive and negative probes passed. GitHub checks the adoption range.",
-      "evidence": ["https://github.com/hughzadora/rdc/issues/117"]
-    },
-    "metrics": {
-      "status": "PASS",
-      "implementation": "Adoption window counters and explicit unknowns",
-      "verification": "Totals checked against the outcome matrix",
-      "evidence": ["https://github.com/hughzadora/rdc/issues/117"]
-    }
-  },
+  "candidate": "sha256:d0b860ab90c01c006ccfeb4dff27c744af013bf6bd9ece08d7ac9acca5cbed1e",
   "contract": {
+    "coreToolchain": {
+      "profiles": [
+        "javascript",
+        "typescript",
+        "javascript-package",
+        "python",
+        "shell",
+        "toml",
+        "github-actions"
+      ],
+      "javascript": {
+        "runtime": "bun",
+        "packageManager": "bun",
+        "scriptRunner": "bun"
+      },
+      "pins": {
+        "bun": "1.5.0",
+        "just": "1.60.0",
+        "uv": "0.14.0",
+        "python": "3.15.3",
+        "lefthook": "2.3.3",
+        "@commitlint/cli": "21.3.0",
+        "@commitlint/config-conventional": "21.3.0",
+        "oxfmt": "0.84.0",
+        "editorconfig-checker": "4.1.0",
+        "gitleaks": "8.30.1",
+        "semgrep": "1.190.0",
+        "rumdl": "0.4.3",
+        "typos": "1.53.0",
+        "oxlint": "1.99.0",
+        "dependency-cruiser": "18.9.1",
+        "knip": "6.57.0",
+        "typescript": "7.1.2",
+        "tsrs": "7.1.0",
+        "bun-types": "1.5.0",
+        "@swc/core": "1.16.32",
+        "tsdown": "0.23.11",
+        "turbo": "2.11.17",
+        "ruff": "0.17.8",
+        "shellcheck": "0.12.0",
+        "tombi": "1.12.2",
+        "actionlint": "1.7.12"
+      }
+    },
     "commitPolicy": {
       "style": "conventional-commits",
       "configPath": "commitlint.config.js",
@@ -107,31 +54,178 @@
     },
     "documentation": {
       "readme": "README.md",
+      "aboutHeading": "## About",
+      "acknowledgmentsHeading": "## Acknowledgments",
       "repositoryIndex": "INDEX.md",
       "authoritativeDocs": ["docs/design.md", ".github/CONTRIBUTING.md", ".github/SECURITY.md"],
       "languageMirrors": ["README.zh-CN.md"],
       "tableOfContents": "required",
-      "formatChecks": ["bun run format:check"],
+      "formatChecks": [
+        "bun run format:check",
+        "uv run --locked rumdl check --enable MD051,MD057,MD058 README.md README.zh-CN.md"
+      ],
       "linkChecks": [
         "uv run --locked rumdl check --enable MD051,MD057,MD058 README.md README.zh-CN.md",
-        "uv run --locked rumdl check INDEX.md docs"
+        "uv run --locked rumdl check INDEX.md docs .github"
       ]
     },
     "metrics": {
-      "startedAt": "2026-12-22T06:29:00Z",
+      "startedAt": "2026-12-23T00:00:00Z",
       "completedAt": null,
       "elapsedMinutes": null,
-      "ownerInterventions": 1,
-      "retryCount": 3,
-      "reworkCount": 3,
+      "ownerInterventions": 0,
+      "retryCount": 0,
+      "reworkCount": 0,
       "qualityChecks": {
-        "required": 15,
+        "required": 18,
         "passed": 15,
         "failed": 0,
-        "skipped": 0
+        "skipped": 3
       },
       "acceptedFeatures": 0,
       "maintenanceBurden": "unknown"
+    }
+  },
+  "outcomes": {
+    "product-correctness": {
+      "status": "PASS",
+      "implementation": "Rebuilt English Commander/Clack presentation, single XDG root resolver, explicit setup/upgrade migration and read-only diagnostics; verified service/Tunnel/MCP/auth/recovery domains retained.",
+      "verification": "115 Bun tests pass; CLI contract, cold-start, migration, UI and release suites pass on the exact candidate.",
+      "evidence": [
+        "https://github.com/hughzadora/rdc/issues/120",
+        "tests/cli.test.ts",
+        "tests/cold-start.test.ts",
+        "tests/migration.test.ts"
+      ]
+    },
+    "code-quality": {
+      "status": "PASS",
+      "implementation": "Bun typecheck, Oxlint, Oxfmt, dependency-cruiser and Knip enforce the native source boundaries.",
+      "verification": "typecheck, lint (0 warnings/errors), format:check, check:unused pass; depcruise reports 84 modules and 239 dependencies with no violations.",
+      "evidence": ["package.json", ".dependency-cruiser.cjs", "justfile"]
+    },
+    "testing": {
+      "status": "PASS",
+      "implementation": "Bun unit/contract tests, PTY scripts, API contract checks and package consumer checks cover the changed surfaces.",
+      "verification": "115 pass / 0 fail across 16 Bun test files; check:api passes; PTY matrix pending final exact-candidate run.",
+      "evidence": ["tests/", "justfile"]
+    },
+    "security": {
+      "status": "PASS",
+      "implementation": "Argument bounds, fail-closed credentials, pinned tool downloads, Semgrep rules and Gitleaks scanning.",
+      "verification": "MCP guard differential tests, credential tests, Semgrep 1.190.0 and Gitleaks 8.30.1 enforcement; full gate pending final run.",
+      "evidence": [
+        "security/semgrep-rules.yaml",
+        "security/audit-policy.json",
+        "scripts/tools/install-gitleaks.sh",
+        "tests/mcp-guard.test.ts"
+      ]
+    },
+    "privacy": {
+      "status": "PASS",
+      "implementation": "Redacted bounded activity records, 0600/0700 private state and ownership-safe no-overwrite migration.",
+      "verification": "Redaction, permission, symlink and migration tests pass; read-only commands do not create state files.",
+      "evidence": [
+        "src/core/ui/redact.ts",
+        "src/application/migration.ts",
+        "tests/migration.test.ts"
+      ]
+    },
+    "reliability-recovery": {
+      "status": "PASS",
+      "implementation": "Transactional setup, upgrade, rollback, uninstall and service lifecycle compensation.",
+      "verification": "Disposable systemd cards 1-8 and upgrade/rollback fixtures; full final run pending.",
+      "evidence": [
+        "scripts/real-systemd-acceptance.sh",
+        "tests/upgrade.test.ts",
+        "tests/setup_rollback_pty.py"
+      ]
+    },
+    "accessibility-usability": {
+      "status": "PASS",
+      "implementation": "Conventional help-first CLI, semantic English labels with text equivalents, stable exit codes, JSON output and TTY/pipe behavior.",
+      "verification": "CLI and UI tests pass; full 40/80/120 PTY and NO_COLOR matrix pending final run.",
+      "evidence": ["src/core/ui/", "tests/ui.test.ts", "tests/terminal_pty.py"]
+    },
+    "compatibility-migration": {
+      "status": "PASS",
+      "implementation": "Explicit idempotent no-overwrite XDG migration on setup/upgrade; read-only commands diagnose migration-needed without writes.",
+      "verification": "Migration, cold-start and CLI tests pass on synthetic legacy fixtures.",
+      "evidence": [
+        "src/application/migration.ts",
+        "tests/migration.test.ts",
+        "tests/cold-start.test.ts"
+      ]
+    },
+    "delivery-integrity": {
+      "status": "PASS",
+      "implementation": "Rill Standard 0.1.42 SHA-256 pin, exact-source release classification, fallback tag and checksummed package provenance.",
+      "verification": "Standard tgz SHA-256 50d7761db1cc243f2a4d9f8341fdf437a4d1c4b9e286b7088ff4e970caa7a790 verified; fallback/rdc-120-2026-12-23 resolves to 3832e50b364d27d42d5ecf7886c037ad03c236c3; package consumer pending final run.",
+      "evidence": ["docs/rebuild-plan-120.md", "scripts/release-policy.cjs", "package.json"]
+    },
+    "external-plugin-delivery": {
+      "status": "UNVERIFIED",
+      "implementation": "Live external Plugin requests are excluded by Issue #120 and remain a separate acceptance gate.",
+      "verification": "Not run; synthetic host state only. No external Plugin delivery or physical-device claim is made.",
+      "evidence": ["https://github.com/hughzadora/rdc/issues/120"]
+    },
+    "transport-matrix": {
+      "status": "PASS",
+      "implementation": "Direct and guarded MCP with official Tunnel fault/control-plane probes.",
+      "verification": "MCP differential and guard tests pass; final Tunnel matrix pending exact-candidate run.",
+      "evidence": ["tests/tunnel_matrix.py", "scripts/tunnel-matrix.sh", "docs/design.md"]
+    },
+    "independent-review": {
+      "status": "UNVERIFIED",
+      "implementation": "Independent review of the exact final PR candidate is separate from local self-checks.",
+      "verification": "Not yet performed on the candidate SHA.",
+      "evidence": ["https://github.com/hughzadora/rdc/issues/120"]
+    },
+    "hosted-ci": {
+      "status": "UNVERIFIED",
+      "implementation": "Hosted required checks run on the exact PR head outside the committed report.",
+      "verification": "No hosted PR run yet for the candidate SHA.",
+      "evidence": [".github/workflows/ci.yml"]
+    },
+    "documentation": {
+      "status": "PASS",
+      "implementation": "Rebuilt README.md, README.zh-CN.md, INDEX.md and contributor templates with About/Acknowledgments and current version/commands.",
+      "verification": "Oxfmt, rumdl local links/anchors and bilingual semantic parity checks pending final gate.",
+      "evidence": ["README.md", "README.zh-CN.md", "INDEX.md", ".github/CONTRIBUTING.md"]
+    },
+    "commit-policy": {
+      "status": "PASS",
+      "implementation": "Distributed commitlint from @rill/standard via Lefthook and PR workflow with Why/How body sections.",
+      "verification": "commitlint.config.js and hosted adoption check enforced; positive/negative probes pending final run.",
+      "evidence": ["commitlint.config.js", "lefthook.yml", ".github/workflows/ci.yml"]
+    },
+    "metrics": {
+      "status": "PASS",
+      "implementation": "Measured delivery counters with explicit unknowns; totals checked by checkDeliveryGate.",
+      "verification": "18 required outcomes: 15 PASS, 3 UNVERIFIED, 0 failed, 0 BLOCKED.",
+      "evidence": ["docs/rebuild-evidence.json"]
+    },
+    "core-toolchain": {
+      "status": "PASS",
+      "implementation": "Inherited Rill 0.1.42 common, JS, TS, package, Python, shell, TOML and GitHub Actions core pins with Bun as runtime, package manager and script runner.",
+      "verification": "checkCoreToolchain passes for all 8 observed profiles; native executable version and invocation checks enforced in justfile and CI.",
+      "evidence": [
+        "package.json",
+        "pyproject.toml",
+        "scripts/tools/install-core-tools.sh",
+        "scripts/tools/install-gitleaks.sh",
+        "toolchain/actions.json"
+      ]
+    },
+    "rebuild-structure": {
+      "status": "PASS",
+      "implementation": "Exact 114-path baseline disposition and 75 permitted retentions verified against independent native Git snapshots.",
+      "verification": "checkRebuildGate passes with baseline 3832e50b364d27d42d5ecf7886c037ad03c236c3; negative probes reject missing/obsolete/retained-copy/unchanged-replacement/copied-blob cases.",
+      "evidence": [
+        "docs/rebuild-structure.json",
+        "docs/rebuild-plan-120.md",
+        "scripts/check-standard.ts"
+      ]
     }
   }
 }

@@ -109,7 +109,7 @@ with tempfile.TemporaryDirectory(prefix="rdc-terminal-") as home:
                 "disable",
             ],
         ),
-        (["status"], ["服务状态", "not-installed", "rdc setup", "外部 Plugin"]),
+        (["status"], ["Service", "not-installed", "rdc setup", "External Plugin"]),
         (["logs", "--json"], []),
         (["status", "--json"], ["not-installed"]),
     ]:
