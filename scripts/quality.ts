@@ -13,7 +13,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { extname, join, relative, resolve as resolvePath, sep } from "node:path";
 
 /** The scanner version the rules were qualified against. */
-const SEMGREP_VERSION = "1.189.0";
+const SEMGREP_VERSION = "1.190.0";
 
 /** The rule ids this runner knows how to qualify. */
 const RULES = [

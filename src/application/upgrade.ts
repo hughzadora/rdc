@@ -1,4 +1,5 @@
-import { configRoot } from "./installation.js";
+import { configHome, stateRoot } from "../platform/xdg.js";
+import { migrateStateRoot } from "./migration.js";
 import { activeHealthPath } from "./active-health.js";
 import { pollConfirmed } from "./poll.js";
 import { APP_SCHEMA } from "../contracts/status.js";
@@ -16,16 +17,15 @@ import {
 } from "node:fs";
 
 import { join } from "node:path";
-import { authPath, dataRoot, readInstallation, statePath } from "./installation.js";
+import { authPath, readInstallation, statePath } from "./installation.js";
 import { compensate } from "./compensation.js";
 import { version } from "../../app-metadata.js";
 import { ui } from "../core/ui/index.js";
 
 const unitName = "remote-commander.service";
-const configHome = configRoot();
-const unitPath = join(configHome, "systemd", "user", unitName);
-const backupRoot = join(dataRoot(), "upgrade-backup");
-const pendingBackup = join(dataRoot(), `upgrade-backup-${process.pid}`);
+const unitPath = join(configHome(), "systemd", "user", unitName);
+const backupRoot = join(stateRoot(), "upgrade-backup");
+const pendingBackup = join(stateRoot(), `upgrade-backup-${process.pid}`);
 
 type Snapshot = {
   receipt: Buffer;
@@ -43,7 +43,7 @@ function run(
   command: string,
   args: string[],
   env = process.env,
-): { code: number; stdout: string; stderr: string } {
+): { code: number | null; stdout: string; stderr: string } {
   const result = Bun.spawnSync([command, ...args], {
     env,
     timeout: command === "systemctl" ? (args[1] === "show" ? 2000 : 15000) : 60000,
@@ -56,11 +56,11 @@ function run(
   };
 }
 
-function systemctl(...args: string[]): { code: number; stdout: string } {
+function systemctl(...args: string[]): { code: number | null; stdout: string } {
   return run("systemctl", ["--user", ...args]);
 }
 
-function requireSuccess(args: string[], result: { code: number }): void {
+function requireSuccess(args: string[], result: { code: number | null }): void {
   if (result.code !== 0) throw new Error(`systemctl --user ${args.join(" ")} failed.`);
 }
 
@@ -207,7 +207,7 @@ function stageCurrentCli(old: Snapshot, stage: string): { unit: Buffer; receipt:
     mode: 0o600,
   });
   const oldReceipt = JSON.parse(old.receipt.toString("utf8")) as Record<string, unknown>;
-  const profileDir = join(configHome, "tunnel-client");
+  const profileDir = join(configHome(), "tunnel-client");
   const profile = APP_SCHEMA.profileName.safeParse(oldReceipt.profile).data;
   if (!profile) throw new Error("The installation receipt has no Tunnel profile.");
   const profilePath = join(profileDir, `${profile}.yaml`);
@@ -366,9 +366,10 @@ async function restore(snapshot: Snapshot, reason: string, operation = "Upgrade"
 export async function upgrade(): Promise<number> {
   if (process.platform !== "linux" || process.arch !== "x64")
     throw new Error("RDC supports Linux x86-64 only.");
+  migrateStateRoot();
   const old = await currentSnapshot();
   if (old.serviceVersion === version) throw new Error(`The RDC service already runs ${version}.`);
-  const stage = mkdtempSync(join(dataRoot(), "upgrade-stage-"));
+  const stage = mkdtempSync(join(stateRoot(), "upgrade-stage-"));
   let cutoverStarted = false;
   try {
     const staged = stageCurrentCli(old, stage);
@@ -380,7 +381,7 @@ export async function upgrade(): Promise<number> {
     await waitForNewService(old.health);
     writeAtomic(statePath(), staged.receipt);
     writeFileSync(join(pendingBackup, "committed"), `${version}\n`, { mode: 0o600 });
-    const priorBackup = join(dataRoot(), `upgrade-backup-prior-${process.pid}`);
+    const priorBackup = join(stateRoot(), `upgrade-backup-prior-${process.pid}`);
     if (existsSync(backupRoot)) renameSync(backupRoot, priorBackup);
     try {
       renameSync(pendingBackup, backupRoot);
@@ -391,8 +392,8 @@ export async function upgrade(): Promise<number> {
     if (existsSync(priorBackup)) rmSync(priorBackup, { recursive: true, force: true });
     const message = `Upgraded RDC service to ${version}. Rollback data retained in ${backupRoot}.\n`;
     if (ui().mode === "pretty" && process.stdout.isTTY === true) {
-      ui().log(`已升级 RDC 服务到 ${version}`, { tone: "success" });
-      ui().outro(`回滚数据保留在 ${backupRoot}`);
+      ui().log(`Upgraded RDC service to ${version}`, { tone: "success" });
+      ui().outro(`Rollback data retained in ${backupRoot}`);
     } else process.stdout.write(message);
     return 0;
   } catch (error) {
@@ -457,7 +458,7 @@ export async function rollback(): Promise<number> {
           (await isReady(health))
         ) {
           if (ui().mode === "pretty" && process.stdout.isTTY === true)
-            ui().outro(`已回滚 RDC 服务到 ${previous.serviceVersion ?? "legacy"}`);
+            ui().outro(`Rolled back RDC service to ${previous.serviceVersion ?? "legacy"}`);
           else
             process.stdout.write(
               `Rolled back RDC service to ${previous.serviceVersion ?? "legacy"}.\n`,
@@ -470,7 +471,7 @@ export async function rollback(): Promise<number> {
     }
     if (runtimeState().running) throw new Error("Previous service should remain stopped.");
     if (ui().mode === "pretty" && process.stdout.isTTY === true)
-      ui().outro("已回滚 RDC 服务，保持停止状态");
+      ui().outro("Rolled back RDC service and preserved its stopped state");
     else process.stdout.write("Rolled back RDC service and preserved its stopped state.\n");
     return 0;
   } catch (error) {

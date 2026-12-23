@@ -1,0 +1,502 @@
+{
+  "baseline": "3832e50b364d27d42d5ecf7886c037ad03c236c3",
+  "candidate": "bf08de5edc634e7f40353541d4ac940059dd572a",
+  "artifacts": {
+    ".editorconfig": {
+      "action": "retain",
+      "rationale": "Inherited formatting contract already aligned with the native core toolchain."
+    },
+    ".github/CONTRIBUTING.md": {
+      "action": "retain",
+      "rationale": "Explicitly retained verified behavior and compatibility contract; exact blob unchanged."
+    },
+    ".github/ISSUE_TEMPLATE/feature_request.yml": {
+      "action": "retain",
+      "rationale": "Explicitly retained verified behavior and compatibility contract; exact blob unchanged."
+    },
+    ".github/PULL_REQUEST_TEMPLATE.md": {
+      "action": "retain",
+      "rationale": "Explicitly retained verified behavior and compatibility contract; exact blob unchanged."
+    },
+    ".github/SECURITY.md": {
+      "action": "retain",
+      "rationale": "Explicitly retained verified behavior and compatibility contract; exact blob unchanged."
+    },
+    ".github/dependabot.yml": {
+      "action": "retain",
+      "rationale": "Explicitly retained verified behavior and compatibility contract; exact blob unchanged."
+    },
+    ".github/repo-metadata.json": {
+      "action": "retain",
+      "rationale": "Authoritative product maturity metadata kept separate from documentation."
+    },
+    ".gitignore": {
+      "action": "retain",
+      "rationale": "Tracked ignore rules already covering .tools and generated build output."
+    },
+    ".oxfmtrc.json": {
+      "action": "retain",
+      "rationale": "Pinned Oxfmt configuration already matching 0.84.0."
+    },
+    "AGENTS.md": {
+      "action": "retain",
+      "rationale": "Authoritative repository instructions; updated links and branch policy already current."
+    },
+    "LICENSE": {
+      "action": "retain",
+      "rationale": "Required MIT license notice; preserved verbatim and linked from README and package files."
+    },
+    "THIRD_PARTY_NOTICES.md": {
+      "action": "retain",
+      "rationale": "Required redistribution notice; preserved verbatim and linked from README."
+    },
+    "app-metadata.ts": {
+      "action": "retain",
+      "rationale": "Single-source version projection generated from package.json; verified and explicitly permitted."
+    },
+    "bin/rdc": {
+      "action": "retain",
+      "rationale": "Published Bun package executable launcher; verified and explicitly permitted."
+    },
+    "commitlint.config.js": {
+      "action": "retain",
+      "rationale": "Distributed commitlint configuration from @rill/standard; preserves Why/How body rule."
+    },
+    "docs/openapi.json": {
+      "action": "retain",
+      "rationale": "Generated APP_SCHEMA projection; canonical inputs unchanged."
+    },
+    "docs/rdc-108.md": {
+      "action": "retain",
+      "rationale": "Dated 0.0.108 engineering record preserved as immutable history."
+    },
+    "docs/rebuild-acceptance-2026-12-21.md": {
+      "action": "retain",
+      "rationale": "Dated 2026-12-21 acceptance record preserved as immutable history."
+    },
+    "docs/rebuild-evidence.json": {
+      "action": "replace",
+      "targets": ["docs/rebuild-permitted-retentions.json", "docs/rebuild-plan-120.md"],
+      "rationale": "Upgrade the v0.1.40 outcome report to the v0.1.42 contract and add the exact structural and permitted-retention evidence records."
+    },
+    "docs/v0.0.100-acceptance.md": {
+      "action": "retain",
+      "rationale": "Dated v0.0.100 acceptance record preserved as immutable history."
+    },
+    "docs/v0.0.3-acceptance.md": {
+      "action": "retain",
+      "rationale": "Dated v0.0.3 acceptance record preserved as immutable history."
+    },
+    "lefthook.yml": {
+      "action": "retain",
+      "rationale": "Registered local hooks enforcing format, commit message and pre-push checks."
+    },
+    "scripts/api.ts": {
+      "action": "retain",
+      "rationale": "Explicitly retained verified behavior and compatibility contract; exact blob unchanged."
+    },
+    "scripts/audit.ts": {
+      "action": "retain",
+      "rationale": "Explicitly retained verified behavior and compatibility contract; exact blob unchanged."
+    },
+    "scripts/build-version-fixture.ts": {
+      "action": "retain",
+      "rationale": "Explicitly retained verified behavior and compatibility contract; exact blob unchanged."
+    },
+    "scripts/check-actions.ts": {
+      "action": "retain",
+      "rationale": "Explicitly retained verified behavior and compatibility contract; exact blob unchanged."
+    },
+    "scripts/compile.ts": {
+      "action": "retain",
+      "rationale": "Explicitly retained verified behavior and compatibility contract; exact blob unchanged."
+    },
+    "scripts/package-linux.sh": {
+      "action": "retain",
+      "rationale": "Explicitly retained verified behavior and compatibility contract; exact blob unchanged."
+    },
+    "scripts/real-systemd-acceptance.sh": {
+      "action": "retain",
+      "rationale": "Explicitly retained verified behavior and compatibility contract; exact blob unchanged."
+    },
+    "scripts/staged-checks.ts": {
+      "action": "retain",
+      "rationale": "Explicitly retained verified behavior and compatibility contract; exact blob unchanged."
+    },
+    "scripts/tunnel-matrix.sh": {
+      "action": "retain",
+      "rationale": "Explicitly retained verified behavior and compatibility contract; exact blob unchanged."
+    },
+    "scripts/verify-package.ts": {
+      "action": "retain",
+      "rationale": "Explicitly retained verified behavior and compatibility contract; exact blob unchanged."
+    },
+    "security/audit-policy.json": {
+      "action": "retain",
+      "rationale": "Authoritative advisory register and expiry policy."
+    },
+    "security/semgrep-rules.yaml": {
+      "action": "retain",
+      "rationale": "Pinned Semgrep rules executed by scripts/quality.ts."
+    },
+    "src/application/activity-stream.ts": {
+      "action": "retain",
+      "rationale": "Explicitly retained verified behavior and compatibility contract; exact blob unchanged."
+    },
+    "src/application/compensation.ts": {
+      "action": "retain",
+      "rationale": "Explicitly retained verified behavior and compatibility contract; exact blob unchanged."
+    },
+    "src/application/entrypoint.ts": {
+      "action": "retain",
+      "rationale": "Explicitly retained verified behavior and compatibility contract; exact blob unchanged."
+    },
+    "src/application/poll.ts": {
+      "action": "retain",
+      "rationale": "Explicitly retained verified behavior and compatibility contract; exact blob unchanged."
+    },
+    "src/application/serve.ts": {
+      "action": "retain",
+      "rationale": "Explicitly retained verified behavior and compatibility contract; exact blob unchanged."
+    },
+    "src/bin/mcp-guard.ts": {
+      "action": "retain",
+      "rationale": "Explicitly retained verified behavior and compatibility contract; exact blob unchanged."
+    },
+    "src/cli/entry.ts": {
+      "action": "retain",
+      "rationale": "Explicitly retained verified behavior and compatibility contract; exact blob unchanged."
+    },
+    "src/contracts/events.ts": {
+      "action": "retain",
+      "rationale": "Explicitly retained verified behavior and compatibility contract; exact blob unchanged."
+    },
+    "src/contracts/status.ts": {
+      "action": "retain",
+      "rationale": "Explicitly retained verified behavior and compatibility contract; exact blob unchanged."
+    },
+    "src/core/ui/format.ts": {
+      "action": "retain",
+      "rationale": "Explicitly retained verified behavior and compatibility contract; exact blob unchanged."
+    },
+    "src/core/ui/redact.ts": {
+      "action": "retain",
+      "rationale": "Explicitly retained verified behavior and compatibility contract; exact blob unchanged."
+    },
+    "src/core/ui/theme.ts": {
+      "action": "retain",
+      "rationale": "Explicitly retained verified behavior and compatibility contract; exact blob unchanged."
+    },
+    "src/platform/journal.ts": {
+      "action": "retain",
+      "rationale": "Explicitly retained verified behavior and compatibility contract; exact blob unchanged."
+    },
+    "src/platform/process.ts": {
+      "action": "retain",
+      "rationale": "Explicitly retained verified behavior and compatibility contract; exact blob unchanged."
+    },
+    "src/platform/service.ts": {
+      "action": "retain",
+      "rationale": "Explicitly retained verified behavior and compatibility contract; exact blob unchanged."
+    },
+    "src/storage/auth.ts": {
+      "action": "retain",
+      "rationale": "Explicitly retained verified behavior and compatibility contract; exact blob unchanged."
+    },
+    "src/tunnel/command.ts": {
+      "action": "retain",
+      "rationale": "Explicitly retained verified behavior and compatibility contract; exact blob unchanged."
+    },
+    "src/tunnel/guard.ts": {
+      "action": "retain",
+      "rationale": "Explicitly retained verified behavior and compatibility contract; exact blob unchanged."
+    },
+    "src/tunnel/resolve.ts": {
+      "action": "retain",
+      "rationale": "Explicitly retained verified behavior and compatibility contract; exact blob unchanged."
+    },
+    "src/tunnel/tool-call-recorder.ts": {
+      "action": "retain",
+      "rationale": "Explicitly retained verified behavior and compatibility contract; exact blob unchanged."
+    },
+    "tests/activity-stream.test.ts": {
+      "action": "retain",
+      "rationale": "Explicitly retained verified behavior and compatibility contract; exact blob unchanged."
+    },
+    "tests/activity.test.ts": {
+      "action": "retain",
+      "rationale": "Explicitly retained verified behavior and compatibility contract; exact blob unchanged."
+    },
+    "tests/api.test.ts": {
+      "action": "retain",
+      "rationale": "Explicitly retained verified behavior and compatibility contract; exact blob unchanged."
+    },
+    "tests/auth.test.ts": {
+      "action": "retain",
+      "rationale": "Explicitly retained verified behavior and compatibility contract; exact blob unchanged."
+    },
+    "tests/credential_pty.py": {
+      "action": "retain",
+      "rationale": "Explicitly retained verified behavior and compatibility contract; exact blob unchanged."
+    },
+    "tests/log_exit_pty.py": {
+      "action": "retain",
+      "rationale": "Explicitly retained verified behavior and compatibility contract; exact blob unchanged."
+    },
+    "tests/mcp-guard.test.ts": {
+      "action": "retain",
+      "rationale": "Explicitly retained verified behavior and compatibility contract; exact blob unchanged."
+    },
+    "tests/platform.test.ts": {
+      "action": "retain",
+      "rationale": "Explicitly retained verified behavior and compatibility contract; exact blob unchanged."
+    },
+    "tests/setup_rollback_pty.py": {
+      "action": "retain",
+      "rationale": "Explicitly retained verified behavior and compatibility contract; exact blob unchanged."
+    },
+    "tests/tool-call-recorder.test.ts": {
+      "action": "retain",
+      "rationale": "Explicitly retained verified behavior and compatibility contract; exact blob unchanged."
+    },
+    "tests/tunnel-resolve.test.ts": {
+      "action": "retain",
+      "rationale": "Explicitly retained verified behavior and compatibility contract; exact blob unchanged."
+    },
+    "tests/tunnel.test.ts": {
+      "action": "retain",
+      "rationale": "Explicitly retained verified behavior and compatibility contract; exact blob unchanged."
+    },
+    "tests/tunnel_client_pty.py": {
+      "action": "retain",
+      "rationale": "Explicitly retained verified behavior and compatibility contract; exact blob unchanged."
+    },
+    "tests/tunnel_matrix.py": {
+      "action": "retain",
+      "rationale": "Explicitly retained verified behavior and compatibility contract; exact blob unchanged."
+    },
+    "tests/uninstall_rollback_pty.py": {
+      "action": "retain",
+      "rationale": "Explicitly retained verified behavior and compatibility contract; exact blob unchanged."
+    },
+    "tests/version-policy.test.ts": {
+      "action": "retain",
+      "rationale": "Explicitly retained verified behavior and compatibility contract; exact blob unchanged."
+    },
+    "tests/version_pty.py": {
+      "action": "retain",
+      "rationale": "Explicitly retained verified behavior and compatibility contract; exact blob unchanged."
+    },
+    "toolchain/actions.json": {
+      "action": "retain",
+      "rationale": "Immutable GitHub Actions pin registry verified by action-pins."
+    },
+    "tsconfig.json": {
+      "action": "retain",
+      "rationale": "TypeScript 7.1.2 configuration already aligned with tsrs and tsdown."
+    },
+    "tsdown.config.ts": {
+      "action": "retain",
+      "rationale": "Pinned tsdown 0.23.11 build configuration for the Bun package."
+    },
+    "turbo.json": {
+      "action": "retain",
+      "rationale": "Extension task cache definition for Turbo 2.11.17; not a substitute for core tools."
+    },
+    ".dependency-cruiser.cjs": {
+      "action": "replace",
+      "targets": [".dependency-cruiser.cjs"],
+      "rationale": "Native Bun depcruise graph enforcement with verified 84-module/239-dependency result."
+    },
+    ".github/ISSUE_TEMPLATE/bug_report.yml": {
+      "action": "replace",
+      "targets": [".github/ISSUE_TEMPLATE/bug_report.yml"],
+      "rationale": "Align reported version placeholder with current release 0.0.109."
+    },
+    ".github/ISSUE_TEMPLATE/config.yml": {
+      "action": "replace",
+      "targets": [".github/ISSUE_TEMPLATE/config.yml"],
+      "rationale": "Point troubleshooting contact link to the rebuilt README diagnosis anchor."
+    },
+    ".github/SUPPORT.md": {
+      "action": "replace",
+      "targets": [".github/SUPPORT.md"],
+      "rationale": "Point support entry to the rebuilt README diagnosis anchor."
+    },
+    ".github/workflows/auto-release.yml": {
+      "action": "replace",
+      "targets": [".github/workflows/auto-release.yml"],
+      "rationale": "Explicit docs-only no-release classification with fail-closed ancestry, provenance and truncated-compare guards."
+    },
+    ".github/workflows/ci.yml": {
+      "action": "replace",
+      "targets": [".github/workflows/ci.yml"],
+      "rationale": "Hosted Bun 1.5.0 / uv 0.14.0 and distributed commit policy checks."
+    },
+    ".github/workflows/release.yml": {
+      "action": "replace",
+      "targets": [".github/workflows/release.yml"],
+      "rationale": "Hosted exact-source release provenance with current runtime pins."
+    },
+    "INDEX.md": {
+      "action": "replace",
+      "targets": ["INDEX.md"],
+      "rationale": "Rebuilt repository index mapping product, source ownership, commands, delivery and recovery."
+    },
+    "README.md": {
+      "action": "replace",
+      "targets": ["README.md"],
+      "rationale": "Rebuilt canonical English portal with current version, XDG ownership, About and Acknowledgments."
+    },
+    "README.zh-CN.md": {
+      "action": "replace",
+      "targets": ["README.zh-CN.md"],
+      "rationale": "Rebuilt semantic Chinese mirror aligned with the English portal."
+    },
+    "bun.lock": {
+      "action": "replace",
+      "targets": ["bun.lock"],
+      "rationale": "Frozen Bun lockfile updated for inherited Rill 0.1.42 core pins and Standard asset."
+    },
+    "docs/design.md": {
+      "action": "replace",
+      "targets": ["docs/design.md"],
+      "rationale": "Align declared release version with package.json."
+    },
+    "justfile": {
+      "action": "replace",
+      "targets": ["justfile"],
+      "rationale": "Canonical native core-toolchain, quality, PTY, consumer and Standard gate commands."
+    },
+    "knip.json": {
+      "action": "replace",
+      "targets": ["knip.json"],
+      "rationale": "Register release-policy.cjs as an entry so Knip checks the native release classifier."
+    },
+    "package.json": {
+      "action": "replace",
+      "targets": ["package.json"],
+      "rationale": "Inherited Rill 0.1.42 core pins, Standard asset and Bun 1.5.0 engine."
+    },
+    "pyproject.toml": {
+      "action": "replace",
+      "targets": ["pyproject.toml"],
+      "rationale": "Locked Python core pins for Ruff, rumdl, just, Semgrep, Tombi and typos."
+    },
+    "scripts/check-standard.ts": {
+      "action": "replace",
+      "targets": ["scripts/check-standard.ts"],
+      "rationale": "Executable v0.1.42 core-toolchain, rebuild-structure and delivery gate."
+    },
+    "scripts/quality.ts": {
+      "action": "replace",
+      "targets": ["scripts/quality.ts"],
+      "rationale": "Native Semgrep 1.190.0 pin and quality gate enforcement."
+    },
+    "scripts/tools/check-actions.sh": {
+      "action": "replace",
+      "targets": ["scripts/tools/check-actions.sh"],
+      "rationale": "Actionlint 1.7.12 validation and immutable action pin checks."
+    },
+    "scripts/tools/install-gitleaks.sh": {
+      "action": "replace",
+      "targets": ["scripts/tools/install-gitleaks.sh"],
+      "rationale": "Pinned Gitleaks 8.30.1 download with published SHA-256 verification."
+    },
+    "src/application/active-health.ts": {
+      "action": "replace",
+      "targets": ["src/application/active-health.ts"],
+      "rationale": "Single XDG state root resolver for legacy health discovery."
+    },
+    "src/application/commands.ts": {
+      "action": "replace",
+      "targets": ["src/application/commands.ts"],
+      "rationale": "Explicit setup/upgrade migration, read-only diagnostics and English operator copy."
+    },
+    "src/application/installation.ts": {
+      "action": "replace",
+      "targets": ["src/application/installation.ts"],
+      "rationale": "Consolidated XDG state/runtime resolution and private auth/state ownership."
+    },
+    "src/application/migration.ts": {
+      "action": "replace",
+      "targets": ["src/application/migration.ts"],
+      "rationale": "Idempotent no-overwrite transactional migration with symlink and permission guards."
+    },
+    "src/application/upgrade.ts": {
+      "action": "replace",
+      "targets": ["src/application/upgrade.ts"],
+      "rationale": "Explicit migration on upgrade and English operator copy."
+    },
+    "src/bin/rdc.ts": {
+      "action": "replace",
+      "targets": ["src/bin/rdc.ts"],
+      "rationale": "Removed unconditional migration from read-only command startup."
+    },
+    "src/core/ui/index.ts": {
+      "action": "replace",
+      "targets": ["src/core/ui/index.ts"],
+      "rationale": "Consistent English UI labels, prompts and error wording."
+    },
+    "src/core/ui/journal.ts": {
+      "action": "replace",
+      "targets": ["src/core/ui/journal.ts"],
+      "rationale": "English lifecycle, poll and MCP journal summaries with semantic colors."
+    },
+    "src/core/ui/tool-summary.ts": {
+      "action": "replace",
+      "targets": ["src/core/ui/tool-summary.ts"],
+      "rationale": "Natural English tool titles, argument labels and result summaries."
+    },
+    "src/storage/activity.ts": {
+      "action": "replace",
+      "targets": ["src/storage/activity.ts"],
+      "rationale": "Consume unified XDG state root instead of a duplicate resolver."
+    },
+    "src/tunnel/installer.ts": {
+      "action": "replace",
+      "targets": ["src/tunnel/installer.ts"],
+      "rationale": "Consume unified XDG data home and fix managed tunnel-client root resolution."
+    },
+    "tests/cli.test.ts": {
+      "action": "replace",
+      "targets": ["tests/cli.test.ts"],
+      "rationale": "Verify read-only side-effect-free behavior and English CLI contract."
+    },
+    "tests/cold-start.test.ts": {
+      "action": "replace",
+      "targets": ["tests/cold-start.test.ts"],
+      "rationale": "Verify XDG relative-value fallback and single root resolver."
+    },
+    "tests/migration.test.ts": {
+      "action": "replace",
+      "targets": ["tests/migration.test.ts"],
+      "rationale": "Verify fail-closed migration, no-overwrite, symlink and permission guards."
+    },
+    "tests/release.test.ts": {
+      "action": "replace",
+      "targets": ["tests/release.test.ts"],
+      "rationale": "Verify Bun 1.5.0 engine and package contract."
+    },
+    "tests/terminal_pty.py": {
+      "action": "replace",
+      "targets": ["tests/terminal_pty.py"],
+      "rationale": "Verify English status labels in real PTY output."
+    },
+    "tests/ui.test.ts": {
+      "action": "replace",
+      "targets": ["tests/ui.test.ts"],
+      "rationale": "Verify English UI labels and redaction behavior."
+    },
+    "tests/upgrade.test.ts": {
+      "action": "replace",
+      "targets": ["tests/upgrade.test.ts"],
+      "rationale": "Verify upgrade/rollback fixtures with unified XDG roots."
+    },
+    "uv.lock": {
+      "action": "replace",
+      "targets": ["uv.lock"],
+      "rationale": "Frozen uv lockfile for locked Python 3.15.3 core pins."
+    }
+  }
+}

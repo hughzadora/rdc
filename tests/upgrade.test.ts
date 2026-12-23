@@ -73,21 +73,25 @@ function setupFixture(home: string, url: string, wasRunning: boolean): NodeJS.Pr
 state='${stateFile}'
 start_service() { unit="$HOME/.config/systemd/user/remote-commander.service"; unit_version=$(grep 'RDC_SERVICE_VERSION=' "$unit" | cut -d '"' -f2); printf '{"active":true,"enabled":%s,"version":"%s"}\\n' "$(grep -q '"enabled":true' "$state" && echo true || echo false)" "$unit_version" > "$state"; printf '%s?instance=%s\\n' '${url}' "$(date +%s%N)" > "$HOME/.local/state/rdc/health-url"; }
 case "$2" in
- is-enabled) if grep -q '"enabled":true' "$state"; then echo enabled; exit 0; else echo disabled; exit 1; fi ;;
- is-active) if grep -q '"active":true' "$state"; then echo active; else echo inactive; fi ;;
- show)
+  is-enabled)
+  if grep -q '"enabled":true' "$state"; then echo enabled; exit 0; else echo disabled; exit 1; fi ;;
+  is-active)
+  if grep -q '"active":true' "$state"; then echo active; else echo inactive; fi ;;
+  show)
   case "$*" in
    *MainPID,ActiveState*) if grep -q '"active":true' "$state"; then printf '%s\\nactive\\n' "$PPID"; else printf '0\\ninactive\\n'; fi ;;
    *Environment*) if grep -q '"version":"0.0.2"' "$state"; then printf 'RDC_SERVICE_VERSION="0.0.2"\\n'; else printf 'RDC_SERVICE_VERSION="%s"\\n' '${version}'; fi ;;
    *LoadState*) echo loaded ;;
   esac ;;
- restart) if [ "$RDC_TEST_FAIL_RESTART" = 1 ]; then exit 1; fi; start_service ;;
- start) start_service ;;
- stop) sed 's/"active":true/"active":false/' "$state" > "$state.tmp" && mv "$state.tmp" "$state" ;;
- enable) sed 's/"enabled":false/"enabled":true/' "$state" > "$state.tmp" && mv "$state.tmp" "$state" ;;
- disable) sed 's/"enabled":true/"enabled":false/' "$state" > "$state.tmp" && mv "$state.tmp" "$state" ;;
- daemon-reload) unit="$HOME/.config/systemd/user/remote-commander.service"; unit_version=$(grep 'RDC_SERVICE_VERSION=' "$unit" | cut -d '"' -f2); sed 's/"version":"[^"]*"/"version":"'"$unit_version"'"/' "$state" > "$state.tmp" && mv "$state.tmp" "$state" ;;
- *) exit 0 ;;
+  restart)
+  if [ "$RDC_TEST_FAIL_RESTART" = 1 ]; then exit 1; fi
+  start_service ;;
+  start) start_service ;;
+  stop) sed 's/"active":true/"active":false/' "$state" > "$state.tmp" && mv "$state.tmp" "$state" ;;
+  enable) sed 's/"enabled":false/"enabled":true/' "$state" > "$state.tmp" && mv "$state.tmp" "$state" ;;
+  disable) sed 's/"enabled":true/"enabled":false/' "$state" > "$state.tmp" && mv "$state.tmp" "$state" ;;
+  daemon-reload) unit="$HOME/.config/systemd/user/remote-commander.service"; unit_version=$(grep 'RDC_SERVICE_VERSION=' "$unit" | cut -d '"' -f2); sed 's/"version":"[^"]*"/"version":"'"$unit_version"'"/' "$state" > "$state.tmp" && mv "$state.tmp" "$state" ;;
+  *) exit 0 ;;
 esac
 `,
     { mode: 0o700 },

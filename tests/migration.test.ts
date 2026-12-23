@@ -219,15 +219,15 @@ describe("state-root migration", () => {
 });
 
 for (const name of ["auth.json", "health-url"]) {
-  test.serial("migration retries after a failed copy of " + name, () => {
+  test.serial("migration fails closed after a failed copy and retries later", () => {
     const legacy = stage();
     const file = join(legacy, name);
     chmodSync(file, 0);
-    const root = runMigrated();
+    expect(() => runMigrated()).toThrow(/could not copy/);
     chmodSync(file, 0o600);
-    expect(existsSync(join(root, "installation.json"))).toBe(false);
+    expect(existsSync(join(home, ".local/state/rdc", "installation.json"))).toBe(false);
     migrateStateRoot();
-    expect(readFileSync(join(root, name))).toEqual(readFileSync(file));
-    expect(existsSync(join(root, "installation.json"))).toBe(true);
+    expect(readFileSync(join(home, ".local/state/rdc", name))).toEqual(readFileSync(file));
+    expect(existsSync(join(home, ".local/state/rdc", "installation.json"))).toBe(true);
   });
 }

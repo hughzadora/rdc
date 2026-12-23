@@ -42,7 +42,7 @@
     "check": "uv run --locked just check",
     "check:package": "bun scripts/verify-package.ts",
     "check:architecture": "node node_modules/.bin/depcruise src tests scripts *.ts --config .dependency-cruiser.cjs --output-type err",
-    "check:unused": "node node_modules/.bin/knip",
+    "check:unused": "bun --bun run knip",
     "check:quality": "bun scripts/quality.ts",
     "check:deps": "uv run --locked just consumer",
     "hooks:install": "bun --bun run lefthook install",
@@ -63,21 +63,22 @@
   },
   "devDependencies": {
     "@commitlint/cli": "21.3.0",
-    "@rill/standard": "https://github.com/hughzadora/rill/releases/download/v0.1.40/rill-standard-0.1.40.tgz",
-    "@types/bun": "1.4.5",
+    "@rill/standard": "https://github.com/hughzadora/rill/releases/download/v0.1.42/rill-standard-0.1.42.tgz",
+    "@swc/core": "1.16.32",
+    "@types/bun": "1.5.0",
     "dependency-cruiser": "18.9.1",
-    "knip": "6.55.0",
-    "lefthook": "2.3.2",
-    "oxfmt": "0.83.0",
-    "oxlint": "1.98.0",
-    "tsdown": "0.23.10",
-    "tsrs": "7.1.0-rc.3",
+    "knip": "6.57.0",
+    "lefthook": "2.3.3",
+    "oxfmt": "0.84.0",
+    "oxlint": "1.99.0",
+    "tsdown": "0.23.11",
+    "tsrs": "7.1.0",
     "turbo": "2.11.17",
     "typescript": "7.1.2",
     "zod-openapi": "6.0.3"
   },
   "engines": {
-    "bun": ">=1.4.0"
+    "bun": ">=1.5.0"
   },
-  "packageManager": "bun@1.4.5"
+  "packageManager": "bun@1.5.0"
 }

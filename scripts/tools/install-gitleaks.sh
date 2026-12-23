@@ -6,8 +6,8 @@
 # pinned here; upgrade it deliberately with the release's checksums file.
 set -euo pipefail
 
-version=8.29.1
-sha256=e4eb209d04e20339d77122a3bdf9cd41351255cfb27ebcb75e85325e04f88924
+version=8.30.1
+sha256=551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
 archive="gitleaks_${version}_linux_x64.tar.gz"
 
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)

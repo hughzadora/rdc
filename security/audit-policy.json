@@ -124,6 +124,13 @@
       "reason": "Reachable only through the MCP SDK HTTP transport, which RDC does not use. Blocked by @modelcontextprotocol/sdk pin."
     },
     {
+      "package": "hono",
+      "advisory": "GHSA-fchq-xxfc-3c5m",
+      "severity": "low",
+      "status": "upstream-blocked",
+      "reason": "Affects AWS Lambda adapters and Host-header path confusion behind an Application Load Balancer; RDC runs Desktop Commander over stdio on a local systemd user service with no Lambda adapter or HTTP transport. Blocked by the upstream dependency pin."
+    },
+    {
       "package": "markdown-it",
       "advisory": "GHSA-vfgh-jcmw-g37q",
       "severity": "low",

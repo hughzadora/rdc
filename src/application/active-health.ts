@@ -1,7 +1,8 @@
 import { lstatSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { dataRoot, healthUrlPath, readInstallation } from "./installation.js";
+import { stateRoot } from "../platform/xdg.js";
+import { healthUrlPath, readInstallation } from "./installation.js";
 
 // A pre-XDG service keeps rotating its own health file after migration.
 // Never copy a previous generation's URL back over live XDG state.
@@ -10,7 +11,7 @@ export function activeHealthPath(pid?: string): string {
   const record = readInstallation();
   if (!record?.tunnelClient || process.env.RDC_HOME || process.env.RDC_SETUP_STAGED === "1")
     return current;
-  const legacy = [dataRoot(), join(homedir(), ".mcp-cli"), join(homedir(), ".rdc")];
+  const legacy = [stateRoot(), join(homedir(), ".mcp-cli"), join(homedir(), ".rdc")];
   try {
     const main =
       pid ??

@@ -88,7 +88,7 @@ test("XDG runtime is private, separate from state and rejects a redirected healt
         [
           process.execPath,
           "-e",
-          'import {healthUrlPath,configRoot} from "./src/application/installation.ts";console.log(healthUrlPath(true),configRoot())',
+          'import {healthUrlPath} from "./src/application/installation.ts";import {configHome} from "./src/platform/xdg.ts";console.log(healthUrlPath(true),configHome())',
         ],
         {
           env: {

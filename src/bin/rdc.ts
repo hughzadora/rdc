@@ -30,8 +30,6 @@ export async function main(args: string[] = process.argv.slice(2)): Promise<numb
           ...(json === true ? { mode: "raw" as const } : {}),
         });
         setUi(renderer);
-        const { migrateStateRoot } = await import("../application/migration.js");
-        migrateStateRoot();
       },
     }),
   );

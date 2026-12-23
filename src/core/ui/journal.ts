@@ -103,26 +103,34 @@ const PAYLOAD_FRAGMENT = /^\S{100,}$/;
 
 /** systemd 的固定文案，换成一句能读懂的话。 */
 const SYSTEMD_TEXT: [RegExp, string, Tone][] = [
-  [/^Main process exited, code=exited, status=(\S+)$/, "服务进程退出  status=$1", "warning"],
-  [/^Failed with result '([^']+)'$/, "服务异常退出  result=$1", "failure"],
   [
-    /^Scheduled restart job, restart counter is at (\d+)\.?$/,
-    "systemd 自动重启（第 $1 次）",
+    /^Main process exited, code=exited, status=(\S+)$/,
+    "Service process exited  status=$1",
     "warning",
   ],
-  [/^Start request repeated too quickly\.?$/, "启动过于频繁，systemd 已停止重启", "failure"],
-  [/^Consumed (.+)$/, "资源用量  $1", "muted"],
+  [/^Failed with result '([^']+)'$/, "Service exited abnormally  result=$1", "failure"],
+  [
+    /^Scheduled restart job, restart counter is at (\d+)\.?$/,
+    "systemd scheduled restart (attempt $1)",
+    "warning",
+  ],
+  [
+    /^Start request repeated too quickly\.?$/,
+    "Start request repeated too quickly; systemd stopped restarting",
+    "failure",
+  ],
+  [/^Consumed (.+)$/, "Resource use  $1", "muted"],
 ];
 
 const UNIT_PREFIX = /^remote-commander\.service: /;
 
 const LIFECYCLE: [string, string, Tone][] = [
-  ["RDC service failed to start", "服务启动失败", "failure"],
-  ["RDC service failed", "服务运行失败", "failure"],
-  ["RDC service starting", "服务正在启动", "accent"],
-  ["RDC service started", "服务已启动", "success"],
-  ["RDC service stopping", "服务正在停止", "muted"],
-  ["RDC service stopped", "服务已停止", "muted"],
+  ["RDC service failed to start", "Service failed to start", "failure"],
+  ["RDC service failed", "Service failed", "failure"],
+  ["RDC service starting", "Service starting", "accent"],
+  ["RDC service started", "Service started", "success"],
+  ["RDC service stopping", "Service stopping", "muted"],
+  ["RDC service stopped", "Service stopped", "muted"],
 ];
 
 /**
@@ -164,13 +172,13 @@ function shortVersion(value: string | undefined): string {
 }
 
 function retrySuffix(ms: number | undefined): string {
-  return ms === undefined ? "" : ` · ${formatDuration(ms)} 后重试`;
+  return ms === undefined ? "" : ` · retry in ${formatDuration(ms)}`;
 }
 
-/** 上游 Go 客户端的取消原因；其余原文照旧。 */
+/** Upstream Go client cancellation reasons; other text is kept verbatim. */
 const REASONS: Record<string, string> = {
-  "context canceled": "请求被取消",
-  "context deadline exceeded": "请求超时",
+  "context canceled": "request cancelled",
+  "context deadline exceeded": "request timed out",
 };
 
 function reason(value: string | undefined): string {
@@ -198,7 +206,10 @@ function describeEvent(message: string, detail: Detail): Line {
   switch (message) {
     case "tunnel-client process started; readiness and control-plane polling are reported separately": {
       const version = shortVersion(str(detail.version));
-      return { tone: "accent", text: `tunnel-client 进程已启动${version ? `  v${version}` : ""}` };
+      return {
+        tone: "accent",
+        text: `tunnel-client process started${version ? `  v${version}` : ""}`,
+      };
     }
     case "tunnel-client startup summary": {
       const profile = str(detail.profile_name);
@@ -207,11 +218,11 @@ function describeEvent(message: string, detail: Detail): Line {
       const facts = [profile ? `profile ${profile}` : "", kind ? `mcp ${kind}` : "", ui]
         .filter(Boolean)
         .join(" · ");
-      return { tone: "success", text: `tunnel-client 已就绪${facts ? `  ${facts}` : ""}` };
+      return { tone: "success", text: `tunnel-client ready${facts ? `  ${facts}` : ""}` };
     }
     case "tunnel metadata fetched": {
       const name = str(detail.name);
-      return { tone: "accent", text: `tunnel 元数据已获取${name ? `  ${name}` : ""}` };
+      return { tone: "accent", text: `tunnel metadata fetched${name ? `  ${name}` : ""}` };
     }
     case "poll failed; backing off": {
       const status = num(detail.status_code);
@@ -223,35 +234,33 @@ function describeEvent(message: string, detail: Detail): Line {
         .join(" ");
       return {
         tone: "warning",
-        text: `控制面轮询失败${reason ? `  ${reason}` : ""}${retrySuffix(num(detail.retry_in_ms))}`,
+        text: `control-plane poll failed${reason ? `  ${reason}` : ""}${retrySuffix(num(detail.retry_in_ms))}`,
       };
     }
     case "poll timed out; backing off":
       return {
         tone: "warning",
-        text: `控制面轮询超时${retrySuffix(num(detail.retry_in_ms))}`,
+        text: `control-plane poll timed out${retrySuffix(num(detail.retry_in_ms))}`,
       };
     case "poller recovered; polling operational":
-      return { tone: "success", text: "控制面轮询已恢复" };
+      return { tone: "success", text: "control-plane polling recovered" };
     case "poller stopped":
       return {
         tone: "muted",
-        text: `控制面轮询已停止${str(detail.reason) ? `  ${reason(str(detail.reason))}` : ""}`,
+        text: `control-plane polling stopped${str(detail.reason) ? `  ${reason(str(detail.reason))}` : ""}`,
       };
     case "Codex detected without Tunnel MCP plugin":
       return {
         tone: "warning",
-        text: `Codex 已安装但缺少 Tunnel MCP 插件${str(detail.next_step) ? `  → ${str(detail.next_step)}` : ""}`,
+        text: `Codex is installed without the Tunnel MCP plugin${str(detail.next_step) ? `  → ${str(detail.next_step)}` : ""}`,
       };
     case "stdio MCP command started":
-      return { tone: "accent", text: "MCP 子进程已启动（stdio）" };
+      return { tone: "accent", text: "MCP child process started (stdio)" };
     case "stdio MCP command exited": {
-      // 停止服务时子进程随之退出是正常的；服务仍在运行时子进程崩溃，会在
-      // 后面的生命周期行里体现出来。
       const code = num(detail.exit_code);
       return {
         tone: "muted",
-        text: `MCP 子进程已退出${code === undefined ? "" : `  exit=${code}`}`,
+        text: `MCP child process exited${code === undefined ? "" : `  exit=${code}`}`,
       };
     }
     default:
@@ -274,23 +283,24 @@ function describeFrame(frame: JournalFrame): Line {
   const elapsed = frame.durationMs === undefined ? "" : `  ${formatDuration(frame.durationMs)}`;
   if (isToolResult(frame))
     return frame.ok === false
-      ? { tone: "failure", text: `${label ?? "工具调用"}  失败${elapsed}` }
-      : { tone: "success", text: `${label ?? "工具调用"}${elapsed}` };
-  if (frame.method === "tools/call") return { tone: "muted", text: `${label ?? "工具调用"}  请求` };
+      ? { tone: "failure", text: `${label ?? "Tool call"}  failed${elapsed}` }
+      : { tone: "success", text: `${label ?? "Tool call"}${elapsed}` };
+  if (frame.method === "tools/call")
+    return { tone: "muted", text: `${label ?? "Tool call"}  request` };
   switch (frame.method) {
     case "initialize":
       return {
         tone: "muted",
-        text: frame.direction === "server-to-client" ? "MCP 握手完成" : "MCP 握手",
+        text: frame.direction === "server-to-client" ? "MCP handshake complete" : "MCP handshake",
       };
     case "notifications/initialized":
-      return { tone: "muted", text: "MCP 客户端已初始化" };
+      return { tone: "muted", text: "MCP client initialized" };
     case "notifications/message":
-      return { tone: "muted", text: "Desktop Commander 日志" };
+      return { tone: "muted", text: "Desktop Commander log" };
     case "resources/read":
-      return { tone: "muted", text: "MCP 资源读取" };
+      return { tone: "muted", text: "MCP resource read" };
     default:
-      return { tone: "muted", text: `MCP 帧  ${frame.method ?? frame.type ?? ""}`.trim() };
+      return { tone: "muted", text: `MCP frame  ${frame.method ?? frame.type ?? ""}`.trim() };
   }
 }
 
@@ -345,7 +355,7 @@ export function journalView(options: JournalViewOptions = {}): JournalView {
 
   const flushRepeated = (): string => {
     if (repeated === 0) return "";
-    const line = `${paint(`⋯ 上一行重复 ${repeated} 次`, "muted")}\n`;
+    const line = `${paint(`⋯ previous line repeated ${repeated} times`, "muted")}\n`;
     repeated = 0;
     return line;
   };
@@ -374,7 +384,7 @@ export function journalView(options: JournalViewOptions = {}): JournalView {
       const ok = state === "ok";
       return {
         tone: ok ? "success" : "failure",
-        text: ok ? `${label}  ${elapsed}` : `${label}  失败  ${elapsed}`,
+        text: ok ? `${label}  ${elapsed}` : `${label}  failed  ${elapsed}`,
       };
     }
     if (tunnel && typeof tunnel.msg === "string") {
@@ -469,11 +479,11 @@ export function journalView(options: JournalViewOptions = {}): JournalView {
     // A followed stream ends on Ctrl+C, not on its own; it gets no summary.
     if (follow) return repeatedLine;
     const parts: string[] = [];
-    if (folded.framework) parts.push(`${folded.framework} 条框架与启动细节`);
-    if (folded.transport) parts.push(`${folded.transport} 条命令转发`);
-    if (folded.frames) parts.push(`${folded.frames} 条 MCP 协议帧`);
+    if (folded.framework) parts.push(`${folded.framework} framework/startup details`);
+    if (folded.transport) parts.push(`${folded.transport} command forwards`);
+    if (folded.frames) parts.push(`${folded.frames} MCP protocol frames`);
     if (parts.length === 0) return repeatedLine;
-    return `${repeatedLine}${paint(`… 已折叠 ${parts.join("、")}（rdc logs --details 显示全部）`, "muted")}\n`;
+    return `${repeatedLine}${paint(`… folded ${parts.join(", ")} (rdc logs --details shows all)`, "muted")}\n`;
   };
 
   return view;

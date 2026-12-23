@@ -41,7 +41,7 @@ describe("service journal", () => {
   test("summarises a tool call instead of echoing the guard line", () => {
     const render = journalView();
     const line = render(row("rdc-mcp: tool=get_config ok elapsed=6ms"));
-    expect(line).toContain("读取配置 (get_config)");
+    expect(line).toContain("Read configuration (get_config)");
     expect(line).toContain("6ms");
     expect(line).not.toContain("rdc-mcp:");
   });
@@ -64,7 +64,7 @@ describe("service journal", () => {
         ok: true,
       }),
     );
-    expect(result).toContain("启动进程 (start_process)");
+    expect(result).toContain("Start process (start_process)");
     expect(result).toContain("424ms");
     // The request frame repeats the result frame, so it is not printed again.
     expect(
@@ -79,7 +79,7 @@ describe("service journal", () => {
         }),
       ),
     ).toBe("");
-    expect(render.finish()).toContain("2 条 MCP 协议帧");
+    expect(render.finish()).toContain("2 MCP protocol frames");
   });
 
   test("folds a payload fragment instead of printing base64", () => {
@@ -87,7 +87,7 @@ describe("service journal", () => {
     const fragment =
       "YamZqcO7fjZu3Rs/+SBr76+HpXTs3uXU2dKyqE48717v1vnzhwAfEbK271dvXpVM1NT4ZdU1STEXLfOHb//cfLsGdNPnD7buGF9wW0XN2/bue/gYWdHR0tL89zcvPzSO9ZmmaaGhtRJ5R4OT27dR04bGRmZta5C5e8a9d2crTnAOAzomQk8d3b8k9f36eukaHBtRs3z1641P/rPvzIp89frN+09cThfVRdoqer";
     expect(render(row(fragment))).toBe("");
-    expect(render.finish()).toContain("1 条框架与启动细节");
+    expect(render.finish()).toContain("1 framework/startup details");
   });
 
   test("clips a long readable line to one row", () => {
@@ -116,9 +116,9 @@ describe("service journal", () => {
         "WARN",
       ),
     );
-    expect(line).toContain("控制面轮询失败");
+    expect(line).toContain("control-plane poll failed");
     expect(line).toContain("503 tunnel_transport_unavailable");
-    expect(line).toContain("10.0s 后重试");
+    expect(line).toContain("retry in 10.0s");
     expect(line).not.toContain("client_instance_id");
     expect(line).not.toContain("tunnel_6b04bc78");
     expect(line).not.toContain("stacktrace");
@@ -135,8 +135,8 @@ describe("service journal", () => {
     expect(
       render(row("{}", { msg: "dispatcher forwarded command to MCP server", channel: "main" })),
     ).toBe("");
-    expect(render.finish()).toContain("1 条框架与启动细节");
-    expect(render.finish()).toContain("1 条命令转发");
+    expect(render.finish()).toContain("1 framework/startup details");
+    expect(render.finish()).toContain("1 command forwards");
   });
 
   test("a followed stream has no closing summary", () => {
@@ -172,12 +172,12 @@ describe("service journal", () => {
     const crash = `Error: Cannot find module '${join(homedir(), ".bun", "install", "global", "node_modules", "rdc", "dist", "bin", "rdc.js")}'`;
     expect(render(row(crash, undefined, "ERROR"))).toContain("Cannot find module");
     expect(render(row(crash, undefined, "ERROR"))).toBe("");
-    expect(render.finish()).toContain("重复 1 次");
+    expect(render.finish()).toContain("previous line repeated 1 times");
   });
 
   test("translates systemd lifecycle and failure lines", () => {
     const render = journalView();
-    expect(render(row("RDC service started"))).toContain("服务已启动");
+    expect(render(row("RDC service started"))).toContain("Service started");
     expect(
       render(
         row(
@@ -186,7 +186,7 @@ describe("service journal", () => {
           "NOTICE",
         ),
       ),
-    ).toContain("服务进程退出  status=203/EXEC");
+    ).toContain("Service process exited  status=203/EXEC");
     expect(
       render(
         row(
@@ -232,19 +232,19 @@ describe("truncation", () => {
 
 describe("tool summaries", () => {
   test("titles known tools and falls back to the raw name", () => {
-    expect(toolTitle("read_file")).toBe("读取文件");
+    expect(toolTitle("read_file")).toBe("Read file");
     expect(toolTitle("some_future_tool")).toBe("some_future_tool");
   });
 
   test("extracts at most two meaningful arguments in priority order", () => {
     expect(extractParams({ path: "./a.ts", offset: 0, length: 10 })).toEqual([
-      { label: "路径", value: "./a.ts" },
+      { label: "Path", value: "./a.ts" },
     ]);
     expect(extractParams({ path: "./a.ts", pattern: "TODO" })).toEqual([
-      { label: "路径", value: "./a.ts" },
-      { label: "模式", value: "TODO" },
+      { label: "Path", value: "./a.ts" },
+      { label: "Pattern", value: "TODO" },
     ]);
-    expect(extractParams({ paths: ["a", "b", "c"] })).toEqual([{ label: "文件数", value: "3 个" }]);
+    expect(extractParams({ paths: ["a", "b", "c"] })).toEqual([{ label: "Files", value: "3" }]);
   });
 
   test("never leaks unknown or non-object arguments", () => {
@@ -260,15 +260,15 @@ describe("tool summaries", () => {
 
   test("builds a summary with and without a result", () => {
     const pending = summarizeToolCall("write_file", { path: "/tmp/x" });
-    expect(pending.title).toBe("写入文件");
+    expect(pending.title).toBe("Write file");
     expect(pending.result).toBeUndefined();
     const done = summarizeToolCall("write_file", { path: "/tmp/x" }, { ok: true, durationMs: 4 });
     expect(done.result).toEqual({ ok: true, durationMs: 4 });
   });
 
   test("describes a text result by its line count", () => {
-    expect(resultDetail(true, "a\nb\nc")).toBe("3 行");
-    expect(resultDetail(true, [{ type: "text", text: "a\nb" }])).toBe("2 行");
+    expect(resultDetail(true, "a\nb\nc")).toBe("3 lines");
+    expect(resultDetail(true, [{ type: "text", text: "a\nb" }])).toBe("2 lines");
     expect(resultDetail(false, "目标目录只读")).toBe("目标目录只读");
   });
 });
