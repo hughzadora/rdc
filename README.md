@@ -44,7 +44,7 @@ Install the current release with mise in one command:
 mise use -g github:hughzadora/rdc@0.0.111
 ```
 
-mise downloads the pinned GitHub release asset, installs the version, and makes `rdc` available through its shims. This is the supported user install path; there is no manual archive extraction or PATH setup. RDC requires Linux x86-64 and a working systemd user manager.
+mise verifies the downloaded asset against GitHub's published digest or the release checksum file, installs the pinned version, and makes `rdc` available through its shims. This is the supported user install path; there is no manual archive extraction or PATH setup. RDC requires Linux x86-64 and a working systemd user manager.
 
 To deploy the service and configure its Tunnel connection, run `rdc setup`. In an interactive terminal it guides you through the required choices and hides the runtime key. For a preconfigured non-interactive host, set `RDC_API_KEY` and use `rdc setup --yes`. Then check the local result with `rdc status`.
 

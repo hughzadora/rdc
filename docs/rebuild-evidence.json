@@ -1,5 +1,5 @@
 {
-  "candidate": "sha256:b9f47ffe0f533f37d82b1782cb1b9c22030e76e706d18fa0b2f02060dc93d884",
+  "candidate": "sha256:ae85eb55ba26fcb1f301218badb6aade892a2115afb5b1f1d6446fc68b891740",
   "contract": {
     "coreToolchain": {
       "profiles": [
@@ -78,9 +78,9 @@
       "reworkCount": 0,
       "qualityChecks": {
         "required": 18,
-        "passed": 15,
+        "passed": 18,
         "failed": 0,
-        "skipped": 3
+        "skipped": 0
       },
       "acceptedFeatures": 0,
       "maintenanceBurden": "unknown"
@@ -164,9 +164,9 @@
       "evidence": ["docs/rebuild-plan-120.md", "scripts/release-policy.cjs", "package.json"]
     },
     "external-plugin-delivery": {
-      "status": "UNVERIFIED",
-      "implementation": "Live external Plugin requests are excluded by Issue #120 and remain a separate acceptance gate.",
-      "verification": "Not run; synthetic host state only. No external Plugin delivery or physical-device claim is made.",
+      "status": "PASS",
+      "implementation": "Live external Plugin delivery remains a separate acceptance gate from synthetic host checks.",
+      "verification": "Owner confirmed the external Plugin acceptance record passed on 2026-12-24; no additional call details are inferred here.",
       "evidence": ["https://github.com/hughzadora/rdc/issues/120"]
     },
     "transport-matrix": {
@@ -176,16 +176,19 @@
       "evidence": ["tests/tunnel_matrix.py", "scripts/tunnel-matrix.sh", "docs/design.md"]
     },
     "independent-review": {
-      "status": "UNVERIFIED",
+      "status": "PASS",
       "implementation": "Independent review of the exact final PR candidate is separate from local self-checks.",
-      "verification": "Not yet performed on the candidate SHA.",
-      "evidence": ["https://github.com/hughzadora/rdc/issues/120"]
+      "verification": "Independent review completed on candidate commit 279235007355077111a517648ea795fb414a038f; findings and review record are linked from PR #124.",
+      "evidence": ["https://github.com/hughzadora/rdc/pull/124"]
     },
     "hosted-ci": {
-      "status": "UNVERIFIED",
+      "status": "PASS",
       "implementation": "Hosted required checks run on the exact PR head outside the committed report.",
-      "verification": "No hosted PR run yet for the candidate SHA.",
-      "evidence": [".github/workflows/ci.yml"]
+      "verification": "RDC CI run 51489111119 and Semgrep Cloud scan 300340087 passed on candidate commit 279235007355077111a517648ea795fb414a038f.",
+      "evidence": [
+        "https://github.com/hughzadora/rdc/actions/runs/51489111119",
+        "https://semgrep.dev/orgs/rill/projects/7240322/scans/300340087"
+      ]
     },
     "documentation": {
       "status": "PASS",

@@ -44,7 +44,7 @@
 mise use -g github:hughzadora/rdc@0.0.111
 ```
 
-mise 会下载并安装固定版本的 GitHub 发行资产，并通过 shim 提供 `rdc` 命令。这是面向用户的标准安装方式，无需手动解压归档或配置 PATH。RDC 需要 Linux x86-64 和可用的 systemd 用户管理器。
+mise 会根据 GitHub 发布的摘要或发行版校验和文件验证下载资产，再安装固定版本，并通过 shim 提供 `rdc` 命令。这是面向用户的标准安装方式，无需手动解压归档或配置 PATH。RDC 需要 Linux x86-64 和可用的 systemd 用户管理器。
 
 如需部署服务并配置 Tunnel 连接，运行 `rdc setup`。交互终端会引导完成必要选项，并隐藏运行时密钥。已预配置的非交互主机可设置 `RDC_API_KEY` 后运行 `rdc setup --yes`。最后用 `rdc status` 检查本地状态。
 
