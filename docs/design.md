@@ -14,7 +14,7 @@ installed runtime. The optional package requires Bun. The Tunnel client is a
 separate executable. Managed services require a working systemd user manager.
 
 Every release uses the SemVer version declared in `package.json`, currently
-`0.0.110`; development increments only the patch digit. After the exact `main`
+`0.0.111`; development increments only the patch digit. After the exact `main`
 commit passes RDC CI, the automatic release workflow creates the corresponding
 immutable `v<version>` tag directly on that commit. Release tooling builds once
 from that SHA and publishes the same tested assets. Checksums and provenance

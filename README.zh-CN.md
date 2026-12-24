@@ -4,7 +4,7 @@
   <h1>RDC — Remote Commander</h1>
   <p><strong>基于 OpenAI Secure MCP Tunnel 自托管 Desktop Commander</strong></p>
   <p>
-    <a href="https://github.com/hughzadora/rdc/releases"><img src="https://img.shields.io/badge/version-0.0.110-blue" alt="版本 0.0.110 来自声明的版本源" /></a>
+    <a href="https://github.com/hughzadora/rdc/releases"><img src="https://img.shields.io/badge/version-0.0.111-blue" alt="版本 0.0.111 来自声明的版本源" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="许可证 MIT" /></a>
     <a href="https://github.com/hughzadora/rdc/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/hughzadora/rdc/release.yml?label=release+workflow" alt="hughzadora/rdc 的发布工作流状态" /></a>
     <a href="#getting-started"><img src="https://img.shields.io/badge/OS-Linux-blue" alt="操作系统: Linux" /></a>
@@ -36,52 +36,17 @@
 
 **支持的主机：** Linux x86-64，且具备可用的 systemd 用户管理器。RDC 不支持其他 init 系统。
 
-**前置条件：**
-
-```sh
-uname -m                             # x86_64
-systemctl --user is-system-running   # running / degraded / maintenance
-command -v curl sha256sum tar
-```
-
 ### 安装
 
-从 [GitHub Releases](https://github.com/hughzadora/rdc/releases) 下载发行版，校验其 `.sha256` 文件，然后安装独立二进制：
+使用 mise 一条命令安装当前发行版：
 
 ```sh
-version=0.0.110
-archive="rdc-$version-linux-x64.tar.gz"
-url="https://github.com/hughzadora/rdc/releases/download/v$version"
-dest="${XDG_DATA_HOME:-$HOME/.local/share}/rdc/$version"
-(
-  set -eu
-  case "$version" in
-    ""|*[!0-9.]*) printf "请将 version 设置为已发布的 RDC 版本号。\n" >&2; exit 1 ;;
-  esac
-  link="$HOME/.local/bin/rdc"
-  if [ -e "$link" ] && [ ! -L "$link" ]; then
-    printf "拒绝替换 %s 处的普通文件\n" "$link" >&2; exit 1
-  fi
-  if [ -L "$link" ]; then
-    current=$(readlink "$link")
-    case "$current" in
-      "$HOME"/.local/share/rdc/*/rdc | "${XDG_DATA_HOME:-$HOME/.local/share}"/rdc/*/rdc) ;;
-      *) printf "保留现有入口，不做修改：%s\n" "$link" >&2; exit 1 ;;
-    esac
-  fi
-  mkdir -p "$dest" "$HOME/.local/bin"
-  cd "$dest"
-  curl -fSLO "$url/$archive"
-  curl -fSLO "$url/$archive.sha256"
-  sha256sum --check "$archive.sha256"
-  tar -xzf "$archive" --strip-components=1 "rdc-$version/rdc"
-  ln -sfnT "$dest/rdc" "$link"
-)
+mise use -g github:hughzadora/rdc@0.0.111
 ```
 
-将 `~/.local/bin` 加入 `PATH`，然后运行 `rdc --version`。数据根目录下按版本分目录保存二进制，便于回滚。请勿从源码检出安装 RDC。
+mise 会下载并安装固定版本的 GitHub 发行资产，并通过 shim 提供 `rdc` 命令。这是面向用户的标准安装方式，无需手动解压归档或配置 PATH。RDC 需要 Linux x86-64 和可用的 systemd 用户管理器。
 
-Bun 包分发方式：下载发行版 tarball 并核对来源后运行 `bun add --global ./rdc-0.0.110.tgz`。RDC 不发布到 npm Registry。
+如需部署服务并配置 Tunnel 连接，运行 `rdc setup`。交互终端会引导完成必要选项，并隐藏运行时密钥。已预配置的非交互主机可设置 `RDC_API_KEY` 后运行 `rdc setup --yes`。最后用 `rdc status` 检查本地状态。
 
 <a id="first-successful-setup"></a>
 
@@ -166,10 +131,10 @@ rdc --verbose <command>
 
 ## 升级与卸载
 
-1. 使用独立安装脚本或 Bun 包安装确切的新版本。
+1. 将上方 mise 命令中的版本替换为要升级到的确切发行版本。
 2. 运行 `rdc upgrade`。它先在私有覆盖下暂存新 CLI，快照当前单元/receipt/自启状态，切换后验证新的 `/readyz`，提交 receipt 并保留 `upgrade-backup`。`rdc upgrade` 没有 `--yes` 标志。
-3. 若验证失败，升级流程会恢复旧单元与状态。之后可用 `rdc rollback` 从 `upgrade-backup` 恢复上一个已验证服务。
-4. `rdc uninstall --yes` 停止服务、禁用自启并移除 RDC 服务与 RDC 自有状态；保留 Tunnel profile 与上游配置。独立安装的符号链接和未使用的版本目录需手动移除；Bun 包使用 `bun remove --global rdc`。
+3. 若验证失败，升级流程会恢复旧单元与状态。之后可用 `rdc rollback` 从 `upgrade-backup` 恢复上一个已验证服务。升级成功且不再需要回滚前，请保留上一个 mise 版本。
+4. `rdc uninstall --yes` 停止服务、禁用自启并移除 RDC 服务与 RDC 自有状态；保留 Tunnel profile 与上游配置。
 
 完整服务、传输、隐私与发布契约见[设计文档](docs/design.md)。
 
