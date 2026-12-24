@@ -23,6 +23,8 @@ describe("release version and source policy", () => {
     const install = "mise use -g github:hughzadora/rdc@0.0.111";
     expect(readme).toContain(install);
     expect(readmeZhCn).toContain(install);
+    expect(readme).toContain("official installation guide");
+    expect(readmeZhCn).toContain("mise 官方安装指南");
     expect(readme).toContain(
       "verifies the downloaded asset against GitHub's published digest or the release checksum file",
     );

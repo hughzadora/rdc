@@ -38,7 +38,7 @@
 
 ### 安装
 
-使用 mise 一条命令安装当前发行版：
+请先按照 [mise 官方安装指南](https://mise.jdx.dev/getting-started.html#installing-mise) 安装 mise，再用一条命令安装当前发行版：
 
 ```sh
 mise use -g github:hughzadora/rdc@0.0.111

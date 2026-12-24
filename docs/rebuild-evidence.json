@@ -1,5 +1,5 @@
 {
-  "candidate": "sha256:ae85eb55ba26fcb1f301218badb6aade892a2115afb5b1f1d6446fc68b891740",
+  "candidate": "sha256:36eacf087f9f58b7217a853b5f1b3a16ad972e30d2c3ba56d0ce9f73fb16609c",
   "contract": {
     "coreToolchain": {
       "profiles": [
@@ -78,9 +78,9 @@
       "reworkCount": 0,
       "qualityChecks": {
         "required": 18,
-        "passed": 18,
+        "passed": 16,
         "failed": 0,
-        "skipped": 0
+        "skipped": 2
       },
       "acceptedFeatures": 0,
       "maintenanceBurden": "unknown"
@@ -176,19 +176,16 @@
       "evidence": ["tests/tunnel_matrix.py", "scripts/tunnel-matrix.sh", "docs/design.md"]
     },
     "independent-review": {
-      "status": "PASS",
+      "status": "UNVERIFIED",
       "implementation": "Independent review of the exact final PR candidate is separate from local self-checks.",
-      "verification": "Independent review completed on candidate commit 279235007355077111a517648ea795fb414a038f; findings and review record are linked from PR #124.",
+      "verification": "The latest review findings require README prerequisites and stale contract references to be corrected; final-head review is pending.",
       "evidence": ["https://github.com/hughzadora/rdc/pull/124"]
     },
     "hosted-ci": {
-      "status": "PASS",
+      "status": "UNVERIFIED",
       "implementation": "Hosted required checks run on the exact PR head outside the committed report.",
-      "verification": "RDC CI run 51492706669 and Semgrep Cloud scan 300348719 passed on candidate commit 5917bce966848eb07bceb031c1201768d5678d7e.",
-      "evidence": [
-        "https://github.com/hughzadora/rdc/actions/runs/51492706669",
-        "https://semgrep.dev/orgs/rill/projects/7240322/scans/300348719"
-      ]
+      "verification": "Final-head CI is pending after the README, test and design corrections.",
+      "evidence": ["https://github.com/hughzadora/rdc/pull/124"]
     },
     "documentation": {
       "status": "PASS",
@@ -205,7 +202,7 @@
     "metrics": {
       "status": "PASS",
       "implementation": "Measured delivery counters with explicit unknowns; totals checked by checkDeliveryGate.",
-      "verification": "18 required outcomes: 15 PASS, 3 UNVERIFIED, 0 failed, 0 BLOCKED.",
+      "verification": "18 required outcomes: 16 PASS, 2 UNVERIFIED, 0 failed, 0 BLOCKED.",
       "evidence": ["docs/rebuild-evidence.json"]
     },
     "core-toolchain": {

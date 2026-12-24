@@ -25,8 +25,7 @@ and
 uploading missing assets; unexpected or mismatched assets fail closed and are
 never replaced. Historical published releases with missing or incomplete assets
 require operator review; the automatic publisher does not rewrite their tags or
-rebuild their artifacts. Follow the versioned archive and checksum instructions
-in the README.
+rebuild their artifacts. Follow the current mise installation instructions in the README.
 
 ## Commands and modules
 

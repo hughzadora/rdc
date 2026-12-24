@@ -38,7 +38,7 @@
 
 ### Install
 
-Install the current release with mise in one command:
+Install mise first by following the [official installation guide](https://mise.jdx.dev/getting-started.html#installing-mise), then install the current release with mise in one command:
 
 ```sh
 mise use -g github:hughzadora/rdc@0.0.111
