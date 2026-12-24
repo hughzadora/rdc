@@ -78,9 +78,9 @@
       "reworkCount": 0,
       "qualityChecks": {
         "required": 18,
-        "passed": 16,
+        "passed": 17,
         "failed": 0,
-        "skipped": 2
+        "skipped": 1
       },
       "acceptedFeatures": 0,
       "maintenanceBurden": "unknown"
@@ -107,13 +107,13 @@
     "testing": {
       "status": "PASS",
       "implementation": "Bun unit/contract tests, PTY scripts, API contract checks and package consumer checks cover the changed surfaces.",
-      "verification": "115 pass / 0 fail across 16 Bun test files; check:api passes; PTY matrix pending final exact-candidate run.",
+      "verification": "115 pass / 0 fail across 16 Bun test files; check:api passes; `uv run --locked just ci` passed locally on commit 5917bce966848eb07bceb031c1201768d5678d7e.",
       "evidence": ["tests/", "justfile"]
     },
     "security": {
       "status": "PASS",
       "implementation": "Argument bounds, fail-closed credentials, pinned tool downloads, Semgrep rules and Gitleaks scanning. A Semgrep 1.190.0-scoped uv override selects patched mcp 1.30.0 and wcmatch 13.0.2 while preserving the Standard-required scanner version.",
-      "verification": "MCP guard differential tests and credential tests pass; Semgrep 1.190.0 scanned 42 targets with 0 findings using patched mcp 1.30.0 and wcmatch 13.0.2. Full gate pending final run.",
+      "verification": "MCP guard differential tests and credential tests pass; Semgrep 1.190.0 scanned 42 targets with 0 findings using patched mcp 1.30.0 and wcmatch 13.0.2; full `uv run --locked just ci` passed locally on commit 5917bce966848eb07bceb031c1201768d5678d7e.",
       "evidence": [
         "security/semgrep-rules.yaml",
         "security/audit-policy.json",
@@ -134,7 +134,7 @@
     "reliability-recovery": {
       "status": "PASS",
       "implementation": "Transactional setup, upgrade, rollback, uninstall and service lifecycle compensation.",
-      "verification": "Disposable systemd cards 1-8 and upgrade/rollback fixtures; full final run pending.",
+      "verification": "Disposable systemd cards 1-8 and upgrade/rollback fixtures passed; `uv run --locked just ci` passed locally on commit 5917bce966848eb07bceb031c1201768d5678d7e.",
       "evidence": [
         "scripts/real-systemd-acceptance.sh",
         "tests/upgrade.test.ts",
@@ -144,7 +144,7 @@
     "accessibility-usability": {
       "status": "PASS",
       "implementation": "Conventional help-first CLI, semantic English labels with text equivalents, stable exit codes, JSON output and TTY/pipe behavior.",
-      "verification": "CLI and UI tests pass; full 40/80/120 PTY and NO_COLOR matrix pending final run.",
+      "verification": "CLI and UI tests plus the full PTY and NO_COLOR matrix passed locally in `uv run --locked just ci` on commit 5917bce966848eb07bceb031c1201768d5678d7e.",
       "evidence": ["src/core/ui/", "tests/ui.test.ts", "tests/terminal_pty.py"]
     },
     "compatibility-migration": {
@@ -172,7 +172,7 @@
     "transport-matrix": {
       "status": "PASS",
       "implementation": "Direct and guarded MCP with official Tunnel fault/control-plane probes.",
-      "verification": "MCP differential and guard tests pass; final Tunnel matrix pending exact-candidate run.",
+      "verification": "Final Tunnel matrix passed in `uv run --locked just ci` locally on commit 5917bce966848eb07bceb031c1201768d5678d7e, including MCP differential and guard tests.",
       "evidence": ["tests/tunnel_matrix.py", "scripts/tunnel-matrix.sh", "docs/design.md"]
     },
     "independent-review": {
@@ -182,10 +182,10 @@
       "evidence": ["https://github.com/hughzadora/rdc/pull/124"]
     },
     "hosted-ci": {
-      "status": "UNVERIFIED",
+      "status": "PASS",
       "implementation": "Hosted required checks run on the exact PR head outside the committed report.",
-      "verification": "Final-head CI is pending after the README, test and design corrections.",
-      "evidence": ["https://github.com/hughzadora/rdc/pull/124"]
+      "verification": "RDC CI run 51494059365 passed on source candidate commit c5f7e38e2b770f859e09c90b7c2d71b81bb011c4; Semgrep Cloud also passed for this head.",
+      "evidence": ["https://github.com/hughzadora/rdc/actions/runs/51494059365"]
     },
     "documentation": {
       "status": "PASS",
@@ -202,7 +202,7 @@
     "metrics": {
       "status": "PASS",
       "implementation": "Measured delivery counters with explicit unknowns; totals checked by checkDeliveryGate.",
-      "verification": "18 required outcomes: 16 PASS, 2 UNVERIFIED, 0 failed, 0 BLOCKED.",
+      "verification": "18 required outcomes: 17 PASS, 1 UNVERIFIED (independent review), 0 failed, 0 BLOCKED.",
       "evidence": ["docs/rebuild-evidence.json"]
     },
     "core-toolchain": {
