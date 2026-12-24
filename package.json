@@ -1,6 +1,6 @@
 {
   "name": "rdc",
-  "version": "0.0.110",
+  "version": "0.0.111",
   "description": "Self-hosted Desktop Commander over OpenAI Secure MCP Tunnel",
   "homepage": "https://github.com/hughzadora/rdc#readme",
   "bugs": {

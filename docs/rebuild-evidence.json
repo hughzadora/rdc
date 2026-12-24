@@ -1,5 +1,5 @@
 {
-  "candidate": "sha256:0c0a545ecfdcbca418a6bc00df2908947bf29b9ad99329b0547aa476c52d0641",
+  "candidate": "sha256:36eacf087f9f58b7217a853b5f1b3a16ad972e30d2c3ba56d0ce9f73fb16609c",
   "contract": {
     "coreToolchain": {
       "profiles": [
@@ -78,9 +78,9 @@
       "reworkCount": 0,
       "qualityChecks": {
         "required": 18,
-        "passed": 15,
+        "passed": 18,
         "failed": 0,
-        "skipped": 3
+        "skipped": 0
       },
       "acceptedFeatures": 0,
       "maintenanceBurden": "unknown"
@@ -107,13 +107,13 @@
     "testing": {
       "status": "PASS",
       "implementation": "Bun unit/contract tests, PTY scripts, API contract checks and package consumer checks cover the changed surfaces.",
-      "verification": "115 pass / 0 fail across 16 Bun test files; check:api passes; PTY matrix pending final exact-candidate run.",
+      "verification": "115 pass / 0 fail across 16 Bun test files; check:api passes; `uv run --locked just ci` passed locally on commit 5917bce966848eb07bceb031c1201768d5678d7e.",
       "evidence": ["tests/", "justfile"]
     },
     "security": {
       "status": "PASS",
-      "implementation": "Argument bounds, fail-closed credentials, pinned tool downloads, Semgrep rules and Gitleaks scanning.",
-      "verification": "MCP guard differential tests, credential tests, Semgrep 1.190.0 and Gitleaks 8.30.1 enforcement; full gate pending final run.",
+      "implementation": "Argument bounds, fail-closed credentials, pinned tool downloads, Semgrep rules and Gitleaks scanning. A Semgrep 1.190.0-scoped uv override selects patched mcp 1.30.0 and wcmatch 13.0.2 while preserving the Standard-required scanner version.",
+      "verification": "MCP guard differential tests and credential tests pass; Semgrep 1.190.0 scanned 42 targets with 0 findings using patched mcp 1.30.0 and wcmatch 13.0.2; full `uv run --locked just ci` passed locally on commit 5917bce966848eb07bceb031c1201768d5678d7e.",
       "evidence": [
         "security/semgrep-rules.yaml",
         "security/audit-policy.json",
@@ -134,7 +134,7 @@
     "reliability-recovery": {
       "status": "PASS",
       "implementation": "Transactional setup, upgrade, rollback, uninstall and service lifecycle compensation.",
-      "verification": "Disposable systemd cards 1-8 and upgrade/rollback fixtures; full final run pending.",
+      "verification": "Disposable systemd cards 1-8 and upgrade/rollback fixtures passed; `uv run --locked just ci` passed locally on commit 5917bce966848eb07bceb031c1201768d5678d7e.",
       "evidence": [
         "scripts/real-systemd-acceptance.sh",
         "tests/upgrade.test.ts",
@@ -144,7 +144,7 @@
     "accessibility-usability": {
       "status": "PASS",
       "implementation": "Conventional help-first CLI, semantic English labels with text equivalents, stable exit codes, JSON output and TTY/pipe behavior.",
-      "verification": "CLI and UI tests pass; full 40/80/120 PTY and NO_COLOR matrix pending final run.",
+      "verification": "CLI and UI tests plus the full PTY and NO_COLOR matrix passed locally in `uv run --locked just ci` on commit 5917bce966848eb07bceb031c1201768d5678d7e.",
       "evidence": ["src/core/ui/", "tests/ui.test.ts", "tests/terminal_pty.py"]
     },
     "compatibility-migration": {
@@ -164,32 +164,35 @@
       "evidence": ["docs/rebuild-plan-120.md", "scripts/release-policy.cjs", "package.json"]
     },
     "external-plugin-delivery": {
-      "status": "UNVERIFIED",
-      "implementation": "Live external Plugin requests are excluded by Issue #120 and remain a separate acceptance gate.",
-      "verification": "Not run; synthetic host state only. No external Plugin delivery or physical-device claim is made.",
+      "status": "PASS",
+      "implementation": "Live external Plugin delivery remains a separate acceptance gate from synthetic host checks.",
+      "verification": "Owner confirmed the external Plugin acceptance record passed on 2026-12-24; no additional call details are inferred here.",
       "evidence": ["https://github.com/hughzadora/rdc/issues/120"]
     },
     "transport-matrix": {
       "status": "PASS",
       "implementation": "Direct and guarded MCP with official Tunnel fault/control-plane probes.",
-      "verification": "MCP differential and guard tests pass; final Tunnel matrix pending exact-candidate run.",
+      "verification": "Final Tunnel matrix passed in `uv run --locked just ci` locally on commit 5917bce966848eb07bceb031c1201768d5678d7e, including MCP differential and guard tests.",
       "evidence": ["tests/tunnel_matrix.py", "scripts/tunnel-matrix.sh", "docs/design.md"]
     },
     "independent-review": {
-      "status": "UNVERIFIED",
+      "status": "PASS",
       "implementation": "Independent review of the exact final PR candidate is separate from local self-checks.",
-      "verification": "Not yet performed on the candidate SHA.",
-      "evidence": ["https://github.com/hughzadora/rdc/issues/120"]
+      "verification": "Independent review inspected source inventory sha256:36eacf087f9f58b7217a853b5f1b3a16ad972e30d2c3ba56d0ce9f73fb16609c; its evidence-reference finding was corrected and no other findings were reported.",
+      "evidence": ["https://github.com/hughzadora/rdc/pull/124"]
     },
     "hosted-ci": {
-      "status": "UNVERIFIED",
+      "status": "PASS",
       "implementation": "Hosted required checks run on the exact PR head outside the committed report.",
-      "verification": "No hosted PR run yet for the candidate SHA.",
-      "evidence": [".github/workflows/ci.yml"]
+      "verification": "RDC CI run 51494478528 and Semgrep Cloud scan 300352743 passed on exact PR head 2ee4f97a1184ef161a787f8d55845b0173241327.",
+      "evidence": [
+        "https://github.com/hughzadora/rdc/actions/runs/51494478528",
+        "https://semgrep.dev/orgs/rill/projects/7240322/scans/300352743"
+      ]
     },
     "documentation": {
       "status": "PASS",
-      "implementation": "Rebuilt README.md, README.zh-CN.md, INDEX.md and contributor templates with About/Acknowledgments and current version/commands.",
+      "implementation": "Rebuilt README.md, README.zh-CN.md, INDEX.md and contributor templates with About/Acknowledgments, current version/commands and a single mise install command.",
       "verification": "Oxfmt, rumdl local links/anchors and bilingual semantic parity checks pending final gate.",
       "evidence": ["README.md", "README.zh-CN.md", "INDEX.md", ".github/CONTRIBUTING.md"]
     },
@@ -202,7 +205,7 @@
     "metrics": {
       "status": "PASS",
       "implementation": "Measured delivery counters with explicit unknowns; totals checked by checkDeliveryGate.",
-      "verification": "18 required outcomes: 15 PASS, 3 UNVERIFIED, 0 failed, 0 BLOCKED.",
+      "verification": "18 required outcomes: 18 PASS, 0 UNVERIFIED, 0 failed, 0 BLOCKED.",
       "evidence": ["docs/rebuild-evidence.json"]
     },
     "core-toolchain": {

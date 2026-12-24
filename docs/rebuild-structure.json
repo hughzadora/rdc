@@ -1,6 +1,6 @@
 {
   "baseline": "3832e50b364d27d42d5ecf7886c037ad03c236c3",
-  "candidate": "44ed588471ddbc65811d89a5855325e9d2ab9b28",
+  "candidate": "0c389be4578d97c4106f0f524f0d80012122bbf9",
   "artifacts": {
     ".editorconfig": {
       "action": "retain",
@@ -311,7 +311,7 @@
     ".github/ISSUE_TEMPLATE/bug_report.yml": {
       "action": "replace",
       "targets": [".github/ISSUE_TEMPLATE/bug_report.yml"],
-      "rationale": "Align reported version placeholder with release 0.0.110."
+      "rationale": "Align reported version placeholder with release 0.0.111."
     },
     ".github/ISSUE_TEMPLATE/config.yml": {
       "action": "replace",

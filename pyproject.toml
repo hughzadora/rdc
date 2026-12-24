@@ -12,3 +12,14 @@ dev = [
   "tombi==1.12.2",
   "typos==1.53.0",
 ]
+
+[tool.uv]
+# Semgrep 1.190.0 still pins vulnerable mcp 1.29.0 and wcmatch 8.x.
+# Keep the Standard-required Semgrep version and use patched transitive releases;
+# the repository scan and full CI gate verify this supported invocation.
+override-dependencies = [
+  { package = { name = "semgrep", version = "1.190.0" }, dependencies = [
+    "mcp>=1.30.0,<2",
+    "wcmatch>=13.0.0,<14",
+  ] },
+]
