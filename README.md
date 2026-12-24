@@ -4,7 +4,7 @@
   <h1>RDC — Remote Commander</h1>
   <p><strong>Self-hosted Desktop Commander over OpenAI Secure MCP Tunnel</strong></p>
   <p>
-    <a href="https://github.com/hughzadora/rdc/releases"><img src="https://img.shields.io/badge/version-0.0.110-blue" alt="Version 0.0.110 from the declared version source" /></a>
+    <a href="https://github.com/hughzadora/rdc/releases"><img src="https://img.shields.io/badge/version-0.0.111-blue" alt="Version 0.0.111 from the declared version source" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License MIT" /></a>
     <a href="https://github.com/hughzadora/rdc/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/hughzadora/rdc/release.yml?label=release+workflow" alt="Release workflow status for hughzadora/rdc" /></a>
     <a href="#getting-started"><img src="https://img.shields.io/badge/OS-Linux-blue" alt="Operating systems: Linux" /></a>
@@ -36,52 +36,17 @@
 
 **Supported host:** Linux x86-64 with a working systemd user manager. RDC does not support other init systems.
 
-**Prerequisites:**
-
-```sh
-uname -m                       # x86_64
-systemctl --user is-system-running   # running / degraded / maintenance
-command -v curl sha256sum tar
-```
-
 ### Install
 
-Download a release from [GitHub Releases](https://github.com/hughzadora/rdc/releases), verify its `.sha256` file, and install the standalone binary:
+Install the current release with mise in one command:
 
 ```sh
-version=0.0.110
-archive="rdc-$version-linux-x64.tar.gz"
-url="https://github.com/hughzadora/rdc/releases/download/v$version"
-dest="${XDG_DATA_HOME:-$HOME/.local/share}/rdc/$version"
-(
-  set -eu
-  case "$version" in
-    ""|*[!0-9.]*) printf "Set version to a released RDC version number.\n" >&2; exit 1 ;;
-  esac
-  link="$HOME/.local/bin/rdc"
-  if [ -e "$link" ] && [ ! -L "$link" ]; then
-    printf "Refusing to replace the regular file at %s\n" "$link" >&2; exit 1
-  fi
-  if [ -L "$link" ]; then
-    current=$(readlink "$link")
-    case "$current" in
-      "$HOME"/.local/share/rdc/*/rdc | "${XDG_DATA_HOME:-$HOME/.local/share}"/rdc/*/rdc) ;;
-      *) printf "Existing entry left unchanged at %s\n" "$link" >&2; exit 1 ;;
-    esac
-  fi
-  mkdir -p "$dest" "$HOME/.local/bin"
-  cd "$dest"
-  curl -fSLO "$url/$archive"
-  curl -fSLO "$url/$archive.sha256"
-  sha256sum --check "$archive.sha256"
-  tar -xzf "$archive" --strip-components=1 "rdc-$version/rdc"
-  ln -sfnT "$dest/rdc" "$link"
-)
+mise use -g github:hughzadora/rdc@0.0.111
 ```
 
-Put `~/.local/bin` on your `PATH`, then check `rdc --version`. Per-version directories under the data root keep previous binaries available for rollback. Do not install RDC from a source checkout.
+mise downloads the pinned GitHub release asset, installs the version, and makes `rdc` available through its shims. This is the supported user install path; there is no manual archive extraction or PATH setup. RDC requires Linux x86-64 and a working systemd user manager.
 
-For the Bun package distribution, run `bun add --global ./rdc-0.0.110.tgz` after downloading the release tarball and checking its provenance. RDC is not published to the npm Registry.
+To deploy the service and configure its Tunnel connection, run `rdc setup`. In an interactive terminal it guides you through the required choices and hides the runtime key. For a preconfigured non-interactive host, set `RDC_API_KEY` and use `rdc setup --yes`. Then check the local result with `rdc status`.
 
 ## First successful setup
 
@@ -156,10 +121,10 @@ Redact keys, Tunnel IDs, profile contents and personal paths before sharing any 
 
 ## Upgrade and uninstall
 
-1. Install the exact new release with the standalone installer or Bun package.
+1. Repeat the mise command above with the exact new release version.
 2. Run `rdc upgrade`. It stages the new CLI under a private override, snapshots the live unit/receipt/autostart state, cuts over, verifies a fresh `/readyz`, commits the receipt and keeps `upgrade-backup`. `rdc upgrade` has no `--yes` flag.
-3. If verification fails, the upgrade restores the previous unit and state. `rdc rollback` restores the previous verified service from `upgrade-backup` later.
-4. `rdc uninstall --yes` stops the service, disables autostart, and removes the unit and RDC-owned state. It preserves Tunnel profiles and upstream configuration. Remove standalone symlinks and unused version directories manually; for the Bun package use `bun remove --global rdc`.
+3. If verification fails, the upgrade restores the previous unit and state. `rdc rollback` restores the previous verified service from `upgrade-backup` later. Keep the previous mise version until upgrade succeeds and you no longer need that rollback path.
+4. `rdc uninstall --yes` stops the service, disables autostart, and removes the unit and RDC-owned state. It preserves Tunnel profiles and upstream configuration.
 
 See [design contract](docs/design.md) for the full service, transport, privacy and release contract.
 

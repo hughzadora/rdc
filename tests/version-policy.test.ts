@@ -8,13 +8,23 @@ const packageManifest = JSON.parse(readFileSync(join(root, "package.json"), "utf
 };
 const autoRelease = readFileSync(join(root, ".github/workflows/auto-release.yml"), "utf8");
 const release = readFileSync(join(root, ".github/workflows/release.yml"), "utf8");
+const readme = readFileSync(join(root, "README.md"), "utf8");
+const readmeZhCn = readFileSync(join(root, "README.zh-CN.md"), "utf8");
 
 describe("release version and source policy", () => {
   test("uses package.json as the sole release version source", () => {
-    expect(packageManifest.version).toBe("0.0.110");
+    expect(packageManifest.version).toBe("0.0.111");
     expect(autoRelease).toContain("path: 'package.json'");
     expect(autoRelease).toContain("const tag = `v${version}`;");
     expect(release).toContain('if [[ "$tag" != "v$version" ]]');
+  });
+
+  test("documents mise as the one-command user install path", () => {
+    const install = "mise use -g github:hughzadora/rdc@0.0.111";
+    expect(readme).toContain(install);
+    expect(readmeZhCn).toContain(install);
+    expect(readme).not.toContain("curl -fSLO");
+    expect(readmeZhCn).not.toContain("curl -fSLO");
   });
 
   test("tags the exact successful main SHA without synthetic version commits", () => {
