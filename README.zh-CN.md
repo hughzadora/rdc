@@ -4,7 +4,7 @@
   <h1>RDC — Remote Commander</h1>
   <p><strong>基于 OpenAI Secure MCP Tunnel 自托管 Desktop Commander</strong></p>
   <p>
-    <a href="https://github.com/hughzadora/rdc/releases"><img src="https://img.shields.io/badge/version-0.0.109-blue" alt="版本 0.0.109 来自声明的版本源" /></a>
+    <a href="https://github.com/hughzadora/rdc/releases"><img src="https://img.shields.io/badge/version-0.0.110-blue" alt="版本 0.0.110 来自声明的版本源" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="许可证 MIT" /></a>
     <a href="https://github.com/hughzadora/rdc/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/hughzadora/rdc/release.yml?label=release+workflow" alt="hughzadora/rdc 的发布工作流状态" /></a>
     <a href="#getting-started"><img src="https://img.shields.io/badge/OS-Linux-blue" alt="操作系统: Linux" /></a>
@@ -49,7 +49,7 @@ command -v curl sha256sum tar
 从 [GitHub Releases](https://github.com/hughzadora/rdc/releases) 下载发行版，校验其 `.sha256` 文件，然后安装独立二进制：
 
 ```sh
-version=0.0.109
+version=0.0.110
 archive="rdc-$version-linux-x64.tar.gz"
 url="https://github.com/hughzadora/rdc/releases/download/v$version"
 dest="${XDG_DATA_HOME:-$HOME/.local/share}/rdc/$version"
@@ -81,7 +81,7 @@ dest="${XDG_DATA_HOME:-$HOME/.local/share}/rdc/$version"
 
 将 `~/.local/bin` 加入 `PATH`，然后运行 `rdc --version`。数据根目录下按版本分目录保存二进制，便于回滚。请勿从源码检出安装 RDC。
 
-Bun 包分发方式：下载发行版 tarball 并核对来源后运行 `bun add --global ./rdc-0.0.109.tgz`。RDC 不发布到 npm Registry。
+Bun 包分发方式：下载发行版 tarball 并核对来源后运行 `bun add --global ./rdc-0.0.110.tgz`。RDC 不发布到 npm Registry。
 
 <a id="first-successful-setup"></a>
 

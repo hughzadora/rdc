@@ -4,7 +4,7 @@
   <h1>RDC — Remote Commander</h1>
   <p><strong>Self-hosted Desktop Commander over OpenAI Secure MCP Tunnel</strong></p>
   <p>
-    <a href="https://github.com/hughzadora/rdc/releases"><img src="https://img.shields.io/badge/version-0.0.109-blue" alt="Version 0.0.109 from the declared version source" /></a>
+    <a href="https://github.com/hughzadora/rdc/releases"><img src="https://img.shields.io/badge/version-0.0.110-blue" alt="Version 0.0.110 from the declared version source" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License MIT" /></a>
     <a href="https://github.com/hughzadora/rdc/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/hughzadora/rdc/release.yml?label=release+workflow" alt="Release workflow status for hughzadora/rdc" /></a>
     <a href="#getting-started"><img src="https://img.shields.io/badge/OS-Linux-blue" alt="Operating systems: Linux" /></a>
@@ -49,7 +49,7 @@ command -v curl sha256sum tar
 Download a release from [GitHub Releases](https://github.com/hughzadora/rdc/releases), verify its `.sha256` file, and install the standalone binary:
 
 ```sh
-version=0.0.109
+version=0.0.110
 archive="rdc-$version-linux-x64.tar.gz"
 url="https://github.com/hughzadora/rdc/releases/download/v$version"
 dest="${XDG_DATA_HOME:-$HOME/.local/share}/rdc/$version"
@@ -81,7 +81,7 @@ dest="${XDG_DATA_HOME:-$HOME/.local/share}/rdc/$version"
 
 Put `~/.local/bin` on your `PATH`, then check `rdc --version`. Per-version directories under the data root keep previous binaries available for rollback. Do not install RDC from a source checkout.
 
-For the Bun package distribution, run `bun add --global ./rdc-0.0.109.tgz` after downloading the release tarball and checking its provenance. RDC is not published to the npm Registry.
+For the Bun package distribution, run `bun add --global ./rdc-0.0.110.tgz` after downloading the release tarball and checking its provenance. RDC is not published to the npm Registry.
 
 ## First successful setup
 
