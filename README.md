@@ -108,23 +108,23 @@ rdc logs --lines 250
 rdc --verbose <command>
 ```
 
-| Symptom                                                                  | Cause                                         | Next step                                                     |
-| ------------------------------------------------------------------------ | --------------------------------------------- | ------------------------------------------------------------- |
-| `rdc: command not found`                                                 | Binary not on `PATH`                          | Check `~/.local/bin` and the installed version directory      |
-| `Non-interactive confirmation required… Pass --yes.`                     | No TTY for a confirmation                     | Add `--yes` to `setup`, `auth login`, `logout` or `uninstall` |
-| `Set RDC_API_KEY in the environment before non-interactive setup/login.` | Key not provided                              | Export `RDC_API_KEY` before the command                       |
-| `Official tunnel-client is unavailable.`                                 | Download/verify failed or no client on `PATH` | Inspect `rdc doctor`; check network access                    |
-| Legacy state notice                                                      | Old RDC state present                         | Run `rdc setup` or `rdc upgrade` to migrate explicitly        |
-| `RDC rejected a tool argument with more than 10000 elements.`            | Guard budget exceeded                         | Reduce the payload before repeating the call                  |
+| Symptom                                                                  | Cause                                         | Next step                                                              |
+| ------------------------------------------------------------------------ | --------------------------------------------- | ---------------------------------------------------------------------- |
+| `rdc: command not found`                                                 | Binary not on `PATH`                          | Check `mise which rdc` and `mise env`; ensure mise shims are on `PATH` |
+| `Non-interactive confirmation required… Pass --yes.`                     | No TTY for a confirmation                     | Add `--yes` to `setup`, `auth login`, `logout` or `uninstall`          |
+| `Set RDC_API_KEY in the environment before non-interactive setup/login.` | Key not provided                              | Export `RDC_API_KEY` before the command                                |
+| `Official tunnel-client is unavailable.`                                 | Download/verify failed or no client on `PATH` | Inspect `rdc doctor`; check network access                             |
+| Legacy state notice                                                      | Old RDC state present                         | Run `rdc setup` or `rdc upgrade` to migrate explicitly                 |
+| `RDC rejected a tool argument with more than 10000 elements.`            | Guard budget exceeded                         | Reduce the payload before repeating the call                           |
 
 Redact keys, Tunnel IDs, profile contents and personal paths before sharing any output. See [support](.github/SUPPORT.md) and [security policy](.github/SECURITY.md).
 
 ## Upgrade and uninstall
 
-1. Repeat the mise command above with the exact new release version.
-2. Run `rdc upgrade`. It stages the new CLI under a private override, snapshots the live unit/receipt/autostart state, cuts over, verifies a fresh `/readyz`, commits the receipt and keeps `upgrade-backup`. `rdc upgrade` has no `--yes` flag.
+1. Install the exact release with the mise command above. If you previously installed RDC manually, verify `command -v rdc` resolves through mise before continuing; an older `~/.local/bin/rdc` earlier on `PATH` can shadow the mise shim.
+2. Run the newly selected CLI explicitly with `mise exec github:hughzadora/rdc@0.0.111 -- rdc upgrade`. It stages that CLI under a private override, snapshots the live unit/receipt/autostart state, cuts over, verifies a fresh `/readyz`, commits the receipt and keeps `upgrade-backup`. `rdc upgrade` has no `--yes` flag.
 3. If verification fails, the upgrade restores the previous unit and state. `rdc rollback` restores the previous verified service from `upgrade-backup` later. Keep the previous mise version until upgrade succeeds and you no longer need that rollback path.
-4. `rdc uninstall --yes` stops the service, disables autostart, and removes the unit and RDC-owned state. It preserves Tunnel profiles and upstream configuration.
+4. `rdc uninstall --yes` stops the service, disables autostart, and removes the unit and RDC-owned state. It preserves Tunnel profiles and upstream configuration. Then run `mise unuse -g github:hughzadora/rdc@0.0.111` to remove the global mise selection and installed CLI.
 
 See [design contract](docs/design.md) for the full service, transport, privacy and release contract.
 

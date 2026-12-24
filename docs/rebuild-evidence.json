@@ -1,5 +1,5 @@
 {
-  "candidate": "sha256:36eacf087f9f58b7217a853b5f1b3a16ad972e30d2c3ba56d0ce9f73fb16609c",
+  "candidate": "sha256:0ca10b77da0dc75d0bef149b4c7c35e2781f21a744dcaea5880d3f55abe8024c",
   "contract": {
     "coreToolchain": {
       "profiles": [
@@ -107,13 +107,13 @@
     "testing": {
       "status": "PASS",
       "implementation": "Bun unit/contract tests, PTY scripts, API contract checks and package consumer checks cover the changed surfaces.",
-      "verification": "115 pass / 0 fail across 16 Bun test files; check:api passes; `uv run --locked just ci` passed locally on commit 5917bce966848eb07bceb031c1201768d5678d7e.",
+      "verification": "115 pass / 0 fail across 16 Bun test files; check:api passes; `uv run --locked just ci` passed locally on source commit c5f7e38e2b770f859e09c90b7c2d71b81bb011c4.",
       "evidence": ["tests/", "justfile"]
     },
     "security": {
       "status": "PASS",
       "implementation": "Argument bounds, fail-closed credentials, pinned tool downloads, Semgrep rules and Gitleaks scanning. A Semgrep 1.190.0-scoped uv override selects patched mcp 1.30.0 and wcmatch 13.0.2 while preserving the Standard-required scanner version.",
-      "verification": "MCP guard differential tests and credential tests pass; Semgrep 1.190.0 scanned 42 targets with 0 findings using patched mcp 1.30.0 and wcmatch 13.0.2; full `uv run --locked just ci` passed locally on commit 5917bce966848eb07bceb031c1201768d5678d7e.",
+      "verification": "MCP guard differential tests and credential tests pass; Semgrep 1.190.0 scanned 42 targets with 0 findings using patched mcp 1.30.0 and wcmatch 13.0.2; full `uv run --locked just ci` passed locally on source commit c5f7e38e2b770f859e09c90b7c2d71b81bb011c4.",
       "evidence": [
         "security/semgrep-rules.yaml",
         "security/audit-policy.json",
@@ -134,7 +134,7 @@
     "reliability-recovery": {
       "status": "PASS",
       "implementation": "Transactional setup, upgrade, rollback, uninstall and service lifecycle compensation.",
-      "verification": "Disposable systemd cards 1-8 and upgrade/rollback fixtures passed; `uv run --locked just ci` passed locally on commit 5917bce966848eb07bceb031c1201768d5678d7e.",
+      "verification": "Disposable systemd cards 1-8 and upgrade/rollback fixtures passed; `uv run --locked just ci` passed locally on source commit c5f7e38e2b770f859e09c90b7c2d71b81bb011c4.",
       "evidence": [
         "scripts/real-systemd-acceptance.sh",
         "tests/upgrade.test.ts",
@@ -160,7 +160,7 @@
     "delivery-integrity": {
       "status": "PASS",
       "implementation": "Rill Standard 0.1.42 SHA-256 pin, exact-source release classification, fallback tag and checksummed package provenance.",
-      "verification": "Standard tgz SHA-256 50d7761db1cc243f2a4d9f8341fdf437a4d1c4b9e286b7088ff4e970caa7a790 verified; fallback/rdc-120-2026-12-23 resolves to 3832e50b364d27d42d5ecf7886c037ad03c236c3; package consumer pending final run.",
+      "verification": "Standard tgz SHA-256 50d7761db1cc243f2a4d9f8341fdf437a4d1c4b9e286b7088ff4e970caa7a790 verified; fallback/rdc-120-2026-12-23 resolves to 3832e50b364d27d42d5ecf7886c037ad03c236c3; package consumer passed in `uv run --locked just ci` on source commit c5f7e38e2b770f859e09c90b7c2d71b81bb011c4.",
       "evidence": ["docs/rebuild-plan-120.md", "scripts/release-policy.cjs", "package.json"]
     },
     "external-plugin-delivery": {
@@ -193,13 +193,13 @@
     "documentation": {
       "status": "PASS",
       "implementation": "Rebuilt README.md, README.zh-CN.md, INDEX.md and contributor templates with About/Acknowledgments, current version/commands and a single mise install command.",
-      "verification": "Oxfmt, rumdl local links/anchors and bilingual semantic parity checks pending final gate.",
+      "verification": "README links/anchors and bilingual semantic parity passed in `uv run --locked just ci` on source commit c5f7e38e2b770f859e09c90b7c2d71b81bb011c4.",
       "evidence": ["README.md", "README.zh-CN.md", "INDEX.md", ".github/CONTRIBUTING.md"]
     },
     "commit-policy": {
       "status": "PASS",
       "implementation": "Distributed commitlint from @rill/standard via Lefthook and PR workflow with Why/How body sections.",
-      "verification": "commitlint.config.js and hosted adoption check enforced; positive/negative probes pending final run.",
+      "verification": "Commitlint positive/negative probes and hosted adoption check passed in `uv run --locked just ci` on source commit c5f7e38e2b770f859e09c90b7c2d71b81bb011c4.",
       "evidence": ["commitlint.config.js", "lefthook.yml", ".github/workflows/ci.yml"]
     },
     "metrics": {

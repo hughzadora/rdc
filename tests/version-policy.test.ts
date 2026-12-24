@@ -23,8 +23,11 @@ describe("release version and source policy", () => {
     const install = "mise use -g github:hughzadora/rdc@0.0.111";
     expect(readme).toContain(install);
     expect(readmeZhCn).toContain(install);
-    expect(readme).toContain("official installation guide");
-    expect(readmeZhCn).toContain("mise 官方安装指南");
+    expect(readme).toContain("mise exec github:hughzadora/rdc@0.0.111 -- rdc upgrade");
+    expect(readmeZhCn).toContain("mise exec github:hughzadora/rdc@0.0.111 -- rdc upgrade");
+    expect(readme).toContain("mise unuse -g github:hughzadora/rdc@0.0.111");
+    expect(readmeZhCn).toContain("mise unuse -g github:hughzadora/rdc@0.0.111");
+    expect(readme).toContain("~/.local/bin/rdc` earlier on `PATH` can shadow the mise shim");
     expect(readme).toContain(
       "verifies the downloaded asset against GitHub's published digest or the release checksum file",
     );
