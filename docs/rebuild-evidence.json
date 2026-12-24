@@ -184,10 +184,10 @@
     "hosted-ci": {
       "status": "PASS",
       "implementation": "Hosted required checks run on the exact PR head outside the committed report.",
-      "verification": "RDC CI run 51489111119 and Semgrep Cloud scan 300340087 passed on candidate commit 279235007355077111a517648ea795fb414a038f.",
+      "verification": "RDC CI run 51492706669 and Semgrep Cloud scan 300348719 passed on candidate commit 5917bce966848eb07bceb031c1201768d5678d7e.",
       "evidence": [
-        "https://github.com/hughzadora/rdc/actions/runs/51489111119",
-        "https://semgrep.dev/orgs/rill/projects/7240322/scans/300340087"
+        "https://github.com/hughzadora/rdc/actions/runs/51492706669",
+        "https://semgrep.dev/orgs/rill/projects/7240322/scans/300348719"
       ]
     },
     "documentation": {
