@@ -76,10 +76,7 @@
     },
     "docs/rebuild-evidence.json": {
       "action": "replace",
-      "targets": [
-        "docs/rebuild-permitted-retentions.json",
-        "docs/rebuild-plan-120.md"
-      ],
+      "targets": ["docs/rebuild-permitted-retentions.json", "docs/rebuild-plan-120.md"],
       "rationale": "Upgrade the v0.1.40 outcome report to the v0.1.42 contract and add the exact structural and permitted-retention evidence records."
     },
     "docs/v0.0.100-acceptance.md": {
@@ -308,275 +305,197 @@
     },
     ".dependency-cruiser.cjs": {
       "action": "replace",
-      "targets": [
-        ".dependency-cruiser.cjs"
-      ],
+      "targets": [".dependency-cruiser.cjs"],
       "rationale": "Native Bun depcruise graph enforcement with verified 84-module/239-dependency result."
     },
     ".github/ISSUE_TEMPLATE/bug_report.yml": {
       "action": "replace",
-      "targets": [
-        ".github/ISSUE_TEMPLATE/bug_report.yml"
-      ],
+      "targets": [".github/ISSUE_TEMPLATE/bug_report.yml"],
       "rationale": "Align reported version placeholder with release 0.0.111."
     },
     ".github/ISSUE_TEMPLATE/config.yml": {
       "action": "replace",
-      "targets": [
-        ".github/ISSUE_TEMPLATE/config.yml"
-      ],
+      "targets": [".github/ISSUE_TEMPLATE/config.yml"],
       "rationale": "Point troubleshooting contact link to the rebuilt README diagnosis anchor."
     },
     ".github/SUPPORT.md": {
       "action": "replace",
-      "targets": [
-        ".github/SUPPORT.md"
-      ],
+      "targets": [".github/SUPPORT.md"],
       "rationale": "Point support entry to the rebuilt README diagnosis anchor."
     },
     ".github/workflows/auto-release.yml": {
       "action": "replace",
-      "targets": [
-        ".github/workflows/auto-release.yml"
-      ],
+      "targets": [".github/workflows/auto-release.yml"],
       "rationale": "Explicit docs-only no-release classification with fail-closed ancestry, provenance and truncated-compare guards."
     },
     ".github/workflows/ci.yml": {
       "action": "replace",
-      "targets": [
-        ".github/workflows/ci.yml"
-      ],
+      "targets": [".github/workflows/ci.yml"],
       "rationale": "Hosted Bun 1.5.0 / uv 0.14.0 and distributed commit policy checks."
     },
     ".github/workflows/release.yml": {
       "action": "replace",
-      "targets": [
-        ".github/workflows/release.yml"
-      ],
+      "targets": [".github/workflows/release.yml"],
       "rationale": "Hosted exact-source release provenance with current runtime pins."
     },
     "INDEX.md": {
       "action": "replace",
-      "targets": [
-        "INDEX.md"
-      ],
+      "targets": ["INDEX.md"],
       "rationale": "Rebuilt repository index mapping product, source ownership, commands, delivery and recovery."
     },
     "README.md": {
       "action": "replace",
-      "targets": [
-        "README.md"
-      ],
+      "targets": ["README.md"],
       "rationale": "Rebuilt canonical English portal with current version, XDG ownership, About and Acknowledgments."
     },
     "README.zh-CN.md": {
       "action": "replace",
-      "targets": [
-        "README.zh-CN.md"
-      ],
+      "targets": ["README.zh-CN.md"],
       "rationale": "Rebuilt semantic Chinese mirror aligned with the English portal."
     },
     "bun.lock": {
       "action": "replace",
-      "targets": [
-        "bun.lock"
-      ],
+      "targets": ["bun.lock"],
       "rationale": "Frozen Bun lockfile updated for inherited Rill 0.1.42 core pins and Standard asset."
     },
     "docs/design.md": {
       "action": "replace",
-      "targets": [
-        "docs/design.md"
-      ],
+      "targets": ["docs/design.md"],
       "rationale": "Align declared release version with package.json."
     },
     "justfile": {
       "action": "replace",
-      "targets": [
-        "justfile"
-      ],
+      "targets": ["justfile"],
       "rationale": "Canonical native core-toolchain, quality, PTY, consumer and Standard gate commands."
     },
     "knip.json": {
       "action": "replace",
-      "targets": [
-        "knip.json"
-      ],
+      "targets": ["knip.json"],
       "rationale": "Register release-policy.cjs as an entry so Knip checks the native release classifier."
     },
     "package.json": {
       "action": "replace",
-      "targets": [
-        "package.json"
-      ],
+      "targets": ["package.json"],
       "rationale": "Inherited Rill 0.1.42 core pins, Standard asset and Bun 1.5.0 engine."
     },
     "pyproject.toml": {
       "action": "replace",
-      "targets": [
-        "pyproject.toml"
-      ],
+      "targets": ["pyproject.toml"],
       "rationale": "Locked Python core pins for Ruff, rumdl, just, Semgrep, Tombi and typos."
     },
     "scripts/check-standard.ts": {
       "action": "replace",
-      "targets": [
-        "scripts/check-standard.ts"
-      ],
+      "targets": ["scripts/check-standard.ts"],
       "rationale": "Executable v0.1.42 core-toolchain, rebuild-structure and delivery gate."
     },
     "scripts/quality.ts": {
       "action": "replace",
-      "targets": [
-        "scripts/quality.ts"
-      ],
+      "targets": ["scripts/quality.ts"],
       "rationale": "Native Semgrep 1.190.0 pin and quality gate enforcement."
     },
     "scripts/tools/check-actions.sh": {
       "action": "replace",
-      "targets": [
-        "scripts/tools/check-actions.sh"
-      ],
+      "targets": ["scripts/tools/check-actions.sh"],
       "rationale": "Actionlint 1.7.12 validation and immutable action pin checks."
     },
     "scripts/tools/install-gitleaks.sh": {
       "action": "replace",
-      "targets": [
-        "scripts/tools/install-gitleaks.sh"
-      ],
+      "targets": ["scripts/tools/install-gitleaks.sh"],
       "rationale": "Pinned Gitleaks 8.30.1 download with published SHA-256 verification."
     },
     "src/application/active-health.ts": {
       "action": "replace",
-      "targets": [
-        "src/application/active-health.ts"
-      ],
+      "targets": ["src/application/active-health.ts"],
       "rationale": "Single XDG state root resolver for legacy health discovery."
     },
     "src/application/commands.ts": {
       "action": "replace",
-      "targets": [
-        "src/application/commands.ts"
-      ],
+      "targets": ["src/application/commands.ts"],
       "rationale": "Explicit setup/upgrade migration, read-only diagnostics and English operator copy."
     },
     "src/application/installation.ts": {
       "action": "replace",
-      "targets": [
-        "src/application/installation.ts"
-      ],
+      "targets": ["src/application/installation.ts"],
       "rationale": "Consolidated XDG state/runtime resolution and private auth/state ownership."
     },
     "src/application/migration.ts": {
       "action": "replace",
-      "targets": [
-        "src/application/migration.ts"
-      ],
+      "targets": ["src/application/migration.ts"],
       "rationale": "Idempotent no-overwrite transactional migration with symlink and permission guards."
     },
     "src/application/upgrade.ts": {
       "action": "replace",
-      "targets": [
-        "src/application/upgrade.ts"
-      ],
+      "targets": ["src/application/upgrade.ts"],
       "rationale": "Explicit migration on upgrade and English operator copy."
     },
     "src/bin/rdc.ts": {
       "action": "replace",
-      "targets": [
-        "src/bin/rdc.ts"
-      ],
+      "targets": ["src/bin/rdc.ts"],
       "rationale": "Removed unconditional migration from read-only command startup."
     },
     "src/core/ui/index.ts": {
       "action": "replace",
-      "targets": [
-        "src/core/ui/index.ts"
-      ],
+      "targets": ["src/core/ui/index.ts"],
       "rationale": "Consistent English UI labels, prompts and error wording."
     },
     "src/core/ui/journal.ts": {
       "action": "replace",
-      "targets": [
-        "src/core/ui/journal.ts"
-      ],
+      "targets": ["src/core/ui/journal.ts"],
       "rationale": "English lifecycle, poll and MCP journal summaries with semantic colors."
     },
     "src/core/ui/tool-summary.ts": {
       "action": "replace",
-      "targets": [
-        "src/core/ui/tool-summary.ts"
-      ],
+      "targets": ["src/core/ui/tool-summary.ts"],
       "rationale": "Natural English tool titles, argument labels and result summaries."
     },
     "src/storage/activity.ts": {
       "action": "replace",
-      "targets": [
-        "src/storage/activity.ts"
-      ],
+      "targets": ["src/storage/activity.ts"],
       "rationale": "Consume unified XDG state root instead of a duplicate resolver."
     },
     "src/tunnel/installer.ts": {
       "action": "replace",
-      "targets": [
-        "src/tunnel/installer.ts"
-      ],
+      "targets": ["src/tunnel/installer.ts"],
       "rationale": "Consume unified XDG data home and fix managed tunnel-client root resolution."
     },
     "tests/cli.test.ts": {
       "action": "replace",
-      "targets": [
-        "tests/cli.test.ts"
-      ],
+      "targets": ["tests/cli.test.ts"],
       "rationale": "Verify read-only side-effect-free behavior and English CLI contract."
     },
     "tests/cold-start.test.ts": {
       "action": "replace",
-      "targets": [
-        "tests/cold-start.test.ts"
-      ],
+      "targets": ["tests/cold-start.test.ts"],
       "rationale": "Verify XDG relative-value fallback and single root resolver."
     },
     "tests/migration.test.ts": {
       "action": "replace",
-      "targets": [
-        "tests/migration.test.ts"
-      ],
+      "targets": ["tests/migration.test.ts"],
       "rationale": "Verify fail-closed migration, no-overwrite, symlink and permission guards."
     },
     "tests/release.test.ts": {
       "action": "replace",
-      "targets": [
-        "tests/release.test.ts"
-      ],
+      "targets": ["tests/release.test.ts"],
       "rationale": "Verify Bun 1.5.0 engine and package contract."
     },
     "tests/terminal_pty.py": {
       "action": "replace",
-      "targets": [
-        "tests/terminal_pty.py"
-      ],
+      "targets": ["tests/terminal_pty.py"],
       "rationale": "Verify English status labels in real PTY output."
     },
     "tests/ui.test.ts": {
       "action": "replace",
-      "targets": [
-        "tests/ui.test.ts"
-      ],
+      "targets": ["tests/ui.test.ts"],
       "rationale": "Verify English UI labels and redaction behavior."
     },
     "tests/upgrade.test.ts": {
       "action": "replace",
-      "targets": [
-        "tests/upgrade.test.ts"
-      ],
+      "targets": ["tests/upgrade.test.ts"],
       "rationale": "Verify upgrade/rollback fixtures with unified XDG roots."
     },
     "uv.lock": {
       "action": "replace",
-      "targets": [
-        "uv.lock"
-      ],
+      "targets": ["uv.lock"],
       "rationale": "Frozen uv lockfile for locked Python 3.15.3 core pins."
     }
   }

@@ -48,10 +48,7 @@
     "commitPolicy": {
       "style": "conventional-commits",
       "configPath": "commitlint.config.js",
-      "requiredBodySections": [
-        "Why",
-        "How"
-      ],
+      "requiredBodySections": ["Why", "How"],
       "hookEnforcement": "lefthook.yml commit-msg",
       "hostedEnforcement": ".github/workflows/ci.yml pull_request"
     },
@@ -60,14 +57,8 @@
       "aboutHeading": "## About",
       "acknowledgmentsHeading": "## Acknowledgments",
       "repositoryIndex": "INDEX.md",
-      "authoritativeDocs": [
-        "docs/design.md",
-        ".github/CONTRIBUTING.md",
-        ".github/SECURITY.md"
-      ],
-      "languageMirrors": [
-        "README.zh-CN.md"
-      ],
+      "authoritativeDocs": ["docs/design.md", ".github/CONTRIBUTING.md", ".github/SECURITY.md"],
+      "languageMirrors": ["README.zh-CN.md"],
       "tableOfContents": "required",
       "formatChecks": [
         "bun run format:check",
@@ -111,20 +102,13 @@
       "status": "PASS",
       "implementation": "Bun typecheck, Oxlint, Oxfmt, dependency-cruiser and Knip enforce the native source boundaries.",
       "verification": "typecheck, lint (0 warnings/errors), format:check, check:unused pass; depcruise reports 84 modules and 239 dependencies with no violations.",
-      "evidence": [
-        "package.json",
-        ".dependency-cruiser.cjs",
-        "justfile"
-      ]
+      "evidence": ["package.json", ".dependency-cruiser.cjs", "justfile"]
     },
     "testing": {
       "status": "PASS",
       "implementation": "Bun unit/contract tests, PTY scripts, API contract checks and package consumer checks cover the changed surfaces.",
       "verification": "115 pass / 0 fail across 16 Bun test files; check:api passes; PTY matrix pending final exact-candidate run.",
-      "evidence": [
-        "tests/",
-        "justfile"
-      ]
+      "evidence": ["tests/", "justfile"]
     },
     "security": {
       "status": "PASS",
@@ -161,11 +145,7 @@
       "status": "PASS",
       "implementation": "Conventional help-first CLI, semantic English labels with text equivalents, stable exit codes, JSON output and TTY/pipe behavior.",
       "verification": "CLI and UI tests pass; full 40/80/120 PTY and NO_COLOR matrix pending final run.",
-      "evidence": [
-        "src/core/ui/",
-        "tests/ui.test.ts",
-        "tests/terminal_pty.py"
-      ]
+      "evidence": ["src/core/ui/", "tests/ui.test.ts", "tests/terminal_pty.py"]
     },
     "compatibility-migration": {
       "status": "PASS",
@@ -181,74 +161,49 @@
       "status": "PASS",
       "implementation": "Rill Standard 0.1.42 SHA-256 pin, exact-source release classification, fallback tag and checksummed package provenance.",
       "verification": "Standard tgz SHA-256 50d7761db1cc243f2a4d9f8341fdf437a4d1c4b9e286b7088ff4e970caa7a790 verified; fallback/rdc-120-2026-12-23 resolves to 3832e50b364d27d42d5ecf7886c037ad03c236c3; package consumer pending final run.",
-      "evidence": [
-        "docs/rebuild-plan-120.md",
-        "scripts/release-policy.cjs",
-        "package.json"
-      ]
+      "evidence": ["docs/rebuild-plan-120.md", "scripts/release-policy.cjs", "package.json"]
     },
     "external-plugin-delivery": {
       "status": "UNVERIFIED",
       "implementation": "Live external Plugin requests are excluded by Issue #120 and remain a separate acceptance gate.",
       "verification": "Not run; synthetic host state only. No external Plugin delivery or physical-device claim is made.",
-      "evidence": [
-        "https://github.com/hughzadora/rdc/issues/120"
-      ]
+      "evidence": ["https://github.com/hughzadora/rdc/issues/120"]
     },
     "transport-matrix": {
       "status": "PASS",
       "implementation": "Direct and guarded MCP with official Tunnel fault/control-plane probes.",
       "verification": "MCP differential and guard tests pass; final Tunnel matrix pending exact-candidate run.",
-      "evidence": [
-        "tests/tunnel_matrix.py",
-        "scripts/tunnel-matrix.sh",
-        "docs/design.md"
-      ]
+      "evidence": ["tests/tunnel_matrix.py", "scripts/tunnel-matrix.sh", "docs/design.md"]
     },
     "independent-review": {
       "status": "UNVERIFIED",
       "implementation": "Independent review of the exact final PR candidate is separate from local self-checks.",
       "verification": "Not yet performed on the candidate SHA.",
-      "evidence": [
-        "https://github.com/hughzadora/rdc/issues/120"
-      ]
+      "evidence": ["https://github.com/hughzadora/rdc/issues/120"]
     },
     "hosted-ci": {
       "status": "UNVERIFIED",
       "implementation": "Hosted required checks run on the exact PR head outside the committed report.",
       "verification": "No hosted PR run yet for the candidate SHA.",
-      "evidence": [
-        ".github/workflows/ci.yml"
-      ]
+      "evidence": [".github/workflows/ci.yml"]
     },
     "documentation": {
       "status": "PASS",
       "implementation": "Rebuilt README.md, README.zh-CN.md, INDEX.md and contributor templates with About/Acknowledgments, current version/commands and a single mise install command.",
       "verification": "Oxfmt, rumdl local links/anchors and bilingual semantic parity checks pending final gate.",
-      "evidence": [
-        "README.md",
-        "README.zh-CN.md",
-        "INDEX.md",
-        ".github/CONTRIBUTING.md"
-      ]
+      "evidence": ["README.md", "README.zh-CN.md", "INDEX.md", ".github/CONTRIBUTING.md"]
     },
     "commit-policy": {
       "status": "PASS",
       "implementation": "Distributed commitlint from @rill/standard via Lefthook and PR workflow with Why/How body sections.",
       "verification": "commitlint.config.js and hosted adoption check enforced; positive/negative probes pending final run.",
-      "evidence": [
-        "commitlint.config.js",
-        "lefthook.yml",
-        ".github/workflows/ci.yml"
-      ]
+      "evidence": ["commitlint.config.js", "lefthook.yml", ".github/workflows/ci.yml"]
     },
     "metrics": {
       "status": "PASS",
       "implementation": "Measured delivery counters with explicit unknowns; totals checked by checkDeliveryGate.",
       "verification": "18 required outcomes: 15 PASS, 3 UNVERIFIED, 0 failed, 0 BLOCKED.",
-      "evidence": [
-        "docs/rebuild-evidence.json"
-      ]
+      "evidence": ["docs/rebuild-evidence.json"]
     },
     "core-toolchain": {
       "status": "PASS",
