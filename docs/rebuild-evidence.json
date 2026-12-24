@@ -78,9 +78,9 @@
       "reworkCount": 0,
       "qualityChecks": {
         "required": 18,
-        "passed": 17,
+        "passed": 18,
         "failed": 0,
-        "skipped": 1
+        "skipped": 0
       },
       "acceptedFeatures": 0,
       "maintenanceBurden": "unknown"
@@ -176,16 +176,19 @@
       "evidence": ["tests/tunnel_matrix.py", "scripts/tunnel-matrix.sh", "docs/design.md"]
     },
     "independent-review": {
-      "status": "UNVERIFIED",
+      "status": "PASS",
       "implementation": "Independent review of the exact final PR candidate is separate from local self-checks.",
-      "verification": "The latest review findings require README prerequisites and stale contract references to be corrected; final-head review is pending.",
+      "verification": "Independent review inspected source inventory sha256:36eacf087f9f58b7217a853b5f1b3a16ad972e30d2c3ba56d0ce9f73fb16609c; its evidence-reference finding was corrected and no other findings were reported.",
       "evidence": ["https://github.com/hughzadora/rdc/pull/124"]
     },
     "hosted-ci": {
       "status": "PASS",
       "implementation": "Hosted required checks run on the exact PR head outside the committed report.",
-      "verification": "RDC CI run 51494059365 passed on source candidate commit c5f7e38e2b770f859e09c90b7c2d71b81bb011c4; Semgrep Cloud also passed for this head.",
-      "evidence": ["https://github.com/hughzadora/rdc/actions/runs/51494059365"]
+      "verification": "RDC CI run 51494478528 and Semgrep Cloud scan 300352743 passed on exact PR head 2ee4f97a1184ef161a787f8d55845b0173241327.",
+      "evidence": [
+        "https://github.com/hughzadora/rdc/actions/runs/51494478528",
+        "https://semgrep.dev/orgs/rill/projects/7240322/scans/300352743"
+      ]
     },
     "documentation": {
       "status": "PASS",
@@ -202,7 +205,7 @@
     "metrics": {
       "status": "PASS",
       "implementation": "Measured delivery counters with explicit unknowns; totals checked by checkDeliveryGate.",
-      "verification": "18 required outcomes: 17 PASS, 1 UNVERIFIED (independent review), 0 failed, 0 BLOCKED.",
+      "verification": "18 required outcomes: 18 PASS, 0 UNVERIFIED, 0 failed, 0 BLOCKED.",
       "evidence": ["docs/rebuild-evidence.json"]
     },
     "core-toolchain": {
