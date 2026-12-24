@@ -116,14 +116,14 @@ rdc logs --lines 250
 rdc --verbose <command>
 ```
 
-| 现象                                                                     | 原因                              | 处理方式                                                       |
-| ------------------------------------------------------------------------ | --------------------------------- | -------------------------------------------------------------- |
-| `rdc: command not found`                                                 | 二进制不在 `PATH` 中              | 检查 `~/.local/bin` 与已安装版本目录                           |
-| `Non-interactive confirmation required… Pass --yes.`                     | 无 TTY 时缺少确认                 | 为 `setup`、`auth login`、`logout` 或 `uninstall` 添加 `--yes` |
-| `Set RDC_API_KEY in the environment before non-interactive setup/login.` | 未提供密钥                        | 执行前导出 `RDC_API_KEY`                                       |
-| `Official tunnel-client is unavailable.`                                 | 下载/校验失败或 `PATH` 中无客户端 | 查看 `rdc doctor`，检查网络访问                                |
-| 旧状态提示                                                               | 存在旧版 RDC 状态                 | 运行 `rdc setup` 或 `rdc upgrade` 显式迁移                     |
-| `RDC rejected a tool argument with more than 10000 elements.`            | 超出保护预算                      | 减小负载后重试                                                 |
+| 现象                                                                     | 原因                              | 处理方式                                                           |
+| ------------------------------------------------------------------------ | --------------------------------- | ------------------------------------------------------------------ |
+| `rdc: command not found`                                                 | 命令不在 `PATH` 中                | 检查 `mise which rdc` 和 `mise env`，并确认 mise shim 在 `PATH` 中 |
+| `Non-interactive confirmation required… Pass --yes.`                     | 无 TTY 时缺少确认                 | 为 `setup`、`auth login`、`logout` 或 `uninstall` 添加 `--yes`     |
+| `Set RDC_API_KEY in the environment before non-interactive setup/login.` | 未提供密钥                        | 执行前导出 `RDC_API_KEY`                                           |
+| `Official tunnel-client is unavailable.`                                 | 下载/校验失败或 `PATH` 中无客户端 | 查看 `rdc doctor`，检查网络访问                                    |
+| 旧状态提示                                                               | 存在旧版 RDC 状态                 | 运行 `rdc setup` 或 `rdc upgrade` 显式迁移                         |
+| `RDC rejected a tool argument with more than 10000 elements.`            | 超出保护预算                      | 减小负载后重试                                                     |
 
 分享任何输出前请脱敏密钥、Tunnel ID、profile 内容和个人路径。参见[支持说明](.github/SUPPORT.md)与[安全策略](.github/SECURITY.md)。
 
@@ -131,10 +131,10 @@ rdc --verbose <command>
 
 ## 升级与卸载
 
-1. 将上方 mise 命令中的版本替换为要升级到的确切发行版本。
-2. 运行 `rdc upgrade`。它先在私有覆盖下暂存新 CLI，快照当前单元/receipt/自启状态，切换后验证新的 `/readyz`，提交 receipt 并保留 `upgrade-backup`。`rdc upgrade` 没有 `--yes` 标志。
+1. 使用上方的 mise 命令安装确切发行版。如果之前手动安装过 RDC，请先确认 `command -v rdc` 解析到 mise；若旧的 `~/.local/bin/rdc` 在 `PATH` 中排在前面，它会遮住 mise shim。
+2. 使用 `mise exec github:hughzadora/rdc@0.0.111 -- rdc upgrade` 明确运行刚选择的 CLI。它会在私有覆盖下暂存 CLI、快照当前单元/receipt/自启状态、切换后验证新的 `/readyz`、提交 receipt 并保留 `upgrade-backup`。`rdc upgrade` 没有 `--yes` 标志。
 3. 若验证失败，升级流程会恢复旧单元与状态。之后可用 `rdc rollback` 从 `upgrade-backup` 恢复上一个已验证服务。升级成功且不再需要回滚前，请保留上一个 mise 版本。
-4. `rdc uninstall --yes` 停止服务、禁用自启并移除 RDC 服务与 RDC 自有状态；保留 Tunnel profile 与上游配置。
+4. `rdc uninstall --yes` 会停止服务、禁用自启并移除 RDC 服务与自有状态；Tunnel profile 和上游配置会保留。之后运行 `mise unuse -g github:hughzadora/rdc@0.0.111`，移除全局 mise 选择及已安装 CLI。
 
 完整服务、传输、隐私与发布契约见[设计文档](docs/design.md)。
 
